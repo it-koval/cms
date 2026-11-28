@@ -390,6 +390,8 @@ const showHint = computed(() => !(ed.readOnly || ed.awaiting || (ed.returned && 
 
 <style scoped>
 .ed-note { width: min(100%, 1280px); margin: 0 auto 14px; }
+/* phone: the page has the whole width (responsive.css, layer itk-admin); this scoped rule is outside any layer and would win, so it repeats the override */
+@media (max-width:767px) { :global(.stage.has-frame) .ed-note { margin: 0 12px 8px; } }
 .ed-note :deep(.ro-note), .ed-note .alert { margin-bottom: 0; }
 .ed-sk { padding-top: 20px; }
 .ed-empty { padding: 30px 0; background: var(--sheet); border-radius: 4px; }

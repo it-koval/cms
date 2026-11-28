@@ -1,3 +1,4 @@
+@layer itk-admin{
 /* Phone and tablet. Loaded last. Nothing here touches a window of 1200 px and wider (desktop stays as it was).
    Breakpoints: phone < 768 px, tablet 768-1199 px ("compact" = both: the left rail becomes a drawer). `utils/viewport.js` mirrors them for the places that need JS.
    Touch size: every control is at least 44 px high on a phone, and on a tablet when the main pointer is a finger. A control is never hover-only here.
@@ -82,11 +83,7 @@ body.nav-lock,body.ov-lock{overflow:hidden}
 /* ================= phone ================= */
 @media (max-width:767px){
   /* ---- fields: iOS zooms into any field smaller than 16 px, so every field is 16 px (and the text ones 44 px high) ---- */
-  input[type=text],input[type=search],input[type=url],input[type=tel],input[type=number],input[type=date],input[type=email],input[type=password],input[type=time],input[type=datetime-local],select,textarea{height:44px}
-  input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]):not([type=hidden]):not([type=button]):not([type=submit]):not([type=reset]):not([type=image]),select,textarea{font-size:16px}
-  textarea{height:auto;min-height:88px}
   .rt-ed .ProseMirror,.rt.article .rt-ed .ProseMirror{font-size:16px} /* the text fields made with TipTap are contenteditable: the rules above do not reach them */
-  input[type=color],input[type=range]{height:44px}
   .search .ic{left:12px}
   .search input{padding-left:38px}
   input[type=date]{width:100%;min-width:0}
@@ -283,4 +280,5 @@ body.nav-lock,body.ov-lock{overflow:hidden}
   .fp-st{padding:0}
   .fp-dev.fp-dev,.fp-bar .muted{display:none}
   .fp-bar b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+}
 }

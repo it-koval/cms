@@ -314,6 +314,18 @@ In this mode the page does not get `window.ITK_ADMIN` from the server, so `api/h
 - The mock is not part of `npm run build`: the branch in `main.js` is removed when the variable is not set.
 - The handler is plain code with tests (`mock/handler.test.js`). A new screen that needs a response is added to `handler.js` and `fixtures.js`.
 
+## UI library
+
+PrimeVue 4.5.5 (MIT). The PrimeVue v4 repository receives security fixes only (https://github.com/primefaces/primevue: no longer under active development and receives security fixes only). This is an accepted decision: v5 is under a commercial license, which does not fit an MIT package. Updates inside 4.x only after a check of the build and the tests.
+
+- **One install.** `src/primevue/install.js` (`installPrimeVue(app)`) is called for both mount points in `src/start.js` (the app and the compulsory 2FA enrolment screen) and by the test helper `src/test/mountWithPrimeVue.js`. It sets the preset (`preset.js`), the messages (`locale.js`), `ToastService`, `ConfirmationService` and the `tooltip` directive. There is no other way to install it.
+- **Imports.** Only explicit `import Button from 'primevue/button'` in the file that uses the component. No import from `'primevue'`, no global registration, no auto-import, no Tailwind. ESLint (`vue/no-undef-components`) catches a forgotten import.
+- **Theme.** `ItkPreset` is Aura on the CSS variables of the site theme (`styles/tokens.css`, set by the server in `<style id="itk-theme">`): colors and radii are `var(--name)`, so a saved theme restyles PrimeVue without a reload. A component token is changed in `preset.js`, not in CSS; point rules for `.p-*` are in `styles/prime.css`.
+- **CSS layers.** `itk-reset, primevue, itk-admin, itk-plugins` (`styles/layers.css`, imported first in `main.js`). PrimeVue puts its styles into `primevue`; the admin's own global styles are in `itk-admin`, the look of native fields in `itk-reset`. CSS of a plugin outside any layer is stronger than all of them.
+- **Icons.** `components/ui/Icon.vue` draws a PrimeIcons glyph (`<i class="pi pi-…">`) from the table `components/ui/icons.js` (our name to a class); a few names without an analog stay SVG. A plugin may use `Icon` or the `pi pi-*` classes directly.
+- **Messages.** PrimeVue gets `primelocale` of the interface language with our texts on top (`i18n/<language>/primevue.json`); the interface language is chosen once, at start.
+- **Size.** `make admin-size` compares the first screen with `admin/build/bundle-baseline.json` (+100 KiB gzip JS and +30 KiB gzip CSS at most). The runtime of PrimeVue is its own chunk `primevue`; the messages travel in `i18n-<language>`; only the woff2 file of the PrimeIcons font is built.
+
 ## Tools
 
 - **Lint.** `npm run lint` runs ESLint 9 with the flat config `eslint.config.js`, `eslint-plugin-vue` (the `essential` set), and `@eslint/js`. It reports errors only, with no formatting rules. There is no Prettier: follow the formatting of the surrounding code.

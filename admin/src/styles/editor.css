@@ -1,3 +1,4 @@
+@layer itk-admin{
 /* Page editor chrome (top bar, stage, the preview frame, sidebar: structure / library / form, full preview). Desktop only. */
 /* ---------- editor: the page is the editor ---------- */
 body.ed-mode{overflow:hidden}
@@ -172,3 +173,4 @@ body.ed-mode{overflow:hidden}
 .fp-bar{display:flex;align-items:center;gap:12px;padding:10px 18px;background:var(--sheet);border-bottom:1px solid var(--hair)}
 .fp-bar b{font-weight:650}
 .fp-st{flex:1;min-height:0;padding:24px;display:flex;justify-content:center}
+}

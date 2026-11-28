@@ -21,6 +21,9 @@ final class Palette
     /** The colour of a tinted surface (cards, chips); text on it must read too. */
     public const MIN_TEXT = 4.5;
 
+    /** The background of the admin's pages (--ground in admin/src/styles/tokens.css): text buttons and links outside the cards sit directly on it. */
+    public const GROUND = '#F2F4F5';
+
     private const LIGHTNESS = [50 => 0.965, 100 => 0.925, 200 => 0.82, 300 => 0.74, 400 => 0.66, 500 => 0.58, 600 => 0.51, 700 => 0.44, 800 => 0.37, 900 => 0.30, 950 => 0.23];
     private const CHROMA = [50 => 0.14, 100 => 0.28, 200 => 0.55, 300 => 0.75, 400 => 0.92, 500 => 1.0, 600 => 1.0, 700 => 1.0, 800 => 0.92, 900 => 0.8, 950 => 0.65];
 

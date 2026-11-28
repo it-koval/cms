@@ -63,6 +63,8 @@ const listingOf = (t) => (t.listing ? t.listing.label : '')
 .tp-note .ic{margin-top:2px;color:var(--ink-3);flex:none}
 .tp-card{padding:16px 22px 14px;margin-bottom:10px}
 .tp-h{display:flex;align-items:center;gap:10px;font-size:var(--t-md);font-weight:650;margin-bottom:2px}
+/* phone: wrapped lines of the heading touch (responsive.css, layer itk-admin); this scoped `gap` is outside any layer and would win, so the override is repeated */
+@media (max-width:767px){.tp-h{row-gap:0}}
 .tp-b{font-size:var(--t-xs);font-weight:600;padding:2px 8px;border-radius:10px;white-space:nowrap}
 .tp-b.core{background:var(--cy-50);color:var(--cy-dd)}
 .tp-b.own{background:var(--hair-2);color:var(--ink-2)}

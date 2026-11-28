@@ -88,7 +88,7 @@ const setLink = (patch) => emit('patch', { link: { ...link.value, ...patch } })
 .mr-acts{display:flex;flex:none}
 .mr-err{padding:4px 4px 2px 36px}
 .mr-warn{display:flex;gap:8px;align-items:flex-start;padding:6px 8px 3px 36px;font-size:var(--t-sm);line-height:1.4;color:#5C3A00}
-.mr-warn svg{flex:none;color:var(--amber);margin-top:1px}
+.mr-warn .ic{flex:none;color:var(--amber);margin-top:1px}
 /* phone: the fields stand one under another, the buttons in a row below */
 @media (max-width:767px){
   .mr{padding:10px}

@@ -1,3 +1,4 @@
+@layer itk-admin{
 /* Feature-area styles: login, dashboard, pages, settings, collections (cards, product form, options matrix), requests, media library. Shared styles live here; features may also have their own files. */
 /* ---------- login ---------- */
 .login{min-height:100vh;display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,520px);background:var(--ground)}
@@ -157,3 +158,4 @@ tr.unread td .ph{font-weight:700}
 
 .settings>*,.prod-form>*,.media>*,.today>*{min-width:0}
 .chips{display:flex;flex-wrap:wrap;gap:4px}
+}

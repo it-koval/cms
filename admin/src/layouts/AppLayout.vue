@@ -186,6 +186,8 @@ const onLogout = () => window.location.assign(logoutUrl())
 .site-id{position:relative}
 .site-id .bell-wrap{position:absolute;top:0;right:4px}
 .site-id .nm,.site-id .dm{padding-right:40px}
+/* below 1200 px the bell is 44 px (responsive.css, layer itk-admin): this <style> is outside any layer, so it repeats that override */
+@media (max-width:1199px){.rail .site-id .nm,.rail .site-id .dm{padding-right:44px}}
 /* a heading of a group of the menu («Коллекции», «Плагины»…): quiet, small caps, the links of the group follow */
 .nav .nav-h{display:flex;align-items:center;gap:6px;margin:14px 0 2px;padding:0 10px;font-size:var(--t-xs);font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:var(--rail-ink-2)}
 .nav .nav-h:first-child{margin-top:4px}

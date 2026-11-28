@@ -28,19 +28,6 @@ const routes = [
   { path: '/:pathMatch(.*)*', redirect: '/' },
 ]
 
-// DEV only (import.meta.env.DEV is replaced by false in the build, the block and its dynamic imports are dropped): PrimeVue prototypes of stage E0 at #/__proto.
-if (import.meta.env.DEV) {
-  routes.unshift({
-    path: '/__proto',
-    component: () => import('@/proto/ProtoShell.vue'),
-    meta: { layout: 'bare', title: 'Prototypes' },
-    children: [
-      { path: '', name: 'proto-index', component: () => import('@/proto/ProtoIndex.vue') },
-      { path: ':group', name: 'proto-group', component: () => import('@/proto/ProtoGroup.vue') },
-    ],
-  })
-}
-
 export const router = createRouter({
   history: createWebHashHistory(),
   routes,

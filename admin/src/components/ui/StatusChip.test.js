@@ -21,5 +21,5 @@ it.each([
   expect(host.firstElementChild.textContent.trim()).toBe(label)
   expect([...host.firstElementChild.classList]).toEqual(classes)
   expect(!!host.querySelector('.dot')).toBe(dot)
-  expect(host.querySelector('svg')).toBeNull()
+  expect(host.querySelector('svg, .ic')).toBeNull()
 })

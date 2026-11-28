@@ -165,6 +165,8 @@ const onEnd = () => { drag.id = ''; drag.over = '' }
 .kb-mv { display: flex; justify-content: flex-end; gap: 2px; margin-top: 4px; opacity: 0; transition: opacity var(--dur); }
 .kb-card:hover .kb-mv, .kb-card:focus-within .kb-mv { opacity: 1; }
 .kb-mv .btn { color: var(--ink-2); }
+/* the layered rule `.btn.ghost.icon[disabled]` (base.css) used to win here by specificity: an arrow that cannot move any further stays quiet */
+.kb-mv .btn.ghost.icon[disabled] { color: var(--ink-3); }
 .kb-empty { padding: 14px 8px; text-align: center; font-size: var(--t-sm); color: var(--ink-3); border: 1px dashed var(--hair); border-radius: var(--r); }
 @media (hover: none) { .kb-mv { opacity: 1; } }
 @media (max-width: 767px) { .kb { flex-direction: column; } .kb-col { width: 100%; min-width: 0; } }

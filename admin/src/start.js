@@ -7,6 +7,7 @@ import { installPlugins } from './plugins/registry.js'
 import { loadPluginScripts } from './plugins/scripts.js'
 import { boot } from '@/api/http.js'
 import TwoFactorEnrol from './views/TwoFactorEnrol.vue'
+import { installPrimeVue } from './primevue/install.js'
 
 export async function start() {
   // `npm run dev:mock` (VITE_MOCK=1): the API is answered by src/mock/ in the browser, no PHP server needed. Not in a build without the variable: the branch is cut out.
@@ -17,10 +18,14 @@ export async function start() {
   // a role that demands the second sign-in factor: until it is on, the server answers only /admin/api/2fa, so the admin itself does not start
   const twoFactor = (boot().user && boot().user.twoFactor) || {}
   if (twoFactor.enrol) {
-    createApp(TwoFactorEnrol).mount('#app')
+    const enrol = createApp(TwoFactorEnrol)
+    await installPrimeVue(enrol)
+    enrol.mount('#app')
   } else {
-    Promise.allSettled([initApp(), plugins]).then(() => {
-      createApp(App).use(router).mount('#app')
+    Promise.allSettled([initApp(), plugins]).then(async () => {
+      const main = createApp(App).use(router)
+      await installPrimeVue(main)
+      main.mount('#app')
     })
   }
 }

@@ -1,0 +1,47 @@
+// The global styles live in CSS layers (SPEC 3.3), the styles of the components do not, and a rule outside a layer beats a rule in a layer whatever its specificity.
+// A pair of rules that used to be decided by specificity in favour of the global one is a regression in waiting. This test runs the search (layerConflicts.lib.js)
+// and fails on every pair that is neither fixed in the component (a rule that repeats the override) nor on the list below.
+import { describe, expect, it } from 'vitest'
+import { collect, findConflicts, key } from './layerConflicts.lib.js'
+
+// Pairs checked by hand and found harmless. Each entry: the id printed by the test and why the two rules never decide one element (or give the same result).
+// Add an entry only after reading both rules and the markup; a pair that really changed the look is fixed in the component instead.
+const HARMLESS = {
+  'src/styles/editor.css: .ol-mv .btn.icon.sm  <>  src/components/settings/ChatRoutesTable.vue: .set-sec .tn-btn .btn': '.ol-mv exists only in the page editor outline (SidebarOutline.vue), .tn-btn only in the settings table: no button has both',
+  'src/styles/editor.css: .ol-mv .btn.icon.sm  <>  src/components/settings/ChatRoutesTable.vue: @media (max-width:767px) .set-sec .tn-btn .btn': 'same: the outline of the editor is never inside the settings table',
+  'src/styles/responsive.css: @media (max-width:767px) .ol-mv .btn.icon.sm  <>  src/components/settings/ChatRoutesTable.vue: .set-sec .tn-btn .btn': 'same: the outline of the editor is never inside the settings table',
+  'src/styles/responsive.css: @media (max-width:767px) .ol-mv .btn.icon.sm  <>  src/components/settings/ChatRoutesTable.vue: @media (max-width:767px) .set-sec .tn-btn .btn': 'same: the outline of the editor is never inside the settings table',
+  'src/styles/editor.css: #editor[data-dev=phone] .pv-wrap  <>  src/components/editor/FullPreview.vue: .fp-st :deep(.pv-wrap)': 'FullPreview teleports itself to <body>, so its .pv-wrap is never inside #editor',
+  'src/styles/responsive.css: @media (max-width:767px) .page-h .actions .btn.icon  <>  src/components/collections/CollectionList.vue: @media (max-width: 767px) .cl-sel .btn': '.cl-sel is a sibling of .page-h in the template, not inside .page-h .actions',
+  'src/styles/responsive.css: @media (max-width:767px) .page-h .actions .btn.icon  <>  src/components/collections/CollectionList.vue: @media (max-width: 767px) .cl-rbar .btn': '.cl-rbar is a sibling of .page-h in the template, not inside .page-h .actions',
+  'src/styles/responsive.css: @media (max-width:767px) .page-h .actions .btn.icon  <>  src/components/media/ImageEditorDialog.vue: @media (max-width:767px) .ie-seg .btn': '.ie-seg lives in a dialog, which is not inside a page head',
+  'src/styles/responsive.css: @media (max-width:767px) .page-h .actions .btn.icon  <>  src/components/ui/EditConflict.vue: @media (max-width: 767px) .ec-act .btn': 'EditConflict is a banner under the page head (PageEditor, MatrixView, CollectionItemView), never inside .page-h .actions',
+  'src/styles/responsive.css: @media (max-width:767px) .page-h .actions .btn.icon  <>  src/views/MediaView.vue: @media (max-width:767px) .ml-bulk .btn': '.ml-bulk is a sibling of .page-h in MediaView, not inside .page-h .actions',
+  'src/styles/views.css: .snav a .cnt  <>  src/components/ui/FilterSheet.vue: .fs-btn .cnt': '.snav is the settings navigation, .fs-btn the filter button of a list: a counter is never in both',
+}
+
+describe('CSS layers: the winner of a pair of rules did not change (SPEC 3.3)', () => {
+  const found = findConflicts()
+  const ids = found.map((c) => key(c.layered, c.unlayered))
+
+  it('every pair where a layered global rule used to win is fixed in the component or listed as harmless', () => {
+    const unknown = found.filter((c) => !(key(c.layered, c.unlayered) in HARMLESS))
+    const text = unknown.map((c) => `${c.props.join(', ')}\n  layered   ${c.layered.file}:${c.layered.line} ${c.layered.media} ${c.layered.selector}\n  unlayered ${c.unlayered.file}:${c.unlayered.line} ${c.unlayered.media} ${c.unlayered.selector}\n  id: ${key(c.layered, c.unlayered)}`).join('\n')
+    expect(unknown.length, `a rule outside a layer now beats a layered one. Repeat the override in the component (see NotificationBell.vue) or, if the two never meet, list the id in HARMLESS with the reason:\n${text}`).toBe(0)
+  })
+
+  it('the harmless list has no stale entries', () => {
+    expect(Object.keys(HARMLESS).filter((id) => !ids.includes(id))).toEqual([])
+  })
+
+  it('the search itself: finds the bell (a global <style>: a scoped one gets +1 from [data-v] and ties), and stops finding it once the component repeats the override', () => {
+    const layered = collect('@media (max-width:1199px){.appbar .bell{width:44px;height:44px}}', 'a.css', { layered: true, scoped: false })
+    const broken = collect('.bell{width:34px;height:34px}', 'Bell.vue', { layered: false, scoped: false })
+    const fixed = collect('.bell{width:34px;height:34px}@media (max-width:1199px){.appbar .bell{width:44px;height:44px}}', 'Bell.vue', { layered: false, scoped: false })
+    expect(findConflicts({ layered, unlayered: broken }).map((c) => c.props)).toEqual([['height', 'width']])
+    expect(findConflicts({ layered, unlayered: fixed })).toEqual([])
+    // a different context (no shared class) and an equal value are not conflicts
+    expect(findConflicts({ layered, unlayered: collect('.other{width:34px}', 'B.vue', { layered: false, scoped: false }) })).toEqual([])
+    expect(findConflicts({ layered, unlayered: collect('.bell{width:44px;height:44px}', 'B.vue', { layered: false, scoped: false }) })).toEqual([])
+  })
+})
