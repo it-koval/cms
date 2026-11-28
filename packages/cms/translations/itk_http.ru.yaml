@@ -116,6 +116,8 @@
 'http.media_too_big': 'Файл больше {max} МБ'
 'http.media_bad_type': 'Такой файл загрузить нельзя: подойдут фото (JPG, PNG, WebP, GIF, AVIF) и PDF'
 'http.media_no_dir': 'Не удалось создать папку для файлов'
+'http.media_unreadable': 'Файл не найден или его нельзя прочитать'
+'http.media_not_saved': 'Не удалось сохранить файл в медиатеку'
 'http.media_focus_photo_only': 'Точку фокуса и кадр можно задать только для фотографии'
 'http.media_used_page': 'Страница «{title}»'
 'http.media_used_settings': 'Настройки сайта'

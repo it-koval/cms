@@ -24,6 +24,7 @@ use Symfony\Contracts\Service\ResetInterface;
  *   pages({template: 'blog_category'|[…], parent: <page id>, limit: 10, sort: 'position'|'-publishedAt'|'title'|'-fields.date'|['title', '-fields.date']})
  *     → list of { id, parentId, template, locale, title, url, seo, fields, position, publishedAt }; without sort: the order of the site tree (position)
  *   page($id) → the same row or null
+ *   redirect('/old', 'a=1') → { from, to, code } or null (a redirect of the admin list: the general rule of the path first, then the rule with that query)
  *   collection('tours', {where: {state: 'open', hot: true, seats: {from: 5}, level: ['easy', 'mid']}, sort: '-start', limit: 10, offset: 20})
  *     → list of { id, …published fields } in site order; where compares a field to a value (a list = any of them, true/false for a toggle, {from, to} for a range of numbers or dates)
  *
@@ -42,9 +43,22 @@ final class ContentReader implements ResetInterface
         private readonly PageTranslationRepository $translations,
         private readonly CollectionItemRepository $items,
         private readonly Schema $schema,
+        private readonly RedirectService $redirects,
         #[Autowire(param: 'itk_cms.main_locale')]
         private readonly string $mainLocale,
     ) {
+    }
+
+    /**
+     * The redirect the admin's list holds for a request address, as stored: `from` is the rule's key (a `?` in it means the rule with a query matched), `to` is not checked.
+     *
+     * @return array{from: string, to: string, code: int}|null
+     */
+    public function redirect(string $path, ?string $query = null): ?array
+    {
+        $r = $this->redirects->lookup($path, $query);
+
+        return null === $r ? null : ['from' => $r->fromPath, 'to' => $r->toPath, 'code' => $r->code];
     }
 
     /**

@@ -36,7 +36,21 @@ ITK CMS следует [семантическому версионирован�
 
 Здесь перечислены ручные шаги, которые нужны при обновлении на релиз, новые версии сверху.
 
+### Unreleased
+
+#### Переход с внутренних вызовов на публичный API
+
+Сайты на 0.2.2 вызывали классы, которые в 0.3.0 стали внутренними. Замените вызовы:
+
+- `RedirectService::lookup()` → `ContentReader::redirect($path, $query)`. Метод возвращает `{from, to, code}` или `null` вместо сущности `Redirect`: берите `['to']`, `['code']`, `['from']` вместо свойств сущности.
+- `MediaService::upload(new UploadedFile(…))` → `MediaLibrary::import($path)`. Временный `UploadedFile` не нужен, исходный файл остаётся на месте.
+- `MediaService::list()` → `MediaLibrary::list()`. Метод возвращает строки, а не сущности `MediaFile`.
+- `PageService::find()` → `PageService::get()`. Если версии нет, он бросает `ContentException` (404).
+- Чтение `published['url']` до публикации → `previousUrl` в `data` событий `RecordPublishing` и `RecordPublished`.
+
 ### 0.3.0
+
+`RedirectService`, `MediaService`, сущности `Redirect` и `MediaFile` и метод `PageService::find()` в этой версии стали внутренними. Публичные замены описаны в разделе [Unreleased](#unreleased).
 
 #### Первый переход на production-комплект
 

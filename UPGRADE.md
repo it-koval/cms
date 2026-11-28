@@ -36,7 +36,21 @@ See the [ITK CMS public API](packages/cms/API.md) for the supported types, metho
 
 This section lists the manual steps a release needs, newest first.
 
+### Unreleased
+
+#### Moving from internal calls to the public API
+
+Sites on 0.2.2 called classes that 0.3.0 made internal. Replace the calls:
+
+- `RedirectService::lookup()` → `ContentReader::redirect($path, $query)`. It returns `{from, to, code}` or `null` instead of a `Redirect` entity: use `['to']`, `['code']`, `['from']` instead of the entity properties.
+- `MediaService::upload(new UploadedFile(…))` → `MediaLibrary::import($path)`. No temporary `UploadedFile` is needed, and the source file stays in place.
+- `MediaService::list()` → `MediaLibrary::list()`. It returns rows, not `MediaFile` entities.
+- `PageService::find()` → `PageService::get()`. It throws `ContentException` (404) when the version does not exist.
+- Reading `published['url']` before a publication → `previousUrl` in the `data` of `RecordPublishing` and `RecordPublished`.
+
 ### 0.3.0
+
+`RedirectService`, `MediaService`, the `Redirect` and `MediaFile` entities and `PageService::find()` became internal in this version. See [Unreleased](#unreleased) for the public replacements.
 
 #### First adoption of the production kit
 

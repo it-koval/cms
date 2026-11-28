@@ -15,6 +15,7 @@ use Symfony\Contracts\EventDispatcher\Event;
  * and RecordUpdating can be changed — that is what gets stored. The resource class hook of the same moment runs after the listeners.
  * After events carry a snapshot in `data` with `fields`, `meta`, and `status`. A publish event describes the published version.
  * A delete event describes the record as it was before removal. Page events can also carry `liveVersions` with affected live addresses.
+ * Page publish events also carry `previousUrl`: the address of the version's last saved publication before this one (live or unpublished), as stored, or null on the first publication.
  */
 abstract class RecordEvent extends Event
 {
