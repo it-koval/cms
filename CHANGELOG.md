@@ -4,7 +4,7 @@ English | [Русский](CHANGELOG.ru.md)
 
 All notable changes to ITK CMS are recorded in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The [public API reference](packages/cms/API.md) defines the supported integration points.
 
-## [0.4.0] - 2026-11-28
+## [0.4.0] - 2026-11-29
 
 The admin is drawn with PrimeVue, the plugin contract `window.ITK` is 2.0.0, and sites get a public API for redirects, media and the previous page address. This release has no database migrations.
 
