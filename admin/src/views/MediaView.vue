@@ -346,8 +346,8 @@ function onTile(e, m) {
           <EmptyState v-else-if="!loadError && (q.trim() || type)" icon="search" :title="t('forms.media_none_title')" :text="t('forms.media_none_text')">
             <Button severity="secondary" variant="outlined" :label="t('forms.media_reset')" @click="reset" />
           </EmptyState>
-          <EmptyState v-else-if="!loadError && folder" icon="folder" :title="t('forms.media_folder_empty_title')" :text="canEdit ? t('forms.media_folder_empty_edit') : t('forms.media_folder_empty_read')" />
-          <EmptyState v-else-if="!loadError" icon="image" :title="t('forms.media_empty_title')" :text="canEdit ? t('forms.media_empty_edit') : t('forms.media_empty_read')" />
+          <EmptyState v-else-if="!loadError && folder" icon="folder" :title="t('forms.media_folder_empty_title')" :text="canEdit ? t(vp.touch ? 'forms.media_folder_empty_edit_touch' : 'forms.media_folder_empty_edit') : t('forms.media_folder_empty_read')" />
+          <EmptyState v-else-if="!loadError" icon="image" :title="t('forms.media_empty_title')" :text="canEdit ? t(vp.touch ? 'forms.media_empty_edit_touch' : 'forms.media_empty_edit') : t('forms.media_empty_read')" />
           <ListPager v-if="total" :page="page" :per-page="perPage" :sizes="[25, 50, 100]" :total="total" :cursors="cursors" :busy="replacing && loading" @update:page="go" @update:per-page="setPerPage" />
         </template>
       </Card>
@@ -364,7 +364,7 @@ function onTile(e, m) {
 
 <style scoped>
 .md-small{font-size:var(--t-sm)}
-.ml{display:grid;grid-template-columns:240px minmax(0,1fr);gap:16px;align-items:start}
+.ml{display:grid;grid-template-columns:minmax(220px,280px) minmax(0,1fr);gap:16px;align-items:start}
 .ml-tree{position:sticky;top:20px;max-height:calc(100vh - 40px);overflow:auto}
 .ml-main{min-width:0}
 .ml-title{font-size:var(--t-md);font-weight:650;margin:0 6px 0 0}
@@ -381,9 +381,8 @@ function onTile(e, m) {
 .mcell .mdi{flex:1;min-width:0}
 .mdi-img{aspect-ratio:1/1;object-fit:cover}
 .mdi-sk{aspect-ratio:1/1}
-/* the tick: the Checkbox root is the 18 px box (24 px on a phone), its input is the touch area */
+/* the tick: the Checkbox root is the 18 px box (24 px on a phone); the input is the touch area, centered on the box by prime.css where the finger sizes hold (an own top/left here once moved it 32 px off, P1-1) */
 .mpick{position:absolute;top:8px;left:8px;opacity:0;background:#fff;border-radius:4px}
-.mpick :deep(.mpick-in){inset:-10px;width:44px;height:44px;top:-10px;left:-10px}
 .mcell:hover .mpick,.mpick:focus-within,.mpick:has(:checked),.ml-main:has(.mpick :checked) .mpick{opacity:1}
 @media (hover:none){.mpick{opacity:1}}
 @media (max-width:767px){
@@ -397,7 +396,7 @@ function onTile(e, m) {
   .ml-bulk .p-select{flex:1 1 100%;min-width:0}
   .ml-bulk :deep(.p-toolbar-end){flex:1 1 100%}
 }
-.ml-folders.p-button{max-width:100%;justify-content:flex-start;gap:8px}
+.ml-folders.p-button{width:100%;max-width:100%;justify-content:flex-start;gap:8px}
 .ml-folders .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;font-weight:600}
 .md-pad{padding:14px}
 .drop.busy{opacity:.7;cursor:progress}

@@ -25,14 +25,16 @@
   .tag-draft{background:var(--mag-50);color:var(--accent-text-d)}
   .tag-draft .dot{background:var(--mag)}
 
-  /* toasts of PrimeVue stand where the old ones did: above the floating save bar and the home indicator on a phone and a tablet (responsive.css) */
+  /* toasts of PrimeVue stand where the old ones did: above the floating save bar and the home indicator on a phone and a tablet (responsive.css).
+     Toast writes position, bottom and left INLINE on its root (inlineStyles of the Toast style), so only !important can move it: the second place where it is allowed (SPEC 4.4.1 P1). */
   @media (max-width:1199px){
-    .p-toast{bottom:calc(16px + env(safe-area-inset-bottom))}
-    body:has(.savebar) .p-toast{bottom:calc(86px + env(safe-area-inset-bottom))}
+    .p-toast{bottom:calc(16px + env(safe-area-inset-bottom))!important}
+    body:has(.savebar) .p-toast{bottom:calc(86px + env(safe-area-inset-bottom))!important}
   }
-  /* on a phone a toast takes the width with 12 px at the sides (the old .toasts) */
+  /* on a phone a toast takes the width with 12 px at the sides (the old .toasts), and stands above the footer of an open dialog (the buttons «Закрыть» / «Сохранить» stay free) */
   @media (max-width:767px){
-    .p-toast.p-toast-bottom-center{left:12px;right:12px;width:auto;transform:none}
+    .p-toast.p-toast-bottom-center{left:12px!important;right:12px!important;width:auto;transform:none!important}
+    body:has(.p-dialog-mask,.p-drawer-mask) .p-toast.p-toast-bottom-center{bottom:calc(88px + env(safe-area-inset-bottom))!important}
   }
   /* the message of AppOverlays: an icon, the text, the «undo» button (the #message slot), then the cross of PrimeVue */
   .p-toast-message-content{align-items:center}
@@ -80,8 +82,10 @@
      The click lands on the hidden <input> (PrimeVue has no handler on the root), so the input itself is made 44 px and centered on the box: an ::after on the root would swallow the clicks. */
   @media (max-width:1199px) and (not ((min-width:768px) and (pointer:fine))){
     .p-checkbox,.p-radiobutton,.p-toggleswitch{position:relative}
-    .p-checkbox-input,.p-radiobutton-input,.p-toggleswitch-input{top:50%;left:50%;inset-inline-start:50%;width:44px;height:44px;transform:translate(-50%,-50%)}
+    .p-checkbox-input,.p-radiobutton-input,.p-toggleswitch-input{inset-block-start:50%;inset-inline-start:50%;top:50%;left:50%;width:44px;height:44px;transform:translate(-50%,-50%)}
     .p-toggleswitch-input{width:max(100%,44px)}
+    /* the colour swatch of ColorPicker (the readonly preview input, 24 px wide) and reaches 44 px as well (the jump plates of the settings are below, after their own rule) */
+    .p-colorpicker-preview{min-width:44px;min-height:44px}
   }
   /* StatusChip: the dot of published, draft, changed (slot #icon of Tag): 7 px, the colour of the text; the draft dot is magenta (.tag-draft .dot above) */
   .p-tag .dot{width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}
@@ -324,6 +328,7 @@
   .snav-sub .sn-b .p-badge{margin-left:auto;flex:none}
   .snav-sub .sn-b .p-button-label{text-align:left}
   .set-jump .sj-b{min-height:30px;gap:6px}
+  @media (max-width:1199px) and (not ((min-width:768px) and (pointer:fine))){.set-jump .sj-b{min-height:44px}} /* the plates «Сайт», «Аналитика»: a finger target (P2-3) */
   /* the two segments («Пользователи / Роли», «Правила / Файлы»): the whole width on a phone */
   @media (max-width:767px){
     .set-seg.p-selectbutton,.seo-seg.p-selectbutton{display:flex;width:100%}
@@ -334,6 +339,6 @@
 
   /* the slider of the corner radius: a 44 px touch target around the 20 px handle where the finger sizes hold (the condition of tokens.css) */
   @media (max-width:1199px) and (not ((min-width:768px) and (pointer:fine))){
-    .th-range .p-slider-handle::before{content:'';position:absolute;inset:-12px;border-radius:50%}
+    .th-range .p-slider-handle::after{content:'';position:absolute;inset:-12px;border-radius:50%} /* ::after, never ::before: the ::before IS the visible dot of the handle (a 44 px dot looked like a solid block, P2-2) */
   }
 }

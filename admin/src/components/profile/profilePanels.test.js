@@ -100,6 +100,17 @@ describe('MyTokens', () => {
     expect(toastState.items.some((x) => x.message === t('core.tf_key_copied'))).toBe(true)
     expect(document.getElementById('mt-plain').value).toBe('itk_secret_key')
   })
+  it('«Создать ключ» scrolls the form into view and puts the focus into the name (P2-6)', async () => {
+    const scroll = vi.fn()
+    Element.prototype.scrollIntoView = scroll
+    m = await mountWithPrimeVue(MyTokens, { overlays: true })
+    await settle(); await settle()
+    buttonByText(t('core.mt_create')).click(); await settle(); await settle()
+    const name = document.getElementById('mt-name')
+    expect(document.activeElement).toBe(name)
+    expect(scroll).toHaveBeenCalledWith({ block: 'nearest' })
+    expect(scroll.mock.contexts[0]).toBe(name.closest('form'))
+  })
   it('a browser that refuses the clipboard costs no error: the key stays on the screen with its own «Скопировать»', async () => {
     writeText.mockRejectedValue(new Error('denied'))
     mocks.mcp.create.mockResolvedValue({ plain: 'itk_secret_key', token: { name: 'My key' } })

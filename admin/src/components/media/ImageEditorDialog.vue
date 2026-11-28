@@ -136,7 +136,8 @@ function end() {
 }
 function onStageDown(e) {
   if (mode.value !== 'focal') return
-  e.preventDefault()
+  e.preventDefault() // keeps the browser from focusing the stage itself, so the focus is put there by hand: the arrows work at once
+  stage.value.focus({ preventScroll: true })
   stage.value.setPointerCapture?.(e.pointerId)
   drag = { kind: 'focal' }
   setFocal(e)
@@ -225,7 +226,7 @@ const layer = useLayer({ close, restoreFocus: false })
         <SelectButton :model-value="mode" :options="modeOptions" option-label="label" option-value="value" :allow-empty="false" class="ie-mode" :aria-label="t('forms.editor_what')" @update:model-value="setMode">
           <template #option="{ option }"><Icon :name="option.icon" size="s14" />{{ option.label }}</template>
         </SelectButton>
-        <span v-if="mode === 'focal'" class="muted ie-hint">{{ t('forms.editor_focal_hint') }}</span>
+        <span v-if="mode === 'focal'" class="muted ie-hint">{{ t(vp.touch ? 'forms.editor_focal_hint_touch' : 'forms.editor_focal_hint') }}</span>
         <span v-else class="muted ie-hint">{{ vp.touch ? t('forms.editor_drag_touch') : t('forms.editor_drag') }}</span>
       </div>
 

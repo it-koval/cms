@@ -283,6 +283,8 @@ const clickRow = () => 'click' // the row opens on a click: the pointer shows it
 .us-txt{min-width:0}
 .us-txt :deep(.us-name.p-button){min-height:0;padding:0;font-weight:580;color:var(--ink);text-align:left;display:inline-flex}
 .us-txt :deep(.us-name.p-button:hover){color:var(--brand-text);background:none}
+/* the name is the link that opens the record: 44 px high where the finger sizes hold (the condition of tokens.css) */
+@media (max-width:1199px) and (not ((min-width:768px) and (pointer:fine))){ .us-txt :deep(.us-name.p-button){min-height:44px} }
 .us-me{margin-left:8px;font-size:var(--t-xs);font-weight:620;color:var(--brand-text)}
 .us-mail{font-size:var(--t-sm);color:var(--ink-2)}
 .us-card{display:flex;flex-direction:column;gap:8px;cursor:pointer}

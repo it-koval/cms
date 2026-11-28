@@ -1,5 +1,6 @@
 // Review of stage E1 (SPEC 3.1): checkbox, radio and switch get a 44x44 px tap area on the finger sizes only; the condition is the one of tokens.css.
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 const prime = readFileSync('src/styles/prime.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
@@ -37,17 +38,17 @@ describe('prime.css: overlays and menu links', () => {
     expect(readFileSync('src/styles/base.css', 'utf8')).toMatch(/\na\{color:var\(--brand-text\)/) // the global rule stays: the plain links of the pages need it
   })
 
-  it('keeps !important to the height and position of the mask, the width of the phone Dialog and Drawer, and nothing else', () => {
+  it('keeps !important to the height and position of the mask, the width of the phone Dialog and Drawer, and the inline position of the Toast, and nothing else', () => {
     const lines = prime.split('\n').filter((line) => line.includes('!important'))
     expect(lines.length).toBeGreaterThan(0)
-    for (const line of lines) expect(line, line).toMatch(/\.p-(dialog-mask|drawer-mask|dialog|drawer-right)/)
+    for (const line of lines) expect(line, line).toMatch(/\.p-(dialog-mask|drawer-mask|dialog|drawer-right|toast)/)
     const phone = prime.slice(prime.indexOf('@media (max-width:767px){\n    .p-dialog-mask'))
     expect(phone).toContain('.p-dialog-mask,.p-drawer-mask{top:var(--vvt,0)!important;height:var(--vvh,100dvh)!important}')
     expect(phone).toContain('.p-dialog-mask{align-items:flex-end!important}')
   })
 
   it('has the sheet rules (itk-sheet, the action sheet) and the toast rules, all inside the itk-admin layer', () => {
-    for (const part of ['.p-drawer.itk-sheet{', '.itk-action-sheet .p-menu-item-link{min-height:48px}', '.p-toast.p-toast-bottom-center{left:12px;right:12px', '.p-menu-item.itk-danger']) expect(prime, part).toContain(part)
+    for (const part of ['.p-drawer.itk-sheet{', '.itk-action-sheet .p-menu-item-link{min-height:48px}', '.p-toast.p-toast-bottom-center{left:12px!important;right:12px!important', '.p-menu-item.itk-danger']) expect(prime, part).toContain(part)
     expect(prime.trim().startsWith('@layer itk-admin{')).toBe(true)
     expect(prime.trim().endsWith('}')).toBe(true)
   })
@@ -93,5 +94,70 @@ describe('prime.css: the combobox of a Select is as high as the field', () => {
     expect(tokens).toMatch(/--itk-field-h:44px/)
     expect(tokens).toMatch(/--itk-field-h:36px/)
     expect(prime).toMatch(/\.p-select,[^{]*\{min-height:var\(--itk-field-h\)/)
+  })
+})
+
+// P1-1 of the acceptance on a real server: the hidden input of the tick of a media tile sat 32 px up and left of the visible box, so only a quarter of the box answered a finger.
+// The cause was an own `inset/top/left` of the tile that beat the centered rule of prime.css (a scoped rule is outside the layers, so it always wins).
+describe('the tap area of checkbox, radio and switch is centered on the box', () => {
+  const head = '@media (max-width:1199px) and (not ((min-width:768px) and (pointer:fine))){'
+  const start = prime.indexOf(head)
+  const block = prime.slice(start + head.length, prime.indexOf('\n  }', start))
+  const rule = block.match(/\.p-checkbox-input,\.p-radiobutton-input,\.p-toggleswitch-input\{([^}]*)\}/)[1]
+  const decl = Object.fromEntries(rule.split(';').filter(Boolean).map((d) => d.split(/:(.*)/s).slice(0, 2)))
+
+  it('puts the corner of the input at 50% of the box and pulls it back by half of its own size: the centers meet for a box of any size', () => {
+    expect(decl.top).toBe('50%')
+    expect(decl.left).toBe('50%')
+    expect(decl['inset-block-start']).toBe('50%') // the logical sides of the theme (inset-block-start, inset-inline-start) say the same
+    expect(decl['inset-inline-start']).toBe('50%')
+    expect(decl.transform).toBe('translate(-50%,-50%)')
+    for (const box of [18, 20, 24, 40]) { // the centre of the input = 50% of the box - 50% of 44 + 22 = 50% of the box
+      const centre = box * 0.5 - 0.5 * parseFloat(decl.width) + parseFloat(decl.width) / 2
+      expect(centre).toBe(box / 2)
+    }
+  })
+
+  it('has no own position of that input in any component: a scoped top, left or inset would shift it again', () => {
+    const files = []
+    const walk = (dir) => { for (const name of readdirSync(dir)) { const f = join(dir, name); statSync(f).isDirectory() ? walk(f) : f.endsWith('.vue') && files.push(f) } }
+    walk('src')
+    const bad = []
+    for (const f of files) {
+      for (const [, css] of readFileSync(f, 'utf8').matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)) {
+        for (const [, sel, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+          if (/((checkbox|radiobutton|toggleswitch)-input|mpick-in)/.test(sel) && /(^|;|\s)(top|left|right|bottom|inset[a-z-]*|transform|width|height)\s*:/.test(body)) bad.push(`${f}: ${sel.trim()}`)
+        }
+      }
+    }
+    expect(bad).toEqual([])
+  })
+})
+
+// P2-2: the 44 px rule of the fields never reaches the slider, and the touch target of its handle is an ::after (the ::before of PrimeVue is the visible dot).
+describe('the slider on a phone', () => {
+  it('is not a field: no height or min-height on .p-slider, no rule on the ::before of its handle', () => {
+    expect(prime).not.toMatch(/\.p-slider(\s|,|\{|\.)[^{]*\{[^}]*(min-)?height/)
+    expect(prime).not.toMatch(/p-slider-handle::before/)
+    expect(prime).toContain('.th-range .p-slider-handle::after{content:\'\';position:absolute;inset:-12px;border-radius:50%}')
+    expect(prime).not.toMatch(/\.p-slider[^{]*\{[^}]*background/)
+  })
+})
+
+// P2-3: the colour swatch and the jump plates of the settings reach 44 px where the finger sizes hold, and only there.
+describe('the targets of a finger', () => {
+  const head = '@media (max-width:1199px) and (not ((min-width:768px) and (pointer:fine))){'
+  const start = prime.indexOf(head)
+  const block = prime.slice(start, prime.indexOf('\n  }', start))
+  it('has the colour swatch in the finger block and the jump plates 44 px after their own 30 px rule', () => {
+    expect(block).toContain('.p-colorpicker-preview{min-width:44px;min-height:44px}')
+    expect(prime).toMatch(/\.set-jump \.sj-b\{min-height:30px;gap:6px\}\n\s*@media \(max-width:1199px\) and \(not \(\(min-width:768px\) and \(pointer:fine\)\)\)\{\.set-jump \.sj-b\{min-height:44px\}\}/) // after the rule it overrides
+  })
+})
+
+describe('the toast on a phone', () => {
+  it('fills the width, and stands over the footer of an open dialog', () => {
+    expect(prime).toContain('.p-toast.p-toast-bottom-center{left:12px!important;right:12px!important;width:auto;transform:none!important}')
+    expect(prime).toMatch(/body:has\(\.p-dialog-mask,\.p-drawer-mask\) \.p-toast\.p-toast-bottom-center\{bottom:calc\(88px/)
   })
 })

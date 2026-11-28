@@ -34,8 +34,10 @@ const submitted = ref(false)
 const busy = ref('')
 const serverError = ref('')
 
+const pw = reactive({ open: false, current: '', password: '', repeat: '', submitted: false, error: '', server: {} })
 // immediate: AppLayout mounts the dialog already open (on the first click), so there is no change of `open` to wait for
 watch(() => props.open, (o) => {
+  resetPassword() // a closed profile keeps no password in its fields (P2-5): the dialog stays mounted, so the form is emptied here, not by unmounting
   if (!o || !app.user) return
   Object.assign(form, { name: app.user.name, email: app.user.email })
   submitted.value = false
@@ -105,13 +107,15 @@ async function changeLocale(code) {
 
 // «Сменить пароль»: the form opens under the button; the server checks the current password (five tries in 15 minutes) and the length of the new one
 const MIN_PASSWORD = 10
-const pw = reactive({ open: false, current: '', password: '', repeat: '', submitted: false, error: '', server: {} })
 const pwErrors = computed(() => ({
   current: pw.current ? '' : t('ui.profile_pw_current_required'),
   password: pw.password.length >= MIN_PASSWORD ? '' : t('ui.profile_pw_too_short', { count: MIN_PASSWORD }),
   repeat: pw.repeat === pw.password ? '' : t('ui.profile_pw_mismatch'),
 }))
 const pwShown = (k) => (pw.submitted ? pwErrors.value[k] || pw.server[k] || '' : '')
+function resetPassword() {
+  Object.assign(pw, { open: false, current: '', password: '', repeat: '', submitted: false, error: '', server: {} })
+}
 function openPassword() {
   Object.assign(pw, { open: true, current: '', password: '', repeat: '', submitted: false, error: '', server: {} })
 }
@@ -193,7 +197,7 @@ async function changePassword() {
         </Message>
         <div class="pf-pw-btns">
           <Button type="submit" size="small" data-action="pw-save" :loading="busy === 'pw'" :label="t('ui.profile_pw_save')" />
-          <Button type="button" size="small" variant="outlined" severity="secondary" :label="t('ui.cancel')" @click="pw.open = false" />
+          <Button type="button" size="small" variant="outlined" severity="secondary" :label="t('ui.cancel')" @click="resetPassword" />
         </div>
       </form>
     </div>
@@ -212,7 +216,7 @@ async function changePassword() {
         </div>
       </div>
     </div>
-    <div class="pf-2fa"><LazyPanel :loader="loadTwoFactor" /></div>
+    <div v-if="open" class="pf-2fa"><LazyPanel :loader="loadTwoFactor" /></div>
     <div v-if="open" class="pf-2fa"><LazyPanel :loader="loadTokens" /></div>
     <template #footer>
       <Button type="button" variant="outlined" severity="secondary" :label="dirty ? t('ui.cancel') : t('ui.close')" @click="requestClose(false)" />
