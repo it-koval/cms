@@ -41,8 +41,6 @@
   "forms.relation_gone": "Запись удалена",
   "forms.repeater_removed": "Элемент удалён",
   "forms.repeater_undo": "вернуть",
-  "forms.repeater_up": "Выше",
-  "forms.repeater_down": "Ниже",
   "forms.repeater_empty": "Пока пусто. Добавьте первый элемент.",
   "forms.repeater_add": "Добавить",
   "forms.picker_uploaded": "Фото загружено в медиатеку",

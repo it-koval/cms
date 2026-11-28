@@ -111,13 +111,15 @@ body.ed-mode{overflow:hidden}
 .imgf .ph{width:96px;height:96px;border-radius:var(--r);overflow:hidden;border:1px solid var(--hair);background:var(--hair-2);flex:none}
 .imgf .ph img{width:100%;height:100%;object-fit:cover;display:block}
 .imgf .meta{display:flex;flex-direction:column;gap:6px;min-width:0;flex:1}
-.imgf .btns{display:flex;gap:6px;flex-wrap:wrap}
+.imgf .btns{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.imgf .btns .p-select{width:auto;min-width:9em}
 .imgf label.s{font-size:var(--t-xs);color:var(--ink-2);font-weight:560;margin-bottom:-2px}
 .linkf{display:flex;flex-direction:column;gap:6px}
 .linkf{container-type:inline-size}
+.linkf .row>.linkf-kind{flex:0 1 auto;width:auto;min-width:10.5em;max-width:46%}
 .linkf .row select:first-child{flex:0 1 auto;width:auto;min-width:10.5em;max-width:46%}
 .linkf .row>:nth-child(2){flex:1 1 0;min-width:0;width:auto}
-@container (max-width:400px){.linkf .row{flex-direction:column;align-items:stretch}.linkf .row select:first-child{max-width:none;width:100%}.linkf .row>:nth-child(2){width:100%;flex:none}}
+@container (max-width:400px){.linkf .row{flex-direction:column;align-items:stretch}.linkf .row select:first-child,.linkf .row>.linkf-kind{max-width:none;width:100%}.linkf .row>:nth-child(2){width:100%;flex:none}}
 .rep{display:flex;flex-direction:column;gap:6px}
 .rep-i{border:1px solid var(--hair);border-radius:var(--r);background:#fff;transition:border-color var(--dur),box-shadow var(--dur)}
 .rep-i.dragging{opacity:.4}

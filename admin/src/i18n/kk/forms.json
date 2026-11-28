@@ -41,8 +41,6 @@
   "forms.relation_gone": "Жазба жойылған",
   "forms.repeater_removed": "Элемент жойылды",
   "forms.repeater_undo": "қайтару",
-  "forms.repeater_up": "Жоғары",
-  "forms.repeater_down": "Төмен",
   "forms.repeater_empty": "Әзірге бос. Бірінші элементті қосыңыз.",
   "forms.repeater_add": "Қосу",
   "forms.picker_uploaded": "Фото медиатекаға жүктеп салынды",

@@ -112,4 +112,53 @@
   .userline .p-button{background:none;border:0;color:var(--rail-ink-2)}
   .userline .p-button:hover{color:var(--brand-ink);background:none}
   .userline .p-button.who{color:var(--rail-ink)}
+
+  /* ---- fields of forms (stage 3: FieldShell, the fields of components/form, RichText) ---- */
+  /* the star of a required field: hidden from a screen reader, the control says aria-required */
+  .field .req{color:var(--red);margin-left:3px;font-weight:600}
+  /* the error of a field is a Message of PrimeVue (variant simple) without a frame of its own: the line of .err */
+  .err .p-message{background:none;border:0;outline:0;box-shadow:none}
+  .err .p-message-content{padding:0;gap:6px;align-items:flex-start}
+  .err .p-message-text{font-size:inherit;font-weight:inherit}
+  /* «Отменить изменение» is a link Button in the label row: the old small underlined line, not a field-high button */
+  .field .revert.p-button{min-height:0;height:auto;padding:2px 0;gap:4px;font-size:var(--t-xs);font-weight:560}
+  @media (max-width:1199px) and (not ((min-width:768px) and (pointer:fine))){.field .revert.p-button{min-height:32px}}
+  /* the changed mark: the border of every field control is magenta (the component variables: a semantic one set here would not reach them), an error keeps its red (the invalid state of the control) */
+  .field.is-changed{
+    --p-inputtext-border-color:var(--mag);--p-inputtext-hover-border-color:var(--mag);--p-inputtext-focus-border-color:var(--mag);--p-inputtext-focus-ring-shadow:0 0 0 3px var(--mag-100);
+    --p-select-border-color:var(--mag);--p-select-hover-border-color:var(--mag);--p-select-focus-border-color:var(--mag);--p-select-focus-ring-shadow:0 0 0 3px var(--mag-100);
+    --p-multiselect-border-color:var(--mag);--p-listbox-border-color:var(--mag);
+  }
+  .field.is-error.is-changed{--p-inputtext-focus-ring-shadow:0 0 0 3px var(--red-50);--p-select-focus-ring-shadow:0 0 0 3px var(--red-50)}
+  /* a read-only form: the buttons that change things are not drawn (the form is inert as well) */
+  .ro-zone .ro-hide{display:none}
+  /* the controls fill the field; a number stays narrow (.num-field), the frame of a select inside a row of a field is as high as its neighbours */
+  .field .p-select,.field .p-datepicker,.field .p-listbox{max-width:100%}
+  .field .p-listbox{width:100%}
+
+  /* RepeaterField: an item is an AccordionPanel with our own frame; the handle and the buttons stand beside the header */
+  .rep .p-accordion{display:flex;flex-direction:column;gap:6px}
+  .rep .p-accordionpanel{border:1px solid var(--hair);border-radius:var(--r);background:#fff;overflow:hidden}
+  .rep .p-accordioncontent-content{padding:0;border:0;background:none}
+  .rep-h.dragging{opacity:.4}
+  .rep-h .rep-grip.p-button{flex:none;color:var(--ink-3);cursor:grab}
+  .rep-h .rep-grip.p-button:active{cursor:grabbing}
+  .rep-h .rep-tx.p-accordionheader{flex:1;min-width:0;justify-content:space-between;gap:6px;text-align:left;background:none;border:0;box-shadow:none;padding:3px 4px;border-radius:4px;color:inherit;font-weight:inherit}
+  .rep-h .rep-tx.p-accordionheader:hover{background:var(--sheet-2)}
+  .rep-h .rep-tx.p-accordionheader .p-accordionheader-toggle-icon{flex:none;color:var(--ink-3)}
+  .rep-tt{display:block;min-width:0;flex:1}
+  .rep-tt b,.rep-tx b{display:block;font-weight:580;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.25}
+  .rep.tpl .rep-tt b,.rep.tpl .rep-tx b{white-space:normal;overflow-wrap:anywhere}
+  .rep-tt span,.rep-tx>span{display:block;font-size:var(--t-xs);color:var(--ink-2);font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .rep-list{display:flex;flex-direction:column;gap:6px}
+  .rep-h .rep-tx:not(.p-accordionheader){flex:1;min-width:0;padding:3px 4px}
+  @media (max-width:767px),(pointer:coarse){
+    .rep-h .rep-tx.p-accordionheader{min-height:44px}
+  }
+  @media (max-width:767px){
+    .rep:is(.tpl,.dup)>.p-accordion>.rep-i>.rep-h{flex-wrap:wrap}
+    .rep:is(.tpl,.dup)>.p-accordion>.rep-i>.rep-h .rep-tx{flex:1 1 0;min-height:44px}
+    .rep:is(.tpl,.dup)>.p-accordion>.rep-i>.rep-h .acts{flex:0 0 100%;justify-content:flex-end}
+  }
 }
+

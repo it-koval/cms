@@ -20,7 +20,7 @@ defineExpose({ focus: () => rt.value && rt.value.focus() })
 </script>
 
 <template>
-  <FieldShell :error-id="id + '_e'" :label="field.label" :path="path" :label-id="id + '_l'" :help-id="id + '_h'" :help="hint" :error="error" :changed="changed" :top="top" :budget="budget" @revert="emit('revert')">
-    <RichText ref="rt" :model-value="modelValue ?? ''" mode="headline" :allow-break="allowBreak" :invalid="!!error" :aria-labelledby="id + '_l'" v-bind="fieldAria(id, hint, error)" @update:model-value="emit('update:modelValue', $event)" />
+  <FieldShell :error-id="id + '_e'" :label="field.label" :path="path" :label-id="id + '_l'" :help-id="id + '_h'" :help="hint" :error="error" :changed="changed" :top="top" :budget="budget" :required="!!field.req" @revert="emit('revert')">
+    <RichText ref="rt" :model-value="modelValue ?? ''" mode="headline" :allow-break="allowBreak" :invalid="!!error" :required="!!field.req" :aria-labelledby="id + '_l'" v-bind="fieldAria(id, hint, error)" @update:model-value="emit('update:modelValue', $event)" />
   </FieldShell>
 </template>

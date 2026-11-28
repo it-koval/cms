@@ -239,8 +239,19 @@ export function useSortableList(options) {
       style: { touchAction: 'none', cursor: 'grab' },
       onPointerdown: (e) => onPointerdown(e, item),
       onKeydown: (e) => onKeydown(e, item),
-      onBlur: clearKb,
+      onBlur: onHandleBlur,
     }
+  }
+
+  // Chrome sends blur to a focused node that Vue moves in the DOM (ArrowUp, Home, End move the row of the focused handle). The owner puts the focus back in nextTick,
+  // earlier than this timer, so the undo is dropped only when the focus really left the handle.
+  function onHandleBlur(e) {
+    const el = e.currentTarget
+    if (!kbBaseline) return
+    setTimeout(() => {
+      if (el?.isConnected && document.activeElement === el) return
+      clearKb()
+    }, 0)
   }
 
   onBeforeUnmount(() => { session?.abort(); clearKb() })

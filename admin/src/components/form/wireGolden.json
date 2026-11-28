@@ -1,0 +1,295 @@
+{
+ "text": {
+  "out": [
+   "x",
+   "",
+   "  spaces  ",
+   "Привет, мир <b>&amp;</b>",
+   "line1line2"
+  ],
+  "final": "line1line2"
+ },
+ "url": {
+  "out": [
+   "https://example.com/a?b=1&c=%20d#e",
+   "not a url",
+   ""
+  ],
+  "final": ""
+ },
+ "tel": {
+  "out": [
+   "+7 (999) 123-45-67",
+   ""
+  ],
+  "final": ""
+ },
+ "datetime": {
+  "out": [
+   "2026-11-27T08:05",
+   "2026-11-27T08:05:09",
+   "2026-12-31T23:59:59",
+   ""
+  ],
+  "final": ""
+ },
+ "date": {
+  "out": [
+   "2026-03-29",
+   "2028-02-29",
+   "2026-12-31",
+   "2026-01-01",
+   ""
+  ],
+  "final": ""
+ },
+ "number": {
+  "out": [
+   0,
+   -3,
+   1.5,
+   0.123456789012,
+   1000,
+   7,
+   ""
+  ],
+  "final": ""
+ },
+ "number-zero": {
+  "out": [
+   12,
+   ""
+  ],
+  "final": ""
+ },
+ "toggle": {
+  "out": [
+   true,
+   false,
+   true
+  ],
+  "final": true
+ },
+ "select": {
+  "out": [
+   "b",
+   "",
+   "10",
+   "a"
+  ],
+  "final": "a"
+ },
+ "link": {
+  "out": [
+   {
+    "kind": "url",
+    "page": "/about",
+    "url": "https://keep.example"
+   },
+   {
+    "kind": "url",
+    "page": "/about",
+    "url": "https://x.example/?q=1"
+   },
+   {
+    "kind": "modal",
+    "page": "/about",
+    "url": "https://x.example/?q=1"
+   },
+   {
+    "kind": "page",
+    "page": "/about",
+    "url": "https://x.example/?q=1"
+   },
+   {
+    "kind": "page",
+    "page": "/",
+    "url": "https://x.example/?q=1"
+   }
+  ],
+  "final": {
+   "kind": "page",
+   "page": "/",
+   "url": "https://x.example/?q=1"
+  }
+ },
+ "relation-one": {
+  "out": [
+   "",
+   "one"
+  ],
+  "final": "one"
+ },
+ "relation-many": {
+  "out": [
+   [
+    "gone"
+   ],
+   [
+    "gone",
+    "one"
+   ],
+   [
+    "one"
+   ],
+   []
+  ],
+  "final": []
+ },
+ "image": {
+  "out": [
+   {
+    "src": "/uploads/a.jpg",
+    "alt": "A black cat"
+   },
+   {
+    "src": "/uploads/a.jpg",
+    "alt": "A black cat",
+    "crop": "16:9"
+   },
+   {
+    "src": "/uploads/a.jpg",
+    "alt": "A black cat"
+   },
+   {
+    "src": "/uploads/a.jpg",
+    "alt": ""
+   }
+  ],
+  "final": {
+   "src": "/uploads/a.jpg",
+   "alt": ""
+  }
+ },
+ "photos": {
+  "out": [
+   [
+    {
+     "src": "/a.jpg",
+     "alt": "А"
+    },
+    {
+     "src": "/b.jpg",
+     "alt": "Б",
+     "caption": "Keep"
+    },
+    "/c.jpg"
+   ],
+   [
+    {
+     "src": "/b.jpg",
+     "alt": "Б",
+     "caption": "Keep"
+    },
+    {
+     "src": "/a.jpg",
+     "alt": "А"
+    },
+    "/c.jpg"
+   ],
+   [
+    {
+     "src": "/b.jpg",
+     "alt": "Б",
+     "caption": "Keep"
+    },
+    "/c.jpg",
+    {
+     "src": "/a.jpg",
+     "alt": "А"
+    }
+   ],
+   [
+    "/c.jpg",
+    {
+     "src": "/a.jpg",
+     "alt": "А"
+    }
+   ],
+   [
+    {
+     "src": "/c.jpg",
+     "alt": ""
+    },
+    {
+     "src": "/a.jpg",
+     "alt": "А"
+    }
+   ]
+  ],
+  "final": [
+   {
+    "src": "/c.jpg",
+    "alt": ""
+   },
+   {
+    "src": "/a.jpg",
+    "alt": "А"
+   }
+  ]
+ },
+ "repeater": {
+  "out": [
+   "(nothing)",
+   [
+    {
+     "_id": "p1",
+     "title": "One",
+     "on": true
+    },
+    {
+     "_id": "p2",
+     "title": "Two!",
+     "on": false
+    },
+    {
+     "_id": "p3",
+     "title": "Three",
+     "on": false
+    }
+   ],
+   [
+    {
+     "_id": "p2",
+     "title": "Two!",
+     "on": false
+    },
+    {
+     "_id": "p1",
+     "title": "One",
+     "on": true
+    },
+    {
+     "_id": "p3",
+     "title": "Three",
+     "on": false
+    }
+   ],
+   "(nothing)",
+   [
+    {
+     "_id": "p2",
+     "title": "Two!",
+     "on": false
+    },
+    {
+     "_id": "p3",
+     "title": "Three",
+     "on": false
+    }
+   ]
+  ],
+  "final": [
+   {
+    "_id": "p2",
+    "title": "Two!",
+    "on": false
+   },
+   {
+    "_id": "p3",
+    "title": "Three",
+    "on": false
+   }
+  ]
+ }
+}

@@ -201,13 +201,24 @@ export function useSortableTree(options) {
       style: { touchAction: 'none', cursor: 'grab' },
       onPointerdown: (e) => onPointerdown(e, node),
       onKeydown: (e) => onKeydown(e, node, false),
-      onBlur: clearKb,
+      onBlur: () => onNodeBlur(node),
     }
   }
 
   /** Listeners for a focusable row whose handle is not a tab stop: Alt + the arrows move the node, Escape undoes. */
   function rowProps(node) {
-    return { onKeydown: (e) => onKeydown(e, node, true), onBlur: clearKb }
+    return { onKeydown: (e) => onKeydown(e, node, true), onBlur: () => onNodeBlur(node) }
+  }
+
+  // Chrome sends blur to a focused row that is moved or redrawn in the DOM; the owner puts the focus back on the same node in nextTick,
+  // earlier than this timer, so the undo is dropped only when the focus really left that node.
+  function onNodeBlur(node) {
+    if (!kbBaseline) return
+    setTimeout(() => {
+      const row = els.get(node.id)
+      if (row?.isConnected && row.contains(document.activeElement)) return
+      clearKb()
+    }, 0)
   }
 
   onBeforeUnmount(() => { session?.abort(); clearKb() })

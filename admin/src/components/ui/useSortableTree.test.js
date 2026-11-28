@@ -286,8 +286,23 @@ describe('Alt + arrows on a focused row (the handle is not a tab stop)', () => {
     expect(onRestore).toHaveBeenCalledTimes(1)
     key(row(el, 'f4'), 'ArrowUp', { altKey: true })
     row(el, 'f4').dispatchEvent(new FocusEvent('blur'))
+    await new Promise((r) => setTimeout(r, 0))
     const esc = pressEscape(document.body)
     expect(esc.defaultPrevented).toBe(false) // nothing to undo: the layer (if any) may close
+  })
+
+  it('a blur that Chrome sends while the moved row is redrawn keeps the undo when the focus is back on the same node', async () => {
+    const { el, onRestore } = await mountTree()
+    row(el, 'f4').focus()
+    key(row(el, 'f4'), 'ArrowUp', { altKey: true })
+    await nextTick()
+    row(el, 'f4').dispatchEvent(new FocusEvent('blur'))
+    row(el, 'f4').focus()
+    await new Promise((r) => setTimeout(r, 0))
+    key(row(el, 'f4'), 'Escape')
+    await nextTick()
+    expect(order(el)).toEqual(['f1', 'f2', 'f3', 'f4', 'f5'])
+    expect(onRestore).toHaveBeenCalledTimes(1)
   })
 
   it('a field inside the row keeps its own Alt + arrows', async () => {
