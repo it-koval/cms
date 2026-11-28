@@ -6,7 +6,14 @@
 // A box the person at the screen does not have himself cannot be ticked (nobody can give a right beyond his own; «Администратор» has them all): it is disabled with the reason;
 // a right the role already holds (`keep` = its saved rights) can still be cleared and ticked again.
 import { computed } from 'vue'
+import Checkbox from 'primevue/checkbox'
+import Fieldset from 'primevue/fieldset'
+import Message from 'primevue/message'
+import RadioButton from 'primevue/radiobutton'
+import ToggleButton from 'primevue/togglebutton'
 import Icon from '@/components/ui/Icon.vue'
+import { tip } from '@/primevue/tip.js'
+import { STATUS_PT } from './messagePt.js'
 import { ACTIONS, GROUPS, MATRIX_COLUMNS, toggleAction } from '@/utils/permissions.js'
 import { templatesFor } from '@/schema/templates.js'
 import { app } from '@/stores/app.js'
@@ -40,6 +47,10 @@ function toggle(area, action, on) {
 }
 
 const scoped = computed(() => Array.isArray(props.templates))
+// the controls keep their own copy of the value: only a real change goes out
+const onBox = (area, action) => (v) => { if (!!v !== has(area, action)) toggle(area, action, !!v) }
+const onScope = (v) => { if ((v === 'some') !== scoped.value) setScope(v === 'some') }
+const onTemplate = (key) => (v) => { if (!!v !== (props.templates || []).includes(key)) toggleTemplate(key, !!v) }
 function setScope(only) { emit('update:templates', only ? (props.articleTemplates.length ? [...props.articleTemplates] : [options.value[0]?.key].filter(Boolean)) : null) }
 function toggleTemplate(key, on) {
   const cur = props.templates || []
@@ -53,7 +64,10 @@ const empty = computed(() => !Object.keys(props.perms).length)
 
 <template>
   <div class="pm">
-    <div v-if="empty && !readonly" class="alert info-a pm-empty"><Icon name="info" size="s16" /><span>{{ t('people.matrix_empty') }}</span></div>
+    <Message v-if="empty && !readonly" class="pm-empty" severity="info" :closable="false" :pt="STATUS_PT">
+      <template #icon><Icon name="info" size="s16" /></template>
+      {{ t('people.matrix_empty') }}
+    </Message>
     <table class="t pm-t" :aria-label="t('people.matrix_aria')">
       <thead>
         <tr>
@@ -72,26 +86,32 @@ const empty = computed(() => !Object.keys(props.perms).length)
             <td v-for="c in columns" :key="c.key" class="pm-c" :data-label="c.label">
               <template v-if="a.actions.includes(c.key)">
                 <span v-if="readonly" :class="['pm-mark', { on: has(a, c.key) }]"><Icon v-if="has(a, c.key)" name="check" size="s16" /><span class="sr">{{ t(has(a, c.key) ? 'people.matrix_mark_yes' : 'people.matrix_mark_no', { action: c.label, area: a.label }) }}</span></span>
-                <label v-else :class="['pm-box', { locked: locked(a, c.key) }]" :title="locked(a, c.key) ? t('people.matrix_locked_title') : undefined"><input type="checkbox" :checked="has(a, c.key)" :disabled="locked(a, c.key)" @change="toggle(a, c.key, $event.target.checked)"><span class="sr">{{ t(locked(a, c.key) ? 'people.matrix_box_locked' : 'people.matrix_box', { action: c.label, area: a.label }) }}</span></label>
+                <span v-else :class="['pm-box', { locked: locked(a, c.key) }]" v-tooltip.top="tip(locked(a, c.key) ? t('people.matrix_locked_title') : '')">
+                  <Checkbox
+                    binary :input-id="`pm-${a.key}-${c.key}`" :model-value="has(a, c.key)" :disabled="locked(a, c.key)"
+                    :aria-label="t(locked(a, c.key) ? 'people.matrix_box_locked' : 'people.matrix_box', { action: c.label, area: a.label })" @update:model-value="onBox(a, c.key)($event)"
+                  />
+                </span>
               </template>
-              <span v-else class="pm-na" :title="t('people.matrix_na_title')"><span aria-hidden="true">–</span><span class="sr">{{ t('people.matrix_na', { action: c.label, area: a.label }) }}</span></span>
+              <span v-else class="pm-na" v-tooltip.top="tip(t('people.matrix_na_title'))"><span aria-hidden="true">–</span><span class="sr">{{ t('people.matrix_na', { action: c.label, area: a.label }) }}</span></span>
             </td>
           </tr>
           <tr v-if="a.scope === 'templates' && (pagesOn || readonly)" class="pm-scope">
             <td colspan="5">
               <div v-if="readonly" class="pm-sc-ro"><b>{{ t('people.matrix_scope_label') }}</b> {{ pagesOn ? scopeText : t('people.matrix_pages_off') }}</div>
-              <fieldset v-else :class="['pm-sc', { bad: !!templateError }]">
-                <legend>{{ t('people.matrix_scope') }}</legend>
-                <div class="pm-radios">
-                  <label><input type="radio" name="pm-scope" :checked="!scoped" @change="setScope(false)"> {{ t('people.matrix_all_templates') }}</label>
-                  <label><input type="radio" name="pm-scope" :checked="scoped" @change="setScope(true)"> {{ t('people.matrix_some_templates') }}</label>
+              <Fieldset v-else :legend="t('people.matrix_scope')" :class="['pm-sc', { bad: !!templateError }]">
+                <div class="pm-radios" role="radiogroup" :aria-label="t('people.matrix_scope')">
+                  <label><RadioButton name="pm-scope" value="all" input-id="pm-scope-all" :model-value="scoped ? 'some' : 'all'" @update:model-value="onScope" /> <span>{{ t('people.matrix_all_templates') }}</span></label>
+                  <label><RadioButton name="pm-scope" value="some" input-id="pm-scope-some" :model-value="scoped ? 'some' : 'all'" @update:model-value="onScope" /> <span>{{ t('people.matrix_some_templates') }}</span></label>
                 </div>
                 <div v-if="scoped" class="pm-tpls">
-                  <label v-for="o in options" :key="o.key" :class="['pm-tpl', { on: templates.includes(o.key) }]"><input type="checkbox" :checked="templates.includes(o.key)" @change="toggleTemplate(o.key, $event.target.checked)">{{ o.name }}</label>
+                  <ToggleButton
+                    v-for="o in options" :key="o.key" class="pm-tpl" :model-value="templates.includes(o.key)" :on-label="o.name" :off-label="o.name" :invalid="!!templateError" @update:model-value="onTemplate(o.key)($event)"
+                  />
                 </div>
                 <div v-if="scoped" class="pm-sch">{{ t('people.matrix_scope_help') }}</div>
-                <div v-if="templateError" class="err" role="alert"><Icon name="alert" size="s16" /><span>{{ templateError }}</span></div>
-              </fieldset>
+                <div v-if="templateError" class="err"><Message severity="error" variant="simple" size="small"><template #icon><Icon name="alert" size="s16" /></template>{{ templateError }}</Message></div>
+              </Fieldset>
             </td>
           </tr>
         </template>
@@ -113,27 +133,22 @@ const empty = computed(() => !Object.keys(props.perms).length)
 .pm-g th{background:var(--sheet);position:static;padding:16px 14px 6px;font-size:var(--t-sm);font-weight:650;color:var(--ink);border-bottom:1px solid var(--hair)}
 .pm-nm{font-weight:580}
 .pm-hint{font-size:var(--t-xs);color:var(--ink-2);line-height:1.35;margin-top:1px;max-width:52ch}
-.pm-box{display:inline-grid;place-items:center;width:34px;height:34px;cursor:pointer;border-radius:var(--r)}
+.pm-box{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:var(--r)}
 .pm-box:hover{background:var(--cy-100)}
-.pm-box input{width:18px;height:18px;accent-color:var(--cy);margin:0;cursor:pointer}
 .pm-box.locked{cursor:not-allowed}
 .pm-box.locked:hover{background:none}
-.pm-box.locked input{cursor:not-allowed;opacity:.45}
 .pm-mark{display:inline-grid;place-items:center;width:34px;height:34px;color:var(--brand-text)}
 .pm-na{color:var(--ctl)}
 .pm-scope td{padding:0 14px 12px;border-bottom:1px solid var(--hair-2);background:var(--sheet-2)}
 .pm-scope:hover{background:var(--sheet-2)!important}
-.pm-sc{border:0;margin:0;padding:10px 0 0;min-width:0;display:flex;flex-direction:column;gap:8px}
-.pm-sc legend{font-size:var(--t-sm);font-weight:600;padding:0;margin-bottom:6px;float:left;width:100%}
-.pm-sc legend+*{clear:both}
+.pm-scope :deep(.pm-sc.p-fieldset){border:0;background:none;padding:10px 0 0;min-width:0}
+.pm-scope :deep(.pm-sc .p-fieldset-legend){padding:0;border:0;background:none;font-size:var(--t-sm);font-weight:600;color:var(--ink)}
+.pm-scope :deep(.pm-sc .p-fieldset-content-container){display:flex;flex-direction:column;gap:8px}
+.pm-scope :deep(.pm-sc .p-fieldset-content){padding:6px 0 0;display:flex;flex-direction:column;gap:8px}
 .pm-radios{display:flex;gap:22px;flex-wrap:wrap}
 .pm-radios label{display:inline-flex;align-items:center;gap:7px;font-size:var(--t-sm);cursor:pointer}
-.pm-radios input{accent-color:var(--cy);margin:0;width:16px;height:16px}
 .pm-tpls{display:flex;flex-wrap:wrap;gap:6px}
-.pm-tpl{display:inline-flex;align-items:center;gap:7px;height:30px;padding:0 12px 0 9px;border:1px solid var(--hair);border-radius:15px;background:#fff;font-size:var(--t-sm);cursor:pointer;transition:background var(--dur),border-color var(--dur)}
-.pm-tpl:hover{border-color:var(--ctl)}
-.pm-tpl.on{background:var(--cy-50);border-color:var(--cy-200);color:var(--cy-dd);font-weight:560}
-.pm-tpl input{accent-color:var(--cy);margin:0;width:15px;height:15px}
+.pm-tpl{border-radius:15px;min-height:30px;font-size:var(--t-sm)}
 .pm-sch{font-size:var(--t-xs);color:var(--ink-2)}
 .pm-sc-ro{padding-top:10px;font-size:var(--t-sm)}
 .pm-note{font-size:var(--t-xs);color:var(--ink-2);margin:10px 14px 0}
@@ -148,13 +163,10 @@ const empty = computed(() => !Object.keys(props.perms).length)
   .pm-t th.pm-c{display:none}
   .pm-g th{padding:16px 12px 6px}
   .pm-box,.pm-mark{width:44px;height:44px}
-  .pm-box input{width:22px;height:22px}
   .pm-scope td{padding:0 12px 12px}
   .pm-radios{flex-direction:column;gap:2px}
   .pm-radios label{min-height:44px}
-  .pm-radios input{width:20px;height:20px}
-  .pm-tpl{height:44px;padding:0 14px 0 12px;border-radius:22px}
-  .pm-tpl input{width:20px;height:20px}
+  .pm-tpl{min-height:44px;border-radius:22px}
   .pm-note{margin:10px 12px 0}
 }
 </style>

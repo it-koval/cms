@@ -2,14 +2,20 @@
 // Drawer with one request: contact data, work status, delivery to every messenger (Telegram, MAX; each with its own «Отправить ещё раз»), internal comment.
 // Loads the request by id itself; tells the parent (emit 'changed') after anything that changes the list or the rail badge.
 // RIGHTS: without «Править» in Заявки the status, the note and «Отправить ещё раз» are only shown.
-import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
-import Drawer from '@/components/ui/Drawer.vue'
+import Button from 'primevue/button'
+import Drawer from 'primevue/drawer'
+import Message from 'primevue/message'
+import SelectButton from 'primevue/selectbutton'
+import Skeleton from 'primevue/skeleton'
+import Textarea from 'primevue/textarea'
+import Timeline from 'primevue/timeline'
 import Icon from '@/components/ui/Icon.vue'
 import StatusChip from '@/components/ui/StatusChip.vue'
-import Skeleton from 'primevue/skeleton'
+import { useLayer } from '@/components/ui/overlayStack.js'
 import { skeletonRows } from '@/components/ui/skeletonRows.js'
-import WorkChip from './WorkChip.vue'
+import { workTag } from './workTag.js'
 import RequestDetails from './RequestDetails.vue'
 import { byKey, schema } from '@/schema/registry.js'
 import { requestNote } from './requestNote.js'
@@ -38,6 +44,11 @@ let generation = 0
 
 const canEdit = computed(() => can('requests', 'edit'))
 const open = computed(() => props.requestId != null)
+const layer = useLayer({ close: () => emit('close'), scrollLock: true })
+const STATUS_OPTIONS = WORK_STATUSES.map(([value, label]) => ({ value, label }))
+// SelectButton keeps its own copy of the value and changes it before the server answers: this local model is put back by hand after a refusal (SPEC 4.7 K-2)
+const workModel = ref('new')
+watch(() => (req.value ? workOf(req.value) : 'new'), (v) => { workModel.value = v }, { immediate: true })
 const work = computed(() => (req.value ? workOf(req.value) : 'new'))
 const failed = computed(() => !!req.value && deliveryFailed(req.value))
 const channels = computed(() => (req.value ? channelsOf(req.value) : []))
@@ -69,7 +80,12 @@ watch(() => props.requestId, load, { immediate: true })
 onBeforeUnmount(() => { generation++ })
 
 async function pick(status) {
-  if (!req.value || busy.value || sending.value || status === work.value) return
+  workModel.value = status ?? work.value
+  if (!req.value || !status || busy.value || sending.value || status === work.value) {
+    await nextTick()
+    workModel.value = work.value // the same status again, or nothing chosen: the confirmed value stays on screen
+    return
+  }
   const current = generation
   const id = req.value.id
   busy.value = true
@@ -80,7 +96,10 @@ async function pick(status) {
     req.value = updated
     toast.show(t('ui.rd_status_set', { id, status: workLabel(status) }))
   } catch (e) {
-    if (current === generation) toast.error(e.message || t('ui.rd_status_failed'))
+    if (current === generation) {
+      workModel.value = work.value // refused: back to what the server has
+      toast.error(e.message || t('ui.rd_status_failed'))
+    }
   } finally {
     if (current === generation) busy.value = false
   }
@@ -138,11 +157,14 @@ onBeforeRouteUpdate((to, from) => to.params.id === from.params.id || mayLeave())
 </script>
 
 <template>
-  <Drawer :open="open" :title="req ? t('ui.rd_title', { id: req.id }) : t('ui.rd_title_plain')" :width="480" @update:open="(v) => !v && emit('close')">
+  <Drawer
+    :visible="open" v-bind="layer.bind" position="right" :header="req ? t('ui.rd_title', { id: req.id }) : t('ui.rd_title_plain')" class="rd-drawer" :style="{ width: 'min(480px, 100vw)' }" :close-on-escape="false" :block-scroll="true"
+    @update:visible="(v) => !v && emit('close')"
+  >
     <div v-if="loading && !req" class="itk-sk" aria-busy="true" :aria-label="t('ui.loading')"><Skeleton v-for="r in skeletonRows(7)" :key="r.key" :width="r.width" :height="r.height" /></div>
     <template v-else-if="req">
       <div class="rd-head">
-        <WorkChip :status="work" />
+        <Tag :value="workLabel(work)" v-bind="workTag(work)" />
         <span class="muted num rd-when">{{ fmtDT(req.dt) }}</span>
         <Tag v-if="isMulti() && req.locale" class="lg rd-lg" severity="secondary" v-tooltip="tip(langName(req.locale))"><span aria-hidden="true">{{ langTag(req.locale) }}</span><span class="sr"> ({{ langName(req.locale) }})</span></Tag>
       </div>
@@ -150,50 +172,55 @@ onBeforeRouteUpdate((to, from) => to.params.id === from.params.id || mayLeave())
       <section class="rd-sec">
         <div class="rd-h">
           {{ t('ui.rd_delivery') }}
-          <span v-if="req.queuedChannels?.length" class="chip" role="status">{{ t('ui.rd_queued') }}</span>
+          <Tag v-if="req.queuedChannels?.length" severity="secondary" role="status" :value="t('ui.rd_queued')" />
           <StatusChip v-else :status="failed ? 'failed' : req.delivery === 'pending' ? 'pending' : 'delivered'" />
         </div>
-        <div v-if="failed && !req.queuedChannels?.length" class="alert err-a"><Icon name="alert" size="s16" /><span><b>{{ t('ui.rd_failed_lead') }}</b> {{ t('ui.rd_failed_text') }}</span></div>
+        <Message v-if="failed && !req.queuedChannels?.length" severity="error" :closable="false"><b>{{ t('ui.rd_failed_lead') }}</b> {{ t('ui.rd_failed_text') }}</Message>
         <ul v-if="channels.length" class="rd-ch">
           <li v-for="c in channels" :key="c.channel">
             <div class="rd-ch-h">
               <b>{{ channelName(c.channel) }}</b>
-              <span v-if="req.queuedChannels?.includes(c.channel)" class="chip" role="status">{{ t('ui.rd_queued') }}</span>
+              <Tag v-if="req.queuedChannels?.includes(c.channel)" severity="secondary" role="status" :value="t('ui.rd_queued')" />
               <StatusChip v-else :status="chipOf(c.state)" />
-              <button v-if="c.state === 'failed' && canEdit && !req.queuedChannels?.includes(c.channel)" type="button" :class="['btn', 'sm', 'rd-ch-b', { loading: sending === c.channel }]" :disabled="busy || !!sending" @click="resend(c.channel)"><Icon name="refresh" size="s14" />{{ t('ui.rd_resend_channel', { channel: channelName(c.channel) }) }}</button>
+              <Button
+                v-if="c.state === 'failed' && canEdit && !req.queuedChannels?.includes(c.channel)" class="rd-ch-b" size="small" variant="outlined" severity="secondary" :loading="sending === c.channel" :disabled="busy || !!sending"
+                :label="t('ui.rd_resend_channel', { channel: channelName(c.channel) })" @click="resend(c.channel)"
+              ><template #icon><Icon name="refresh" size="s14" /></template></Button>
             </div>
           </li>
         </ul>
         <div v-if="sendable.length && canEdit" class="rd-send">
-          <button v-for="c in sendable.filter((c) => !req.queuedChannels?.includes(c))" :key="c" type="button" :class="['btn', 'sm', { loading: sending === c }]" :disabled="busy || !!sending" @click="resend(c)"><Icon name="send" size="s14" />{{ t('ui.rd_send_channel', { channel: channelName(c) }) }}</button>
+          <Button
+            v-for="c in sendable.filter((c) => !req.queuedChannels?.includes(c))" :key="c" size="small" variant="outlined" severity="secondary" :loading="sending === c" :disabled="busy || !!sending"
+            :label="t('ui.rd_send_channel', { channel: channelName(c) })" @click="resend(c)"
+          ><template #icon><Icon name="send" size="s14" /></template></Button>
         </div>
-        <ul class="log">
-          <li v-for="(l, i) in req.log" :key="i" :class="{ f: l[0] === 'fail' }"><span class="d" /><span>{{ l[1] }}<small class="num">{{ fmtTime(l[2]) }}</small></span></li>
-        </ul>
-        <button v-if="failed && canEdit && !channels.length && !req.queuedChannels?.length" type="button" :class="['btn', 'primary', 'rd-resend', { loading: sending === 'all' }]" :disabled="busy || !!sending" @click="resend()"><Icon name="refresh" size="s16" />{{ t('ui.rd_resend') }}</button>
+        <Timeline class="rd-log" :value="req.log" layout="vertical" align="left">
+          <template #marker="{ item }"><span :class="['d', { f: item[0] === 'fail' }]" /></template>
+          <template #content="{ item }"><span :class="{ f: item[0] === 'fail' }">{{ item[1] }}<small class="num">{{ fmtTime(item[2]) }}</small></span></template>
+        </Timeline>
+        <Button v-if="failed && canEdit && !channels.length && !req.queuedChannels?.length" class="rd-resend" :loading="sending === 'all'" :disabled="busy || !!sending" :label="t('ui.rd_resend')" @click="resend()"><template #icon><Icon name="refresh" size="s16" /></template></Button>
       </section>
 
       <RequestDetails :request="req" :form="form" />
 
       <section class="rd-sec">
         <div class="rd-h" id="rd-work">{{ t('ui.rd_status') }}</div>
-        <div class="seg2 txt" role="group" aria-labelledby="rd-work">
-          <button v-for="s in WORK_STATUSES" :key="s[0]" type="button" :aria-pressed="work === s[0]" :disabled="busy || !!sending || !canEdit" @click="pick(s[0])">{{ s[1] }}</button>
-        </div>
+        <SelectButton :model-value="workModel" :options="STATUS_OPTIONS" option-label="label" option-value="value" :allow-empty="false" :disabled="busy || !!sending || !canEdit" aria-labelledby="rd-work" @update:model-value="pick" />
         <p class="muted rd-hint">{{ t(canEdit ? 'ui.rd_status_hint_edit' : 'ui.rd_status_hint_view') }}</p>
       </section>
 
       <section class="rd-sec">
         <label class="rd-h" for="rd-note">{{ t('ui.rd_note') }}</label>
-        <textarea id="rd-note" v-model="note.text" rows="3" maxlength="500" :readonly="!canEdit" :placeholder="canEdit ? t('ui.rd_note_placeholder') : t('ui.rd_note_none')" />
+        <Textarea id="rd-note" v-model="note.text" rows="3" maxlength="500" :readonly="!canEdit" :placeholder="canEdit ? t('ui.rd_note_placeholder') : t('ui.rd_note_none')" />
         <div class="rd-note-f">
           <span class="muted rd-hint">{{ t('ui.rd_note_hint') }}</span>
-          <button v-if="canEdit" type="button" class="btn sm" :disabled="!note.dirty || note.saving" @click="saveComment()"><Icon name="save" size="s14" />{{ t('ui.save') }}</button>
+          <Button v-if="canEdit" size="small" variant="outlined" severity="secondary" :disabled="!note.dirty || note.saving" :label="t('ui.save')" @click="saveComment()"><template #icon><Icon name="save" size="s14" /></template></Button>
         </div>
       </section>
     </template>
     <template #footer>
-      <button type="button" class="btn" @click="emit('close')">{{ t('ui.close') }}</button>
+      <Button variant="outlined" severity="secondary" :label="t('ui.close')" @click="emit('close')" />
     </template>
   </Drawer>
 </template>
@@ -210,5 +237,13 @@ onBeforeRouteUpdate((to, from) => to.params.id === from.params.id || mayLeave())
 .rd-ch{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
 .rd-ch-h{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .rd-ch-b{margin-left:auto}
+.rd-log{margin:0}
+.rd-log :deep(.p-timeline-event){min-height:0;padding:0 0 8px}
+.rd-log :deep(.p-timeline-event-opposite){display:none}
+.rd-log :deep(.p-timeline-event-content){padding:0 0 0 6px;font-size:var(--t-sm)}
+.rd-log :deep(.d){display:block;width:8px;height:8px;border-radius:50%;background:var(--cy)}
+.rd-log :deep(.d.f){background:var(--red)}
+.rd-log :deep(small){margin-left:8px;color:var(--ink-3)}
+.rd-log :deep(.f){color:var(--red)}
 .rd-note-f{display:flex;align-items:center;gap:12px;justify-content:space-between}
 </style>

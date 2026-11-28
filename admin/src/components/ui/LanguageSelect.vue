@@ -102,6 +102,8 @@ defineExpose({ focus: () => combobox()?.focus({ preventScroll: true }) })
 .ls-editor .ls-btn { box-shadow: none; }
 .ls-editor .ls-btn .p-select-label { gap: 4px; padding-inline: 6px 0; }
 .ls-editor .ls-btn .ls-nm { display: none; }
+/* a phone: the arrow is narrower so the page name next to it keeps the width (320 px) */
+.ls.ls-editor .p-select.ls-btn .p-select-dropdown { width: 22px; }
 .ls-editor .ls-btn .ls-tag::after { content: none; }
 
 /* on the cyan rail and in the top bar of a phone: compact, on the colours of the rail */
@@ -128,6 +130,7 @@ defineExpose({ focus: () => combobox()?.focus({ preventScroll: true }) })
   .ls.ls-rail .p-select.ls-btn { height: 32px; min-height: 32px; }
   .ls-editor .ls-btn .p-select-label { gap: 8px; padding-inline: 10px 0; }
   .ls-editor .ls-btn .ls-nm { display: inline; }
+  .ls.ls-editor .p-select.ls-btn .p-select-dropdown { width: 30px; }
   .ls-editor .ls-btn .ls-tag::after { content: '·'; }
 }
 </style>

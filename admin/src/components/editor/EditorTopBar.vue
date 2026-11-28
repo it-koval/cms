@@ -5,12 +5,20 @@
 // and the publish button acts on the language on screen. A page without a version in that language shows only the left part (back, name, language select).
 // RIGHTS: without «Править» there is no undo / save state / publish (the page is only looked at); without «Публиковать» the main button says «Отправить на публикацию» (and «Ждёт публикации» once sent);
 // a version that waits gets an amber chip, and the person who may publish it gets «Вернуть автору» next to «Опубликовать».
+// A phone: «Настройки страницы» is an icon on the second row (one touch), next to undo / redo and «⋯».
 // Plugins of the site add buttons here (window.ITK.registerPlugin({ editorActions }), plugins/state.js): after «Предпросмотр», in «⋯» on a phone; the autosave is flushed before one runs.
 import { computed, inject, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import Button from 'primevue/button'
+import ButtonGroup from 'primevue/buttongroup'
+import SelectButton from 'primevue/selectbutton'
+import ToggleButton from 'primevue/togglebutton'
+import Tag from 'primevue/tag'
+import Toolbar from 'primevue/toolbar'
 import Icon from '@/components/ui/Icon.vue'
-import Popover from '@/components/ui/Popover.vue'
+import ActionMenu from '@/components/ui/ActionMenu.vue'
 import StatusChip from '@/components/ui/StatusChip.vue'
+import { tip } from '@/primevue/tip.js'
 import PublishPopover from './PublishPopover.vue'
 import PageLangSelect from './PageLangSelect.vue'
 import HistoryDrawer from '@/components/history/HistoryDrawer.vue'
@@ -34,9 +42,11 @@ const ui = inject(EDITOR_UI_KEY)
 const router = useRouter()
 const confirm = useConfirm()
 
-const pgBtn = ref(null)
+const pageMenu = ref(null)
 const pgOpen = ref(false)
-const pubBtn = ref(null)
+const moreMenu = ref(null)
+const moreOpen = ref(false)
+const pubPop = ref(null)
 const pubOpen = ref(false)
 const histOpen = ref(false)
 
@@ -52,14 +62,15 @@ const backTo = computed(() => { const t = ed.template; return t && t.shortcut &&
 const backLabel = computed(() => (ed.template && ed.template.shortcut) || t('editor.back_pages'))
 const saveText = computed(() => (ed.save === 'busy' ? t('editor.save_busy') : ed.save === 'error' ? t('editor.save_error') : t('editor.save_done')))
 
-/* a PHONE: two rows. Row 1: back, name with its state, «⋯», publish. Row 2: «Форма | Предпросмотр» and undo / redo. Everything else is in «⋯» */
-const moreBtn = ref(null)
-const moreOpen = ref(false)
+/* a PHONE: two rows (two Toolbars). Row 1: back, name with its state, language, publish. Row 2: «Форма | Предпросмотр» (icons), undo / redo, settings, «⋯» (44 px each). Everything else is in «⋯» */
 const STATE = { published: t('editor.state_published'), draft: t('editor.state_draft'), changed: t('editor.state_changed') }
 const stateText = computed(() => (ed.awaiting ? t('editor.state_awaiting') : STATE[ed.status] || ''))
 const subText = computed(() => (ed.readOnly ? t('editor.view_only') : ed.save === 'saved' ? stateText.value || saveText.value : saveText.value))
+// the state of the page on a phone is a colored dot before the name (the word «Опубликована» took the width the name needs); the save state wins while it is busy or failed
+const dotState = computed(() => (ed.save === 'busy' || ed.save === 'error' ? ed.save : ed.awaiting ? 'awaiting' : ed.status || 'draft'))
+// a multilingual site shows the state of the current version in the language select next to the name (its .ls-dot): the second dot would say the same in other colors. Only a save in progress or failed (the language select does not know it) still gets the dot.
+const showDot = computed(() => !isMulti() || ed.save === 'busy' || ed.save === 'error')
 const pubText = computed(() => (!submitMode.value ? t('editor.publish') : ed.awaiting ? t('editor.pub_waits') : t('editor.pub_send_short')))
-const inMore = (fn) => { moreOpen.value = false; return fn() }
 
 /* the page list as a tree: parents first, children indented */
 const rows = computed(() => {
@@ -71,12 +82,10 @@ const rows = computed(() => {
   return out
 })
 function go(p) {
-  pgOpen.value = false
   if (p.id === ed.pageId) return
   router.push(`/pages/${p.id}`)
 }
 async function removeVersion() {
-  pgOpen.value = false
   const live = !!ed.published
   const title = ed.page.title
   const ok = await confirm({
@@ -88,12 +97,11 @@ async function removeVersion() {
   if (await ed.removeVersion()) toast.show(t('editor.removed_toast', { ver: cap(ver.value.nom), title, main: cap(version(app.languages.main).nom) }))
 }
 function settings() {
-  pgOpen.value = false
   ui.openSettings()
 }
-function openPublish() {
+function openPublish(event) {
   if (!n.value || (submitMode.value && ed.awaiting)) return
-  pubOpen.value = !pubOpen.value
+  pubPop.value?.toggle(event)
 }
 /* buttons of the plugins of the site */
 // `page` is a copy of the draft taken when it is read (not on every keystroke): a plugin cannot change the editor's own object through it
@@ -147,135 +155,187 @@ async function giveBack() {
   })
   if (ok) await ed.returnToAuthor()
 }
+
+const DEVICES = computed(() => [
+  { value: 'desktop', label: t('editor.device_desktop'), icon: 'monitor' },
+  { value: 'phone', label: t('editor.device_phone'), icon: 'phone2' },
+])
+const PANES = computed(() => [
+  { value: 'form', label: t('editor.pane_form'), icon: 'sliders' },
+  { value: 'preview', label: t('editor.preview'), icon: 'eye' },
+])
+// SelectButton with allowEmpty off never gives null, but a pick of the picked one again must not send anything
+const pickDevice = (v) => { if (v && v !== ed.device) ui.setDevice(v) }
+const pickPane = (v) => { if (v && v !== ed.pane) ui.setPane(v) }
+const giveBackShown = computed(() => !ed.readOnly && ed.canPublish && !!ed.awaiting)
+const pubTip = computed(() => (submitMode.value ? (ed.awaiting ? t('editor.sent_already') : '') : multi.value ? t('editor.pub_all_multi', { ver: ver.value.acc }) : ''))
+const pubLabel = computed(() => (!submitMode.value ? t('editor.publish') : ed.awaiting ? t('editor.state_awaiting') : t('editor.submit')))
+const pubBadge = computed(() => (n.value && !(submitMode.value && ed.awaiting) ? String(n.value) : undefined))
+
+/* the menus: the page list and the settings (the name of the page), «⋯» of a phone. ActionMenu: a Menu from 768 px, a sheet from the bottom on a phone */
+const pageItems = computed(() => {
+  const out = []
+  if (ed.page) {
+    if (!ed.readOnly) out.push({ label: t('editor.settings_title'), icon: 'sliders', command: settings })
+    if (canRemoveVersion.value) {
+      if (!ed.readOnly) out.push({ separator: true })
+      out.push({ label: t('editor.remove_version', { ver: ver.value.acc }), icon: 'trash', class: 'itk-danger', disabled: held.value, command: removeVersion })
+      if (held.value) out.push({ label: homeHeldText(ed.locale), disabled: true, class: 'itk-note' })
+    }
+    if (!ed.readOnly || canRemoveVersion.value) out.push({ separator: true })
+  }
+  rows.value.forEach(([p, l]) => out.push({
+    label: p.title + (multi.value && !p.translated ? ` · ${t('editor.no_translation_sub')}` : ''), class: ['itk-pg-row', { 'itk-cur': p.id === ed.pageId }], style: { '--lvl': l }, command: () => go(p),
+  }))
+  return out
+})
+const moreItems = computed(() => {
+  const out = [
+    { label: t('editor.sb_outline'), icon: 'layers', command: () => ui.goSb('outline', { focus: 'head' }) },
+    { label: t('editor.history'), icon: 'clock', command: openHistory },
+  ]
+  if (!ed.readOnly) out.push({ label: t('editor.settings_title'), icon: 'sliders', command: () => ui.openSettings() })
+  out.push({ label: t('editor.preview_full'), icon: 'monitor', command: () => ui.openPreview() })
+  pluginButtons.value.forEach((a) => out.push({ label: a.label, icon: a.icon, command: () => runPlugin(a) }))
+  if (giveBackShown.value) out.push({ label: t('editor.return_to_author'), icon: 'undo', command: giveBack })
+  if (canRemoveVersion.value) {
+    out.push({ separator: true })
+    out.push({ label: t('editor.remove_version', { ver: ver.value.acc }), icon: 'trash', class: 'itk-danger', disabled: held.value, command: removeVersion })
+  }
+  return out
+})
+const pageMenuLabel = computed(() => t(ed.page ? 'editor.page_menu_label' : 'editor.page_menu_pick', { title: ed.pageTitle }))
+const TB_PT = { start: { class: 'ed-l' }, center: { class: 'ed-c' }, end: { class: 'ed-r' } }
+const SUB_PT = { start: { class: 'ed-pane' }, end: { class: 'ed-sub-r' } }
+// «Форма | Предпросмотр» of a phone: icons only, so the second row keeps 44 px buttons on 320 px. The label is cut out visually by .sr (not display:none): each toggle takes its
+// name from that text (SPEC 13 А9: SelectButton 4.5.5 cannot give one option an aria-label, ToggleButton writes its own over pt), and a tooltip shows it on a hover
+const PANE_PT = { root: { 'aria-label': t('editor.pane_label') } }
 </script>
 
 <template>
   <header id="edTop" :class="['ed-top', { multi }]">
-    <div class="ed-l">
-      <router-link class="tb-back" :to="backTo" :aria-label="t('editor.back_to', { label: backLabel })"><Icon name="chevL" size="s16" /><span>{{ backLabel }}</span></router-link>
-      <button
-        ref="pgBtn" type="button" class="pg-sw" aria-haspopup="menu" :aria-expanded="pgOpen" :aria-label="t(ed.page ? 'editor.page_menu_label' : 'editor.page_menu_pick', { title: ed.pageTitle })"
-        @click="pgOpen = !pgOpen"
-      ><span class="pg-t"><b>{{ ed.pageTitle }}</b><small v-if="vp.phone && ed.page" class="pg-sub"><i v-if="!ed.readOnly" :class="['sv', ed.save]" /><span class="pg-sub-t" :title="subText">{{ subText }}</span></small></span><Icon name="chevD" size="s14" /></button>
-      <PageLangSelect />
-      <template v-if="ed.page && !vp.phone">
-        <StatusChip :status="ed.status" />
-        <StatusChip v-if="ed.awaiting" status="warn" :label="t('editor.state_awaiting')" :title="t('editor.sent_by', { by: ed.awaiting.by })" />
-      </template>
-      <span v-else-if="!ed.page" class="chip" :title="cap(t('editor.chip_no_version', { ver: versionNone(ed.locale) }))">{{ t('editor.no_translation') }}</span>
-    </div>
-
-    <div v-if="ed.page && !vp.phone" class="ed-c">
-      <div v-if="!ed.readOnly" class="hist" role="group" :aria-label="t('editor.history')">
-        <button id="undoBtn" type="button" class="ibtn" :aria-label="t('editor.undo')" :title="t('editor.undo_hint')" :disabled="!ed.canUndo" @click="ui.step(-1)"><Icon name="undo" /></button>
-        <button id="redoBtn" type="button" class="ibtn" :aria-label="t('editor.redo')" :title="t('editor.redo_hint')" :disabled="!ed.canRedo" @click="ui.step(1)"><Icon name="redo" /></button>
-      </div>
-      <span v-if="!ed.readOnly" class="save-st" :data-s="ed.save === 'saved' ? '' : ed.save" role="status">{{ saveText }}</span>
-      <div class="seg2 dev-sw" role="group" :aria-label="t('editor.view_mode')">
-        <button type="button" :aria-pressed="ed.device === 'desktop'" :aria-label="t('editor.device_desktop')" :title="t('editor.device_desktop')" @click="ui.setDevice('desktop')"><Icon name="monitor" size="s16" /><span>{{ t('editor.device_desktop') }}</span></button>
-        <button type="button" :aria-pressed="ed.device === 'phone'" :aria-label="t('editor.device_phone')" :title="t('editor.device_phone')" @click="ui.setDevice('phone')"><Icon name="phone2" size="s16" /><span>{{ t('editor.device_phone') }}</span></button>
-      </div>
-    </div>
-
-    <div v-if="ed.page && vp.phone" class="ed-r">
-      <button
-        v-if="!ed.readOnly" id="pubBtn" ref="pubBtn" type="button" class="btn primary" aria-haspopup="dialog" :aria-expanded="pubOpen" :disabled="!n || (submitMode && !!ed.awaiting)"
-        :aria-label="!submitMode ? t('editor.publish') : ed.awaiting ? t('editor.state_awaiting') : t('editor.submit')" @click="openPublish"
-      >{{ pubText }}<span v-if="n && !(submitMode && ed.awaiting)" class="cnt">{{ n }}</span></button>
-    </div>
-    <div v-if="ed.page && vp.phone" class="ed-sub">
-      <div class="seg2 ed-pane" role="group" :aria-label="t('editor.pane_label')">
-        <button type="button" :aria-pressed="ed.pane === 'form'" @click="ui.setPane('form')"><Icon name="sliders" size="s16" />{{ t('editor.pane_form') }}</button>
-        <button type="button" :aria-pressed="ed.pane === 'preview'" @click="ui.setPane('preview')"><Icon name="eye" size="s16" />{{ t('editor.preview') }}</button>
-      </div>
-      <div v-if="!ed.readOnly" class="hist" role="group" :aria-label="t('editor.history')">
-        <button type="button" class="ibtn" :aria-label="t('editor.undo')" :disabled="!ed.canUndo" @click="ui.step(-1)"><Icon name="undo" /></button>
-        <button type="button" class="ibtn" :aria-label="t('editor.redo')" :disabled="!ed.canRedo" @click="ui.step(1)"><Icon name="redo" /></button>
-      </div>
-      <button ref="moreBtn" type="button" class="btn icon" aria-haspopup="menu" :aria-expanded="moreOpen" :aria-label="t('editor.more_label')" @click="moreOpen = !moreOpen"><Icon name="more" size="s20" /></button>
-    </div>
-
-    <div v-if="ed.page && !vp.phone" class="ed-r">
-      <button id="sbBtn" type="button" class="btn tgl" :aria-pressed="ed.sb === 'outline'" aria-controls="sb" :aria-label="t('editor.sb_outline')" :title="t('editor.sb_outline')" @click="ui.toggleSb()"><Icon name="layers" size="s16" /><span>{{ t('editor.outline_title') }}</span></button>
-      <button type="button" class="btn" :aria-label="t('editor.history')" :title="t('editor.history')" @click="openHistory"><Icon name="clock" size="s16" /><span>{{ t('editor.history_btn') }}</span></button>
-      <button type="button" class="btn" :aria-label="t('editor.preview')" :title="t('editor.preview')" @click="ui.openPreview()"><Icon name="eye" size="s16" /><span>{{ t('editor.preview') }}</span></button>
-      <button v-for="a in pluginButtons" :key="a.name" type="button" class="btn" :aria-label="a.label" :title="a.title || a.label" @click="runPlugin(a)"><Icon :name="a.icon" size="s16" /><span>{{ a.label }}</span></button>
-      <button v-if="!ed.readOnly && ed.canPublish && ed.awaiting" type="button" class="btn wide" @click="giveBack">{{ t('editor.return_to_author') }}</button>
-      <button
-        v-if="!ed.readOnly" id="pubBtn" ref="pubBtn" type="button" class="btn primary" aria-haspopup="dialog" :aria-expanded="pubOpen" :disabled="!n || (submitMode && !!ed.awaiting)"
-        :title="submitMode ? (ed.awaiting ? t('editor.sent_already') : undefined) : multi ? t('editor.pub_all_multi', { ver: ver.acc }) : undefined" @click="openPublish"
-      >{{ !submitMode ? t('editor.publish') : ed.awaiting ? t('editor.state_awaiting') : t('editor.submit') }}<span v-if="n && !(submitMode && ed.awaiting)" class="cnt">{{ n }}</span></button>
-    </div>
-
-    <Popover v-model:open="pgOpen" :anchor="pgBtn" align="left" cls="pg-pop">
-      <template v-if="ed.page">
-        <button v-if="!ed.readOnly" type="button" class="mi" role="menuitem" @click="settings"><Icon name="sliders" size="s16" /><span>{{ t('editor.settings_title') }}</span></button>
-        <template v-if="canRemoveVersion">
-          <hr v-if="!ed.readOnly">
-          <button type="button" class="mi danger" role="menuitem" :disabled="held" @click="removeVersion"><Icon name="trash" size="s16" /><span>{{ t('editor.remove_version', { ver: ver.acc }) }}</span></button>
-          <p v-if="held" class="pg-note">{{ homeHeldText(ed.locale) }}</p>
+    <!-- a desktop and a tablet: ONE Toolbar. start: back, the name of the page, language, state. center: undo and redo, save state, the view. end: the actions -->
+    <Toolbar v-if="!vp.phone" class="ed-row" :aria-label="t('editor.topbar_label')" :pt="TB_PT">
+      <template #start>
+        <Button as="router-link" :to="backTo" class="tb-back" variant="text" severity="secondary" :label="backLabel" :aria-label="t('editor.back_to', { label: backLabel })"><template #icon><Icon name="chevL" size="s16" /></template></Button>
+        <Button
+          class="pg-sw" type="button" variant="text" severity="secondary" aria-haspopup="menu" :aria-expanded="pgOpen" :aria-label="pageMenuLabel" @click="pageMenu.toggle($event)"
+        ><span class="pg-t"><b>{{ ed.pageTitle }}</b></span><Icon name="chevD" size="s14" /></Button>
+        <PageLangSelect />
+        <template v-if="ed.page">
+          <StatusChip :status="ed.status" />
+          <StatusChip v-if="ed.awaiting" v-tooltip.bottom="tip(t('editor.sent_by', { by: ed.awaiting.by }))" status="warn" :label="t('editor.state_awaiting')" />
         </template>
-        <hr v-if="!ed.readOnly || canRemoveVersion">
+        <Tag v-else v-tooltip.bottom="tip(cap(t('editor.chip_no_version', { ver: versionNone(ed.locale) })))" severity="secondary" :value="t('editor.no_translation')" />
       </template>
-      <button
-        v-for="[p, l] in rows" :key="p.id" type="button" role="menuitem" :class="['mi', { cur: p.id === ed.pageId }]" :style="{ paddingLeft: 10 + l * 16 + 'px' }" @click="go(p)"
-      >
-        <span class="nm">{{ p.title }}</span><span v-if="multi && !p.translated" class="sub" :title="cap(t('editor.row_no_version', { ver: versionNone(ed.locale) }))">{{ t('editor.no_translation_sub') }}</span>
-      </button>
-    </Popover>
-    <Popover v-if="vp.phone && ed.page" v-model:open="moreOpen" :anchor="moreBtn" align="right" :label="t('editor.more')">
-      <button type="button" class="mi" role="menuitem" @click="inMore(() => ui.goSb('outline', { focus: 'head' }))"><Icon name="layers" size="s16" /><span>{{ t('editor.sb_outline') }}</span></button>
-      <button type="button" class="mi" role="menuitem" @click="inMore(openHistory)"><Icon name="clock" size="s16" /><span>{{ t('editor.history') }}</span></button>
-      <button v-if="!ed.readOnly" type="button" class="mi" role="menuitem" @click="inMore(() => ui.openSettings())"><Icon name="sliders" size="s16" /><span>{{ t('editor.settings_title') }}</span></button>
-      <button type="button" class="mi" role="menuitem" @click="inMore(() => ui.openPreview())"><Icon name="monitor" size="s16" /><span>{{ t('editor.preview_full') }}</span></button>
-      <button v-for="a in pluginButtons" :key="a.name" type="button" class="mi" role="menuitem" @click="inMore(() => runPlugin(a))"><Icon :name="a.icon" size="s16" /><span>{{ a.label }}</span></button>
-      <button v-if="!ed.readOnly && ed.canPublish && ed.awaiting" type="button" class="mi" role="menuitem" @click="inMore(giveBack)"><Icon name="undo" size="s16" /><span>{{ t('editor.return_to_author') }}</span></button>
-      <template v-if="canRemoveVersion">
-        <hr>
-        <button type="button" class="mi danger" role="menuitem" :disabled="held" @click="inMore(removeVersion)"><Icon name="trash" size="s16" /><span>{{ t('editor.remove_version', { ver: ver.acc }) }}</span></button>
+      <template v-if="ed.page" #center>
+        <ButtonGroup v-if="!ed.readOnly" role="group" :aria-label="t('editor.history')">
+          <Button id="undoBtn" v-tooltip.bottom="tip(t('editor.undo_hint'))" type="button" variant="text" severity="secondary" :aria-label="t('editor.undo')" :disabled="!ed.canUndo" @click="ui.step(-1)"><template #icon><Icon name="undo" /></template></Button>
+          <Button id="redoBtn" v-tooltip.bottom="tip(t('editor.redo_hint'))" type="button" variant="text" severity="secondary" :aria-label="t('editor.redo')" :disabled="!ed.canRedo" @click="ui.step(1)"><template #icon><Icon name="redo" /></template></Button>
+        </ButtonGroup>
+        <span v-if="!ed.readOnly" class="save-st" :data-s="ed.save === 'saved' ? '' : ed.save" role="status">{{ saveText }}</span>
+        <SelectButton
+          class="dev-sw" :model-value="ed.device" :options="DEVICES" option-value="value" option-label="label" :allow-empty="false" size="small" :pt="{ root: { 'aria-label': t('editor.view_mode') } }" @update:model-value="pickDevice"
+        ><template #option="{ option }"><Icon :name="option.icon" size="s16" /><span class="dev-t">{{ option.label }}</span></template></SelectButton>
       </template>
-    </Popover>
-    <PublishPopover v-if="ed.page && !ed.readOnly" v-model:open="pubOpen" :anchor="pubBtn" />
+      <template v-if="ed.page" #end>
+        <ToggleButton
+          id="sbBtn" v-tooltip.bottom="tip(t('editor.sb_outline'))" class="ed-sec" size="small" :model-value="ed.sb === 'outline'" :on-label="t('editor.outline_title')" :off-label="t('editor.outline_title')" aria-controls="sb"
+          :aria-label="t('editor.sb_outline')" @update:model-value="ui.toggleSb()"
+        ><template #icon><Icon name="layers" size="s16" /></template></ToggleButton>
+        <Button v-tooltip.bottom="tip(t('editor.history'))" type="button" class="ed-sec" severity="secondary" variant="outlined" :label="t('editor.history_btn')" :aria-label="t('editor.history')" @click="openHistory"><template #icon><Icon name="clock" size="s16" /></template></Button>
+        <Button v-tooltip.bottom="tip(t('editor.preview'))" type="button" class="ed-sec" severity="secondary" variant="outlined" :label="t('editor.preview')" :aria-label="t('editor.preview')" @click="ui.openPreview()"><template #icon><Icon name="eye" size="s16" /></template></Button>
+        <Button v-if="!ed.readOnly" id="settingsBtn" v-tooltip.bottom="tip(t('editor.settings_title'))" type="button" class="ed-ico" severity="secondary" variant="outlined" :aria-label="t('editor.settings_title')" @click="ui.openSettings()"><template #icon><Icon name="sliders" size="s16" /></template></Button>
+        <Button
+          v-for="a in pluginButtons" :key="a.name" v-tooltip.bottom="tip(a.title || a.label)" type="button" class="ed-sec" severity="secondary" variant="outlined" :label="a.label" :aria-label="a.label" @click="runPlugin(a)"
+        ><template #icon><Icon :name="a.icon" size="s16" /></template></Button>
+        <Button v-if="giveBackShown" type="button" severity="secondary" variant="outlined" :label="t('editor.return_to_author')" @click="giveBack" />
+        <span v-if="!ed.readOnly" v-tooltip.bottom="tip(pubTip)" class="ed-pubw">
+          <Button
+            id="pubBtn" type="button" :label="pubLabel" :badge="pubBadge" badge-severity="contrast" aria-haspopup="dialog" :aria-expanded="pubOpen" :disabled="!n || (submitMode && !!ed.awaiting)" @click="openPublish($event)"
+          />
+        </span>
+      </template>
+    </Toolbar>
+
+    <!-- a phone: two rows. Row 1: back, name with its state, language, publish. Row 2: «Форма | Предпросмотр», undo / redo, «⋯» -->
+    <template v-else>
+      <Toolbar class="ed-row" :aria-label="t('editor.topbar_label')" :pt="TB_PT">
+        <template #start>
+          <Button as="router-link" :to="backTo" class="tb-back" variant="text" severity="secondary" :aria-label="t('editor.back_to', { label: backLabel })"><template #icon><Icon name="chevL" size="s16" /></template></Button>
+          <Button
+            class="pg-sw" type="button" variant="text" severity="secondary" aria-haspopup="menu" :aria-expanded="pgOpen" :aria-label="ed.page && subText ? `${pageMenuLabel}. ${subText}` : pageMenuLabel" @click="pageMenu.toggle($event)"
+          ><span class="pg-t"><i v-if="ed.page && showDot" v-tooltip.bottom="tip(subText)" role="img" :aria-label="subText" :data-state="dotState" class="st-dot" /><b>{{ ed.pageTitle }}</b></span><Icon name="chevD" size="s14" /></Button>
+          <PageLangSelect />
+          <Tag v-if="!ed.page" severity="secondary" :value="t('editor.no_translation')" />
+        </template>
+        <template v-if="ed.page && !ed.readOnly" #end>
+          <Button
+            id="pubBtn" type="button" :label="pubText" :badge="pubBadge" badge-severity="contrast" badge-class="pub-cnt" aria-haspopup="dialog" :aria-expanded="pubOpen" :disabled="!n || (submitMode && !!ed.awaiting)"
+            :aria-label="pubLabel" @click="openPublish($event)"
+          />
+        </template>
+      </Toolbar>
+      <Toolbar v-if="ed.page" class="ed-row ed-sub" :aria-label="t('editor.pane_label')" :pt="SUB_PT">
+        <template #start>
+          <SelectButton :model-value="ed.pane" :options="PANES" option-value="value" option-label="label" :allow-empty="false" :pt="PANE_PT" @update:model-value="pickPane">
+            <template #option="{ option }"><span v-tooltip.bottom="tip(option.label)" class="ed-pane-o"><Icon :name="option.icon" size="s16" /><span :class="['ed-pane-tx', { sr: vp.phone }]">{{ option.label }}</span></span></template>
+          </SelectButton>
+        </template>
+        <template #end>
+          <ButtonGroup v-if="!ed.readOnly" role="group" :aria-label="t('editor.history')">
+            <Button type="button" class="ed-ib" variant="text" severity="secondary" :aria-label="t('editor.undo')" :disabled="!ed.canUndo" @click="ui.step(-1)"><template #icon><Icon name="undo" /></template></Button>
+            <Button type="button" class="ed-ib" variant="text" severity="secondary" :aria-label="t('editor.redo')" :disabled="!ed.canRedo" @click="ui.step(1)"><template #icon><Icon name="redo" /></template></Button>
+          </ButtonGroup>
+          <Button v-if="!ed.readOnly" id="settingsBtn" type="button" class="ed-ib" variant="text" severity="secondary" :aria-label="t('editor.settings_title')" @click="ui.openSettings()"><template #icon><Icon name="sliders" size="s16" /></template></Button>
+          <Button type="button" class="ed-ib" variant="text" severity="secondary" aria-haspopup="menu" :aria-expanded="moreOpen" :aria-label="t('editor.more_label')" @click="moreMenu.toggle($event)"><template #icon><Icon name="more" size="s20" /></template></Button>
+        </template>
+      </Toolbar>
+    </template>
+
+    <ActionMenu ref="pageMenu" :model="pageItems" :label="pageMenuLabel" class="itk-pg-menu" @show="pgOpen = true" @hide="pgOpen = false" />
+    <ActionMenu v-if="vp.phone && ed.page" ref="moreMenu" :model="moreItems" :label="t('editor.more')" @show="moreOpen = true" @hide="moreOpen = false" />
+    <PublishPopover v-if="ed.page && !ed.readOnly" ref="pubPop" @update:open="pubOpen = $event" />
     <HistoryDrawer v-if="ed.page" v-model:open="histOpen" kind="page" :resource-id="ed.pageId" :locale="ed.locale" :can-restore="!ed.readOnly" @restored="onRestored" />
   </header>
 </template>
 
 <style scoped>
-.ed-top .ed-l { gap: 2px; }
-.ed-top .pg-sw { flex: 1 1 0; min-width: 0; max-width: none; padding-inline: 4px; }
+.ed-top :deep(.ed-l) { gap: 2px; }
+.ed-top .pg-sw { flex: 1 1 0; min-width: 0; max-width: none; padding-inline: 4px 0; gap: 2px; font-size: .875rem; }
 .ed-top .pg-t { flex: 1; }
-.ed-top .ed-r .btn.primary { padding-inline: 10px; }
+.ed-pubw { display: inline-flex; }
 @media (min-width: 768px) {
-  .ed-top .ed-l { gap: 8px; }
-  .ed-top .pg-sw { flex: 0 1 auto; max-width: 300px; padding-inline: 10px 8px; }
+  .ed-top :deep(.ed-l) { gap: 8px; }
+  .ed-top .pg-sw { flex: 0 1 auto; max-width: 300px; padding-inline: 10px 8px; gap: 6px; font-size: var(--t-md); }
   .ed-top .pg-t { flex: initial; }
 }
-.pg-t { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; line-height: 1.2; }
-.pg-t b { max-width: 100%; } /* the name shrinks with the bar (a flex-start column would keep its full text width and run under the buttons) */
-.pg-sub { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; font-size: var(--t-xs); font-weight: 450; letter-spacing: 0; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pg-sub-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; } /* the ellipsis belongs to the text itself: the flex row around it does not clip */
-.pg-sub .sv { width: 6px; height: 6px; border-radius: 50%; background: var(--green, #2e8b57); flex: none; }
-.pg-sub .sv.busy { background: var(--cy); }
-.pg-sub .sv.error { background: var(--red); }
-.btn.tgl[aria-pressed="true"] { background: var(--cy-50); border-color: var(--cy-100); color: var(--cy-dd); }
+.pg-t { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; line-height: 1.2; text-align: left; }
+/* a phone: the name wraps to two lines (the second one is free now that the state is a dot) and is cut with an ellipsis after that, so a short name like «О компании» shows whole on 320 px; the name shrinks with the bar */
+.pg-t b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; max-width: 100%; overflow: hidden; white-space: normal; word-break: break-word; font-weight: 650; }
+@media (min-width: 768px) {
+  .pg-t b { display: block; -webkit-line-clamp: unset; text-overflow: ellipsis; white-space: nowrap; word-break: normal; } /* a desktop: one line, ellipsis */
+}
+/* the dot sits over the corner of the name button and takes no width: the name gets all of it (320 px). The button of PrimeVue is position:relative */
+.st-dot { position: absolute; top: 7px; right: 4px; width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 2px var(--sheet, #fff); }
+.st-dot { box-sizing: border-box; } /* the palette of .ls-dot (LanguageSelect): published green, changes magenta, draft a magenta ring */
+.st-dot[data-state="changed"] { background: var(--mag); }
+.st-dot[data-state="draft"] { background: var(--sheet, #fff); border: 1.5px solid var(--mag); }
+.st-dot[data-state="awaiting"] { background: var(--amber); }
+.st-dot[data-state="busy"] { background: var(--cy); }
+.st-dot[data-state="error"] { background: var(--red); }
 .save-st[data-s="error"] { color: var(--red); font-weight: 560; }
-.nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pop button.mi.danger[disabled] { color: #7B8A94; }
-.pop button.mi.danger[disabled]:hover { background: none; }
-.pg-note { margin: 0; padding: 6px 10px 6px; font-size: var(--t-xs); line-height: 1.4; color: var(--ink-2); }
-/* 1280-1400 px: the secondary buttons keep their icon only (the title attribute and aria-label carry the name) */
+/* 1280-1400 px: the secondary buttons keep their icon only: the label is cut out visually, the name stays (aria-label) */
 @media (width < 1400px) {
   .ed-top { gap: 8px; padding: 0 12px; }
 }
 @media (768px <= width < 1400px) {
-  .dev-sw button span, .ed-r .btn:not(.primary):not(.wide) span { display: none; }
-  .dev-sw button { padding: 0 9px; }
-  .ed-r .btn:not(.primary):not(.wide) { width: 34px; padding: 0; }
+  .ed-sec :deep(.p-button-label), .ed-sec :deep(.p-togglebutton-label), .dev-t { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .ed-sec { gap: 0; }
 }
 /* a multilingual site adds the language select and the version chip on the left: the secondary buttons keep their icon only up to 1560 px, so the page name still has room */
 @media (1400px <= width < 1560px) {
-  .ed-top.multi .dev-sw button span, .ed-top.multi .ed-r .btn:not(.primary):not(.wide) span { display: none; }
-  .ed-top.multi .dev-sw button { padding: 0 9px; }
-  .ed-top.multi .ed-r .btn:not(.primary):not(.wide) { width: 34px; padding: 0; }
+  .ed-top.multi .ed-sec :deep(.p-button-label), .ed-top.multi .ed-sec :deep(.p-togglebutton-label), .ed-top.multi .dev-t { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .ed-top.multi .ed-sec { gap: 0; }
 }
 </style>

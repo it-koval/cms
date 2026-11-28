@@ -6,9 +6,15 @@
 // RIGHTS: nothing to check here, the server sends each person only what is meant for him.
 import { computed, onBeforeUnmount, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import Drawer from '@/components/ui/Drawer.vue'
-import Icon from '@/components/ui/Icon.vue'
+import Badge from 'primevue/badge'
+import Button from 'primevue/button'
+import Drawer from 'primevue/drawer'
+import Message from 'primevue/message'
+import SelectButton from 'primevue/selectbutton'
 import Skeleton from 'primevue/skeleton'
+import Icon from '@/components/ui/Icon.vue'
+import { useLayer } from '@/components/ui/overlayStack.js'
+import { tip } from '@/primevue/tip.js'
 import { skeletonRows } from '@/components/ui/skeletonRows.js'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import { useToast } from '@/components/ui/useToast.js'
@@ -27,7 +33,15 @@ const label = computed(() => (notes.unread ? t('core.notes_label_unread', { coun
 const LEVELS = { info: t('core.notes_level_info'), warning: t('core.notes_level_warning'), error: t('core.notes_level_error') }
 const levelOf = (n) => LEVELS[n.level] || LEVELS.info
 
-const onOpen = (v) => { if (v) openPanel(); else closePanel() }
+// The panel opens only by a click on the bell (a closed Drawer never announces `visible = true`); every way of closing it is closePanel(). The same DOM node of the button stays when the counter changes.
+const layer = useLayer({ close: closePanel, scrollLock: true })
+function onBell(event) { layer.remember(event.currentTarget); openPanel() }
+const TABS = computed(() => [{ value: 'all', label: t('core.notes_all') }, { value: 'unread', label: t('core.notes_unread') }])
+function pickTab(v) {
+  const unreadOnly = v === 'unread'
+  if (!v || unreadOnly === notes.unreadOnly) return // SelectButton announces the same pick again
+  setUnreadOnly(unreadOnly)
+}
 
 async function go(n) {
   try { await markRead(n) } catch (e) { toast.error((e && e.message) || t('core.notes_mark_failed')) }
@@ -47,27 +61,31 @@ async function readAll() {
 
 <template>
   <div class="bell-wrap">
-    <button type="button" class="bell" :aria-label="label" aria-haspopup="dialog" :aria-expanded="notes.open" :title="label" @click="onOpen(true)">
-      <Icon name="bell" />
-      <span v-if="notes.unread" class="bell-n" aria-hidden="true">{{ shown }}</span>
-    </button>
+    <span class="bell-box">
+      <Button class="bell" variant="text" rounded :aria-label="label" aria-haspopup="dialog" :aria-expanded="notes.open" v-tooltip.bottom="tip(label)" @click="onBell">
+        <template #icon><Icon name="bell" /></template>
+      </Button>
+      <Badge v-if="notes.unread" :value="shown" severity="danger" class="itk-bell-n" aria-hidden="true" />
+    </span>
 
-    <Drawer :open="notes.open" :title="t('core.notes_title')" :width="440" @update:open="onOpen">
+    <Drawer
+      :visible="notes.open" v-bind="layer.bind" position="right" :header="t('core.notes_title')" class="nt-drawer" :style="{ width: 'min(440px, 100vw)' }" :close-on-escape="false" :block-scroll="true"
+      @update:visible="(v) => (v ? openPanel() : closePanel())"
+    >
       <div class="nt-bar">
-        <div class="nt-tabs" role="group" :aria-label="t('core.notes_which')">
-          <button type="button" :class="['btn sm', { primary: !notes.unreadOnly }]" :aria-pressed="!notes.unreadOnly" @click="setUnreadOnly(false)">{{ t('core.notes_all') }}</button>
-          <button type="button" :class="['btn sm', { primary: notes.unreadOnly }]" :aria-pressed="notes.unreadOnly" @click="setUnreadOnly(true)">{{ t('core.notes_unread') }}<span v-if="notes.unread" class="nt-cnt">{{ notes.unread }}</span></button>
-        </div>
-        <button type="button" class="btn ghost sm" :disabled="!notes.unread" @click="readAll">{{ t('core.notes_mark_all') }}</button>
+        <SelectButton class="nt-switch" :model-value="notes.unreadOnly ? 'unread' : 'all'" :options="TABS" option-label="label" option-value="value" :allow-empty="false" size="small" :aria-label="t('core.notes_which')" @update:model-value="pickTab">
+          <template #option="{ option }">{{ option.label }}<span v-if="option.value === 'unread' && notes.unread" class="nt-cnt">{{ notes.unread }}</span></template>
+        </SelectButton>
+        <Button variant="text" size="small" :disabled="!notes.unread" :label="t('core.notes_mark_all')" @click="readAll" />
       </div>
 
       <div v-if="notes.loading && !notes.loaded" aria-busy="true"><div class="itk-sk" aria-busy="true" :aria-label="t('ui.loading')"><Skeleton v-for="r in skeletonRows(6)" :key="r.key" :width="r.width" :height="r.height" /></div></div>
-      <div v-else-if="notes.error" class="alert err-a" role="alert"><Icon name="alert" size="s16" /><span>{{ notes.error }}</span><button type="button" class="btn sm" @click="loadList()">{{ t('core.retry') }}</button></div>
+      <Message v-else-if="notes.error" severity="error" :closable="false">{{ notes.error }} <Button size="small" :label="t('core.retry')" @click="loadList()" /></Message>
       <EmptyState v-else-if="!notes.items.length" icon="bell" :title="notes.unreadOnly ? t('core.notes_all_read') : t('core.notes_none')" :text="notes.unreadOnly ? t('core.notes_no_unread') : t('core.notes_empty_hint')" />
       <template v-else>
         <ul class="nt-list">
           <li v-for="n in notes.items" :key="n.id">
-            <button type="button" :class="['nt-row', { unread: !n.read }]" @click="go(n)">
+            <Button :class="['nt-row', { unread: !n.read }]" variant="text" severity="secondary" @click="go(n)">
               <span class="nt-dot" :data-level="n.level" aria-hidden="true" />
               <span class="nt-main">
                 <b>{{ n.title }}<span class="sr"> {{ t(n.read ? 'core.notes_sr_read' : 'core.notes_sr_unread', { level: levelOf(n) }) }}</span></b>
@@ -75,38 +93,30 @@ async function readAll() {
                 <span class="muted nt-when">{{ fmtUpdated(n.createdAt) }}</span>
               </span>
               <Icon v-if="n.link" name="chevR" size="s14" />
-            </button>
+            </Button>
           </li>
         </ul>
-        <p v-if="notes.items.length < notes.total" class="nt-more"><button type="button" :class="['btn', { loading: notes.more }]" @click="loadList({ append: true })">{{ t('core.notes_show_more') }}<span class="nt-left">{{ t('core.notes_left', { count: notes.total - notes.items.length }) }}</span></button></p>
+        <p v-if="notes.items.length < notes.total" class="nt-more"><Button variant="outlined" severity="secondary" :loading="notes.more" @click="loadList({ append: true })">{{ t('core.notes_show_more') }}<span class="nt-left">{{ t('core.notes_left', { count: notes.total - notes.items.length }) }}</span></Button></p>
       </template>
     </Drawer>
   </div>
 </template>
 
 <style>
-/* the bell sits in the corner of the site block of the rail (AppLayout puts it there) */
 .bell-wrap{display:inline-flex}
-.bell{position:relative;display:inline-grid;place-items:center;width:34px;height:34px;border:0;border-radius:var(--r);background:color-mix(in srgb,var(--brand-ink) 10%,transparent);color:var(--brand-ink);cursor:pointer;transition:background var(--dur)}
-/* the top bar (below 1200 px) makes the bell a 44 px touch target (responsive.css, layer itk-admin). This <style> is outside any layer and would win with its 34 px, so it repeats the override */
-@media (max-width:1199px){.appbar .bell{width:44px;height:44px}.appbar .bell-n{top:2px;right:0}}
-.bell:hover{background:color-mix(in srgb,var(--brand-ink) 20%,transparent)}
-.bell-n{position:absolute;top:-5px;right:-5px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--mag);color:var(--accent-ink);font-size:11px;font-weight:700;line-height:18px;text-align:center;font-variant-numeric:tabular-nums;box-shadow:0 0 0 2px var(--cy)}
+.bell-box{position:relative;display:inline-flex}
 .nt-bar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;margin-bottom:12px}
-.nt-tabs{display:flex;gap:6px}
 .nt-cnt{margin-left:6px;font-variant-numeric:tabular-nums}
 .nt-list{list-style:none;margin:0;padding:0;border-top:1px solid var(--hair-2)}
 .nt-list li{border-bottom:1px solid var(--hair-2)}
-.nt-row{display:grid;grid-template-columns:10px 1fr 16px;gap:12px;align-items:start;width:100%;padding:12px 8px;background:none;border:0;text-align:left;cursor:pointer;font:inherit;color:inherit;border-radius:4px}
+.nt-row.p-button{display:grid;grid-template-columns:10px 1fr 16px;gap:12px;align-items:start;justify-content:stretch;width:100%;height:auto;padding:12px 8px;text-align:left;font:inherit;color:inherit;border-radius:4px}
 .nt-row:not(:has(.ic)){grid-template-columns:10px 1fr}
-.nt-row:hover,.nt-row:focus-visible{background:var(--cy-50)}
 .nt-row.unread{background:var(--sheet-2)}
-.nt-row.unread:hover{background:var(--cy-50)}
 .nt-dot{width:8px;height:8px;margin-top:6px;border-radius:50%;background:var(--cy)}
 .nt-dot[data-level="warning"]{background:var(--amber)}
 .nt-dot[data-level="error"]{background:var(--red)}
 .nt-row:not(.unread) .nt-dot{opacity:.35}
-.nt-main{display:flex;flex-direction:column;gap:2px;min-width:0;font-size:var(--t-sm)}
+.nt-main{display:flex;flex-direction:column;gap:2px;min-width:0;font-size:var(--t-sm);font-weight:400}
 .nt-main b{font-weight:400}
 .nt-row.unread .nt-main b{font-weight:650}
 .nt-body{color:var(--ink-2);overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}

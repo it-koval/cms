@@ -88,7 +88,7 @@ it.each([
 it.each(['toggle', 'calendar', 'kanban'])('keeps %s undo bound to the original collection language after navigation', async (action) => {
   await mount({ ...cfg, toggleField: 'visible' })
   const row = { id: 'one', title: 'KK title', translated: true, visible: false, date: '2026-11-01', state: 'old' }
-  if (action === 'toggle') await state.toggle(row, { target: { checked: true } })
+  if (action === 'toggle') await state.toggle(row, true)
   else await state.patchRow(row, action === 'calendar' ? { date: '2026-11-02' } : { state: 'new' }, () => 'changed')
   const undo = mocks.show.mock.lastCall[1].undo
   mounted.unmount()

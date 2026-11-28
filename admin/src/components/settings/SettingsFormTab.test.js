@@ -35,3 +35,13 @@ it('reveals a view-only field without focusing its edit control', async () => {
   expect(document.activeElement).not.toBe(host.querySelector('input'))
   expect(host.querySelector('[inert]')).toBeTruthy()
 })
+
+it('reveals and focuses a Select field: the combobox takes the focus', async () => {
+  window.matchMedia = vi.fn(() => ({ matches: true, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} })) // Select listens to the orientation
+  m = await mountWithPrimeVue(SettingsFormTab, { props: {
+    sections: [{ key: 'contact', title: 'Contact', fields: [{ k: 'kind', t: 'select', label: 'Kind', opts: [['a', 'Alpha'], ['b', 'Beta']] }] }],
+    data: { kind: 'a' }, changed: new Set(),
+  } })
+  expect(await m.vm.focusField('kind')).toBe(true)
+  expect(document.activeElement).toBe(m.root.querySelector('[role="combobox"]'))
+})

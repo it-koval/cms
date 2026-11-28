@@ -219,10 +219,6 @@
   "collections.cl_col_actions": "Действия",
   "collections.cl_translate_first_title": "Сначала добавьте перевод",
   "collections.cl_drag": "Перетащить",
-  "collections.cl_earlier": "Раньше",
-  "collections.cl_later": "Позже",
-  "collections.cl_earlier_of": "Раньше: {title}",
-  "collections.cl_later_of": "Позже: {title}",
   "collections.cl_menu_view": "Посмотреть",
   "collections.cl_menu_add_translation": "Добавить перевод",
   "collections.cl_menu_open": "Открыть",
@@ -336,5 +332,8 @@
   "collections.leave_unsaved_text": "Последние правки не сохранились ({reason}). Если выйти сейчас, они пропадут.",
   "collections.wait_busy": "Подождите: идёт обновление. Действие не выполнено",
   "collections.cl_incomplete": "Показано {loaded} из {total} записей. Уточните поиск, чтобы увидеть остальные.",
-  "collections.cl_tree_incomplete": "Структура загружена не полностью. Перемещение отключено, чтобы сохранить связи с родителями. Обновите список или уточните поиск."
+  "collections.cl_tree_incomplete": "Структура загружена не полностью. Перемещение отключено, чтобы сохранить связи с родителями. Обновите список или уточните поиск.",
+  "collections.lf_failed": "Не удалось загрузить список.",
+  "collections.lf_retry": "Повторить",
+  "collections.cl_col_thumb": "Фото"
 }

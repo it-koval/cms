@@ -569,3 +569,20 @@ describe('notification settings', () => {
     expect(call('POST', 'settings/max-test', { body: { chatId: '0' } }).status).toBe(502)
   })
 })
+
+describe('my tokens in the demo (me/tokens)', () => {
+  it('lists, creates with a one-time plain key, and revokes; me itself still answers the user', () => {
+    const empty = get('me/tokens')
+    expect(empty).toMatchObject({ status: 200, body: { tokens: [], expires: [30, 90, 365, null] } })
+    expect(empty.body.scopes[0]).toMatchObject({ key: 'read', available: true })
+    expect(call('POST', 'me/tokens', { body: { name: '', scopes: ['read'], expires: 30 } }).status).toBe(422)
+    expect(call('POST', 'me/tokens', { body: { name: 'Key', scopes: [], expires: 30 } }).body.details).toHaveProperty('scopes')
+    const made = call('POST', 'me/tokens', { body: { name: 'Key', scopes: ['read'], expires: 30 } })
+    expect(made.status).toBe(201)
+    expect(made.body.plain).toMatch(/^itk_/)
+    expect(JSON.stringify(get('me/tokens').body.tokens)).not.toContain(made.body.plain)
+    expect(call('POST', `me/tokens/${made.body.token.id}/revoke`).body.state).toBe('revoked')
+    expect(call('POST', 'me/tokens/nope/revoke').status).toBe(404)
+    expect(get('me').body).toHaveProperty('perms')
+  })
+})

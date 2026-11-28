@@ -4,6 +4,8 @@
 // Edits autosave to the draft; magenta marks what differs from the published table; «Опубликовать» lists the changes first.
 // The table has a version per LANGUAGE (own prices notes and option names): on a site with 2+ languages the header has the language select, a language without a table
 // shows «Версии ещё нет» (copy from the main language; an empty table would have nothing to translate), publish / revert / «Удалить версию» act on the language on screen.
+// The table stays a native <table class="mx"> (SPEC 13.6 П5, У3: not a table of data to show but a grid with an input in every cell and in the head; the frozen first column and the Tab order
+// are the CSS sticky of views.css, which holds on 320 px); every control inside is PrimeVue (InputText, Textarea, ToggleSwitch, Button). On a phone only the wrapper `.mx-wrap` scrolls sideways, never the page.
 // RIGHTS (area col:<key>): without «Править» the table is read-only (inert, no buttons); without «Публиковать» the button is «Отправить на публикацию» (the version then waits: «Ждёт публикации»,
 // and those who may publish get «Вернуть автору» beside «Опубликовать»).
 // Every save names the version of the table it found (baseVersion); a table changed meanwhile (an assistant, another person) stops the autosave and EditConflict asks: show the new version or keep my edits.
@@ -11,7 +13,14 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { api } from '@/api/index.js'
 import { app, can, refreshCounters, switchContentLocale, useLocaleGuard } from '@/stores/app.js'
+import Button from 'primevue/button'
+import Card from 'primevue/card'
+import InputText from 'primevue/inputtext'
+import Message from 'primevue/message'
+import Textarea from 'primevue/textarea'
+import ToggleSwitch from 'primevue/toggleswitch'
 import Icon from '@/components/ui/Icon.vue'
+import { tip } from '@/primevue/tip.js'
 import LanguageSelect from '@/components/ui/LanguageSelect.vue'
 import StatusChip from '@/components/ui/StatusChip.vue'
 import Skeleton from 'primevue/skeleton'
@@ -239,12 +248,13 @@ const chipStatus = computed(() => (!pub.value ? 'draft' : count.value ? 'changed
 const chipLabel = computed(() => (chipStatus.value === 'published' ? t('collections.published') : ''))
 
 /* ---------- publish / revert ---------- */
-const pubBtn = ref(null)
-const popOpen = ref(false)
+const pop = ref(null)
+const popOpen = ref(false) // follows the show / hide of the popover: aria-expanded of the button
+const closePop = () => pop.value?.hide()
 const working = ref(false) // a write whose answer reloads the table is on its way (publish, submit, return, revert, delete a version): the table stands still, a late edit would be saved over the new version
 // an unnamed column or row would be an empty one on the site: stop before the list of changes
-async function onPublishClick() {
-  if (popOpen.value) { popOpen.value = false; return }
+function onPublishClick(event) {
+  if (popOpen.value) { closePop(); return }
   const c = tbl.value.cols.find((x) => !String(x.name).trim())
   const r = tbl.value.rows.find((x) => !String(x.label).trim())
   if (c || r) {
@@ -253,20 +263,20 @@ async function onPublishClick() {
     if (el) { el.scrollIntoView({ block: 'center', inline: 'center' }); el.focus() }
     return
   }
-  popOpen.value = true
+  pop.value?.toggle(event)
 }
 async function doPublish() {
   working.value = true
   try {
-    if (!(await settled())) { popOpen.value = false; return }
+    if (!(await settled())) { closePop(); return }
     await api.collections.publish(COL, ID, LOC, saver.version())
     saver.reset()
-    popOpen.value = false
+    closePop()
     await load()
     refreshCounters()
     toast.show(MULTI ? t('collections.version_published', { version: up(verNom(LOC)) }) : t('collections.published'))
   } catch (e) {
-    popOpen.value = false
+    closePop()
     if (isConflict(e)) {
       saver.publishConflict(e, { data: tbl.value })
       toast.error(t('collections.mx_conflict'))
@@ -279,14 +289,14 @@ async function doPublish() {
 async function doSubmit() {
   working.value = true
   try {
-    if (!(await settled())) { popOpen.value = false; return }
+    if (!(await settled())) { closePop(); return }
     await api.collections.submit(COL, ID, LOC)
     saver.reset()
-    popOpen.value = false
+    closePop()
     await load()
     toast.show(t('collections.submitted'))
   } catch (e) {
-    popOpen.value = false
+    closePop()
     toast.error(e.message || t('collections.submit_failed'))
   } finally {
     working.value = false
@@ -366,7 +376,7 @@ async function removeVersion() {
   if (!ok) return
   working.value = true
   try {
-    popOpen.value = false
+    closePop()
     await api.collections.removeTranslation(COL, ID, LOC)
     saver.reset()
     await load()
@@ -380,7 +390,7 @@ async function removeVersion() {
 }
 // the select and the rail switcher are the same switch: this version's edits are saved under its own language before the screen is replaced
 useLocaleGuard(async () => {
-  popOpen.value = false
+  closePop()
   if (!(await mayLeave())) return false
   carryTab(COL, ID, '')
   return true
@@ -405,9 +415,6 @@ async function onRestored() {
 }
 
 /* ---------- small helpers ---------- */
-// a textarea that grows with its text (field-sizing is not in every browser)
-const fit = (el) => { el.style.height = 'auto'; el.style.height = el.scrollHeight + 2 + 'px' }
-const vFit = { mounted: fit, updated: fit }
 const saveText = computed(() => ({ dirty: t('collections.saving'), saving: t('collections.saving'), saved: t('collections.saved_to_draft'), error: t('collections.not_saved'), idle: '' }[saver.state.value]))
 </script>
 
@@ -427,123 +434,151 @@ const saveText = computed(() => ({ dirty: t('collections.saving'), saving: t('co
           <template v-if="saver.state.value === 'saved'"><Icon name="check" size="s14" /></template>{{ saveText }}
         </span>
         <StatusChip :status="chipStatus" :label="chipLabel" />
-        <StatusChip v-if="awaiting" status="warn" :label="t('collections.awaiting')" :title="t('collections.sent_for_publishing_by', { by: awaiting.by })" />
-        <button v-if="MULTI" type="button" class="btn" @click="openHistory"><Icon name="clock" size="s16" />{{ t('collections.iv_history') }}</button>
-        <button v-if="canEdit && pub && count" type="button" class="btn ghost" @click="doRevert"><Icon name="undo" size="s16" />{{ t('collections.revert_edits') }}</button>
-        <button v-if="canEdit && canPublish && awaiting" type="button" class="btn" @click="doReturn">{{ t('collections.return_to_author') }}</button>
-        <button
-          v-if="canEdit" ref="pubBtn" type="button" class="btn primary" :disabled="!count || (!canPublish && !!awaiting)" :title="canPublish && MULTI ? cap(t('collections.pp_publish_version', { version: verAcc(LOC) })) : undefined"
-          :aria-expanded="popOpen" aria-haspopup="dialog" @click="onPublishClick"
-        >{{ canPublish ? t('collections.publish') : awaiting ? t('collections.awaiting') : t('collections.pp_send') }}<span v-if="count && (canPublish || !awaiting)" class="cnt">{{ count }}</span></button>
+        <StatusChip v-if="awaiting" status="warn" :label="t('collections.awaiting')" v-tooltip.top="tip(t('collections.sent_for_publishing_by', { by: awaiting.by }))" />
+        <Button v-if="MULTI" variant="outlined" severity="secondary" :label="t('collections.iv_history')" @click="openHistory"><template #icon><Icon name="clock" size="s16" /></template></Button>
+        <Button v-if="canEdit && pub && count" variant="text" :label="t('collections.revert_edits')" @click="doRevert"><template #icon><Icon name="undo" size="s16" /></template></Button>
+        <Button v-if="canEdit && canPublish && awaiting" variant="outlined" severity="secondary" :label="t('collections.return_to_author')" @click="doReturn" />
+        <span v-if="canEdit" v-tooltip.top="tip(canPublish && MULTI ? cap(t('collections.pp_publish_version', { version: verAcc(LOC) })) : '')" class="act-main">
+          <Button
+            :disabled="!count || (!canPublish && !!awaiting)" :aria-expanded="popOpen" aria-haspopup="dialog" :badge="count && (canPublish || !awaiting) ? String(count) : undefined" badge-severity="secondary"
+            :label="canPublish ? t('collections.publish') : awaiting ? t('collections.awaiting') : t('collections.pp_send')" @click="onPublishClick"
+          />
+        </span>
       </div>
     </div>
 
-    <div v-if="!loaded" class="sheet" style="padding:18px 22px"><div class="itk-sk" aria-busy="true" :aria-label="t('ui.loading')"><Skeleton v-for="r in skeletonRows(7)" :key="r.key" :width="r.width" :height="r.height" /></div></div>
-    <div v-else-if="failed" class="sheet"><EmptyState icon="alert" :title="t('collections.mx_load_error_title')" :text="failed"><button type="button" class="btn" @click="load">{{ t('collections.mx_retry') }}</button></EmptyState></div>
+    <Card v-if="!loaded" class="cl-sk"><template #content><div class="itk-sk" aria-busy="true" :aria-label="t('ui.loading')"><Skeleton v-for="r in skeletonRows(7)" :key="r.key" :width="r.width" :height="r.height" /></div></template></Card>
+    <Card v-else-if="failed"><template #content><EmptyState icon="alert" :title="t('collections.mx_load_error_title')" :text="failed"><Button variant="outlined" severity="secondary" :label="t('collections.mx_retry')" @click="load" /></EmptyState></template></Card>
 
-    <div v-else-if="!tbl" class="sheet cl-miss">
-      <MissingVersion v-if="canEdit" :cfg="cfg" :locale="LOC" :busy="startBusy" @copy="startTranslation(app.languages.main)" @blank="startTranslation(null)" />
-      <EmptyState v-else icon="globe" :title="t('collections.mx_missing_title')" :text="t('collections.mx_missing_text')" />
-    </div>
+    <Card v-else-if="!tbl" class="cl-miss">
+      <template #content>
+        <MissingVersion v-if="canEdit" :cfg="cfg" :locale="LOC" :busy="startBusy" @copy="startTranslation(app.languages.main)" @blank="startTranslation(null)" />
+        <EmptyState v-else icon="globe" :title="t('collections.mx_missing_title')" :text="t('collections.mx_missing_text')" />
+      </template>
+    </Card>
 
     <EditConflict v-if="loaded && tbl && saver.conflict.value" class="cl-wait" what="table" :current="saver.conflict.value" :busy="choosing" @show="choose(showNewVersion)" @keep="choose(keepMine)" />
     <ReadOnlyNote v-if="loaded && tbl && !canEdit" :what="W.what" />
-    <div v-if="loaded && tbl && canEdit && awaiting" class="alert warn-a cl-wait" role="status">
-      <Icon name="clock" size="s16" />
+    <Message v-if="loaded && tbl && canEdit && awaiting" class="cl-wait" severity="warn" :closable="false" :pt="{ root: { role: 'status', 'aria-live': 'polite' } }">
+      <template #icon><Icon name="clock" size="s16" /></template>
       <span v-if="canPublish"><b>{{ t('collections.awaiting_label') }}</b> {{ t('collections.mx_awaiting_publisher', { by: awaiting.by, when: fmtUpdated(awaiting.at) }) }}</span>
       <span v-else><b>{{ t('collections.awaiting_label') }}</b> {{ app.user && awaiting.by === app.user.name ? t('collections.awaiting_mine', { when: fmtUpdated(awaiting.at) }) : t('collections.awaiting_other', { by: awaiting.by, when: fmtUpdated(awaiting.at) }) }}</span>
-    </div>
-    <div v-else-if="loaded && tbl && canEdit && returned && !canPublish" class="alert warn-a cl-wait" role="status">
-      <Icon name="undo" size="s16" />
+    </Message>
+    <Message v-else-if="loaded && tbl && canEdit && returned && !canPublish" class="cl-wait" severity="warn" :closable="false" :pt="{ root: { role: 'status', 'aria-live': 'polite' } }">
+      <template #icon><Icon name="undo" size="s16" /></template>
       <span><b>{{ t('collections.returned_label') }}</b> {{ t('collections.returned_rest', { by: returned.by, when: fmtUpdated(returned.at) }) }}</span>
-    </div>
+    </Message>
 
-    <div v-if="loaded && tbl && !failed" class="sheet">
-      <div class="mx-wrap">
-        <table :class="['mx', { 'ro-zone': !canEdit }]" :inert="!canEdit || working" :aria-label="W.ariaLabel">
-          <thead>
-            <tr>
-              <th class="opt">{{ W.corner }}</th>
-              <th v-for="(c, i) in tbl.cols" :key="c.id" :class="{ chg: colChg(c, 'name') || colChg(c, 'note') }" class="cl-th">
-                <div class="tcol-h">
-                  <div class="cl-th-r">
-                    <label class="sr" :for="'mx-tn-' + c.id">{{ W.colName }} {{ i + 1 }}</label>
-                    <input :id="'mx-tn-' + c.id" type="text" class="cl-tn" :value="c.name" :maxlength="MX.colFields[0].max" :aria-invalid="!String(c.name).trim() ? 'true' : undefined" :placeholder="t('collections.mx_name_ph')" @input="setCol(i, 'name', $event.target.value)">
-                    <button type="button" class="btn ghost icon sm" :disabled="tbl.cols.length <= 1" :aria-label="`${W.colRemove}: ${c.name || i + 1}`" :title="W.colRemove" @click="removeCol(i)"><Icon name="trash" size="s14" /></button>
+    <Card v-if="loaded && tbl && !failed" class="cl-mx-card">
+      <template #content>
+        <div class="mx-wrap">
+          <table :class="['mx', { 'ro-zone': !canEdit }]" :inert="!canEdit || working" :aria-label="W.ariaLabel">
+            <thead>
+              <tr>
+                <th class="opt">{{ W.corner }}</th>
+                <th v-for="(c, i) in tbl.cols" :key="c.id" :class="{ chg: colChg(c, 'name') || colChg(c, 'note') }" class="cl-th">
+                  <div class="tcol-h">
+                    <div class="cl-th-r">
+                      <label class="sr" :for="'mx-tn-' + c.id">{{ W.colName }} {{ i + 1 }}</label>
+                      <InputText :id="'mx-tn-' + c.id" class="cl-tn" :model-value="c.name" :maxlength="MX.colFields[0].max" :aria-invalid="!String(c.name).trim() ? 'true' : undefined" :placeholder="t('collections.mx_name_ph')" @update:model-value="setCol(i, 'name', $event)" />
+                      <Button
+                        variant="text" severity="secondary" size="small" :disabled="tbl.cols.length <= 1" :aria-label="`${W.colRemove}: ${c.name || i + 1}`" v-tooltip.top="tip(W.colRemove)" @click="removeCol(i)"
+                      ><template #icon><Icon name="trash" size="s14" /></template></Button>
+                    </div>
+                    <label class="sr" :for="'mx-tt-' + c.id">{{ W.colNote }} {{ c.name }}</label>
+                    <InputText :id="'mx-tt-' + c.id" class="cl-tnote" :model-value="c.note" :maxlength="MX.colFields[2].max" :placeholder="t('collections.mx_note_ph')" @update:model-value="setCol(i, 'note', $event)" />
                   </div>
-                  <label class="sr" :for="'mx-tt-' + c.id">{{ W.colNote }} {{ c.name }}</label>
-                  <input :id="'mx-tt-' + c.id" type="text" class="cl-tnote" :value="c.note" :maxlength="MX.colFields[2].max" :placeholder="t('collections.mx_note_ph')" @input="setCol(i, 'note', $event.target.value)">
-                </div>
-              </th>
-              <th class="cl-ord">{{ t('collections.mx_order') }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td class="opt">
-                <b style="font-weight:620">{{ W.priceLabel }}</b>
-                <div v-if="W.priceHint" class="muted" style="font-size:var(--t-xs)">{{ W.priceHint }}</div>
-              </td>
-              <td v-for="(c, i) in tbl.cols" :key="c.id" :class="['cell', { chg: colChg(c, 'price') }]">
-                <label class="sr" :for="'mx-tp-' + c.id">{{ t('collections.mx_price_label', { label: W.priceLabel, name: c.name }) }}</label>
-                <input :id="'mx-tp-' + c.id" type="text" inputmode="numeric" class="mx-price" :value="c.price" :maxlength="MX.colFields[1].max" :placeholder="W.priceEmpty" @input="setCol(i, 'price', $event.target.value)">
-              </td>
-              <td />
-            </tr>
-            <tr class="cg"><td class="opt" :colspan="tbl.cols.length + 2" style="position:static"><span class="cl-cg">{{ W.group }}</span></td></tr>
-            <tr v-for="(r, ri) in tbl.rows" :key="r._id">
-              <td :class="['opt', { chg: labelChg(r) }]">
-                <div class="opt-c">
-                  <label class="sr" :for="'mx-ol-' + r._id">{{ W.rowName }}</label>
-                  <textarea :id="'mx-ol-' + r._id" v-fit rows="1" :value="r.label" :maxlength="MX.rowLabel.max" :aria-invalid="!String(r.label).trim() ? 'true' : undefined" :placeholder="W.rowName" @input="setLabel(ri, $event.target.value)" />
-                  <button
-                    type="button" class="btn ghost sm cl-kind" :title="r.kind === 'bool' ? t('collections.mx_kind_to_text') : t('collections.mx_kind_to_bool')"
-                    :aria-label="r.kind === 'bool' ? t('collections.mx_kind_aria_bool') : t('collections.mx_kind_aria_text')" @click="toggleKind(ri)"
-                  >{{ r.kind === 'bool' ? t('collections.mx_kind_bool') : t('collections.mx_kind_text') }}</button>
-                </div>
-              </td>
-              <td v-for="(c, i) in tbl.cols" :key="c.id" :class="['cell', { chg: cellChg(r, c, i) }]">
-                <label v-if="r.kind === 'bool'" class="sw">
-                  <input type="checkbox" :checked="!!r.vals[i]" @change="setVal(ri, i, $event.target.checked)">
-                  <span class="tr" /><span class="sr">{{ r.label }}: {{ c.name }}</span>
-                </label>
-                <template v-else>
-                  <label class="sr" :for="`mx-c-${r._id}-${c.id}`">{{ r.label }}: {{ c.name }}</label>
-                  <input :id="`mx-c-${r._id}-${c.id}`" type="text" :value="r.vals[i]" @input="setVal(ri, i, $event.target.value)">
-                </template>
-              </td>
-              <td>
-                <span class="cl-mv">
-                  <button type="button" class="btn ghost icon sm" :data-mv="r._id" :disabled="ri === 0" :aria-label="t('collections.mx_move_up', { label: r.label })" @click="moveRow(ri, -1)"><Icon name="up" size="s14" /></button>
-                  <button type="button" class="btn ghost icon sm" :data-mv="r._id" :disabled="ri === tbl.rows.length - 1" :aria-label="t('collections.mx_move_down', { label: r.label })" @click="moveRow(ri, 1)"><Icon name="down" size="s14" /></button>
-                  <button type="button" class="btn ghost icon sm" :aria-label="t('collections.mx_remove_row', { label: r.label })" @click="removeRow(ri)"><Icon name="trash" size="s14" /></button>
-                </span>
-              </td>
-            </tr>
-            <tr v-if="!tbl.rows.length"><td class="opt" :colspan="tbl.cols.length + 2" style="position:static;text-align:center" ><span class="muted">{{ W.rowNone }}</span></td></tr>
-          </tbody>
-        </table>
-      </div>
-      <div :class="['mx-notes', { 'ro-zone': !canEdit }]" :inert="!canEdit || working">
-        <button type="button" class="btn sm" @click="addRow"><Icon name="plus" size="s14" />{{ W.rowAdd }}</button>
-        <button type="button" class="btn sm" @click="addCol"><Icon name="plus" size="s14" />{{ W.colAdd }}</button>
-        <span>{{ tbl.rows.length }} {{ formOf(tbl.rows.length, W.rowPlural) }} × {{ tbl.cols.length }} {{ formOf(tbl.cols.length, W.colPlural) }}</span>
-        <span v-if="meta.updatedAt" class="muted">{{ t('collections.changed_at', { date: fmtUpdated(meta.updatedAt) }) }}</span>
-        <span class="cl-leg"><span class="pmark" aria-hidden="true"><i /></span>{{ t('collections.mx_legend') }}</span>
-      </div>
-      <div v-if="MULTI && !IS_MAIN && canDelete" class="cl-foot">
-        <button type="button" class="btn danger sm" @click="removeVersion"><Icon name="trash" size="s14" />{{ cap(t('collections.delete_version', { version: verAcc(LOC) })) }}</button>
-        <span class="muted">{{ t('collections.mx_foot', { lang: langName(app.languages.main) }) }}</span>
-      </div>
-    </div>
+                </th>
+                <th class="cl-ord">{{ t('collections.mx_order') }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="opt">
+                  <b class="mx-pl">{{ W.priceLabel }}</b>
+                  <div v-if="W.priceHint" class="muted mx-ph">{{ W.priceHint }}</div>
+                </td>
+                <td v-for="(c, i) in tbl.cols" :key="c.id" :class="['cell', { chg: colChg(c, 'price') }]">
+                  <label class="sr" :for="'mx-tp-' + c.id">{{ t('collections.mx_price_label', { label: W.priceLabel, name: c.name }) }}</label>
+                  <InputText :id="'mx-tp-' + c.id" inputmode="numeric" class="mx-price" :model-value="c.price" :maxlength="MX.colFields[1].max" :placeholder="W.priceEmpty" @update:model-value="setCol(i, 'price', $event)" />
+                </td>
+                <td />
+              </tr>
+              <tr class="cg"><td class="opt cl-cgc" :colspan="tbl.cols.length + 2"><span class="cl-cg">{{ W.group }}</span></td></tr>
+              <tr v-for="(r, ri) in tbl.rows" :key="r._id">
+                <td :class="['opt', { chg: labelChg(r) }]">
+                  <div class="opt-c">
+                    <label class="sr" :for="'mx-ol-' + r._id">{{ W.rowName }}</label>
+                    <Textarea :id="'mx-ol-' + r._id" auto-resize rows="1" :model-value="r.label" :maxlength="MX.rowLabel.max" :aria-invalid="!String(r.label).trim() ? 'true' : undefined" :placeholder="W.rowName" @update:model-value="setLabel(ri, $event)" />
+                    <Button
+                      class="cl-kind" variant="text" severity="secondary" size="small" v-tooltip.top="tip(r.kind === 'bool' ? t('collections.mx_kind_to_text') : t('collections.mx_kind_to_bool'))"
+                      :aria-label="r.kind === 'bool' ? t('collections.mx_kind_aria_bool') : t('collections.mx_kind_aria_text')" :label="r.kind === 'bool' ? t('collections.mx_kind_bool') : t('collections.mx_kind_text')" @click="toggleKind(ri)"
+                    />
+                  </div>
+                </td>
+                <td v-for="(c, i) in tbl.cols" :key="c.id" :class="['cell', { chg: cellChg(r, c, i) }]">
+                  <span v-if="r.kind === 'bool'" class="cl-sw">
+                    <ToggleSwitch :model-value="!!r.vals[i]" :input-id="`mx-b-${r._id}-${c.id}`" :aria-label="`${r.label}: ${c.name}`" @update:model-value="(v) => setVal(ri, i, v)" />
+                  </span>
+                  <template v-else>
+                    <label class="sr" :for="`mx-c-${r._id}-${c.id}`">{{ r.label }}: {{ c.name }}</label>
+                    <InputText :id="`mx-c-${r._id}-${c.id}`" :model-value="r.vals[i]" @update:model-value="setVal(ri, i, $event)" />
+                  </template>
+                </td>
+                <td>
+                  <span class="cl-mv">
+                    <Button :data-mv="r._id" variant="text" severity="secondary" size="small" :disabled="ri === 0" :aria-label="t('collections.mx_move_up', { label: r.label })" @click="moveRow(ri, -1)"><template #icon><Icon name="up" size="s14" /></template></Button>
+                    <Button :data-mv="r._id" variant="text" severity="secondary" size="small" :disabled="ri === tbl.rows.length - 1" :aria-label="t('collections.mx_move_down', { label: r.label })" @click="moveRow(ri, 1)"><template #icon><Icon name="down" size="s14" /></template></Button>
+                    <Button variant="text" severity="secondary" size="small" :aria-label="t('collections.mx_remove_row', { label: r.label })" @click="removeRow(ri)"><template #icon><Icon name="trash" size="s14" /></template></Button>
+                  </span>
+                </td>
+              </tr>
+              <tr v-if="!tbl.rows.length"><td class="opt cl-none" :colspan="tbl.cols.length + 2"><span class="muted">{{ W.rowNone }}</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div :class="['mx-notes', { 'ro-zone': !canEdit }]" :inert="!canEdit || working">
+          <Button size="small" variant="outlined" severity="secondary" :label="W.rowAdd" @click="addRow"><template #icon><Icon name="plus" size="s14" /></template></Button>
+          <Button size="small" variant="outlined" severity="secondary" :label="W.colAdd" @click="addCol"><template #icon><Icon name="plus" size="s14" /></template></Button>
+          <span>{{ tbl.rows.length }} {{ formOf(tbl.rows.length, W.rowPlural) }} × {{ tbl.cols.length }} {{ formOf(tbl.cols.length, W.colPlural) }}</span>
+          <span v-if="meta.updatedAt" class="muted">{{ t('collections.changed_at', { date: fmtUpdated(meta.updatedAt) }) }}</span>
+          <span class="cl-leg"><span class="pmark" aria-hidden="true"><i /></span>{{ t('collections.mx_legend') }}</span>
+        </div>
+        <div v-if="MULTI && !IS_MAIN && canDelete" class="cl-foot">
+          <Button size="small" severity="danger" variant="outlined" :label="cap(t('collections.delete_version', { version: verAcc(LOC) }))" @click="removeVersion"><template #icon><Icon name="trash" size="s14" /></template></Button>
+          <span class="muted">{{ t('collections.mx_foot', { lang: langName(app.languages.main) }) }}</span>
+        </div>
+      </template>
+    </Card>
 
-    <PublishPopover v-model:open="popOpen" :anchor="pubBtn" :changes="changes" :busy="working" :subject="W.subject" :limit="10" :lang-code="MULTI ? LOC : ''" :send="!canPublish" @confirm="canPublish ? doPublish() : doSubmit()" />
+    <PublishPopover ref="pop" :changes="changes" :busy="working" :subject="W.subject" :limit="10" :lang-code="MULTI ? LOC : ''" :send="!canPublish" @show="popOpen = true" @hide="popOpen = false" @confirm="canPublish ? doPublish() : doSubmit()" />
     <HistoryDrawer v-if="MULTI" v-model:open="histOpen" kind="item" :resource-id="ID" :locale="LOC" :can-restore="canEdit" @restored="onRestored" />
   </div>
 </template>
 
 <style scoped>
-.cl-mx-page { max-width: 1320px; }
+.cl-mx-page { max-width: 1320px; min-width: 0; }
+/* the main action of this screen (publish / send) comes first and full width on a phone; scoped: the headers of the other screens stay as they are */
+@media (max-width: 767px) {
+  .page-h .actions { width: 100%; gap: 8px; }
+  .page-h .actions .p-button { flex: 1 1 auto; }
+  .page-h .actions .act-main { order: -1; flex: 1 1 100%; display: flex; }
+  .page-h .actions .act-main .p-button { flex: 1; }
+}
+.cl-mx-card { min-width: 0; max-width: 100%; }
+.cl-mx-card :deep(.p-card-body) { padding: 0; min-width: 0; }
+.cl-sk :deep(.p-card-body) { padding: 18px 22px; }
+.cl-miss :deep(.p-card-body) { padding: 0; }
+/* the page never gets wider than the window: only this wrapper scrolls sideways (the table has its own min-width) */
+.mx-wrap { overflow-x: auto; max-width: 100%; -webkit-overflow-scrolling: touch; position: relative; }
+/* the cause of the page 812 px wide on a 375 px phone: the visually hidden labels (.sr) of the cells are position:absolute, and with no positioned parent they escape the overflow of the wrapper, so the page scrolled sideways to the last column; the wrapper is their containing block now */
+@media (max-width: 767px) {
+  .mx-wrap table.mx .opt-c textarea { min-height: 44px; } /* a field for a finger: the row name is not lower than 44 px */
+}
+.mx-pl { font-weight: 620; }
+.mx-ph { font-size: var(--t-xs); }
+.cl-cgc { position: static; }
+.cl-none { position: static; text-align: center; }
 .cl-hd { min-width: 240px; flex: 1 1 0; }
 .cl-h1 { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; } /* the language select sits under the heading, as on every record screen */
 .cl-miss { padding: 0; }
@@ -556,8 +591,8 @@ const saveText = computed(() => ({ dirty: t('collections.saving'), saving: t('co
 .cl-th { min-width: 170px; }
 table.mx thead th.chg { background: var(--mag-50); }
 .cl-th-r { display: flex; gap: 2px; align-items: center; }
-.cl-tn { font-weight: 650; height: 32px; }
-.cl-tnote { height: 26px; font-size: var(--t-xs); border-color: transparent; background: transparent; padding: 0 10px; color: var(--ink-2); }
+.cl-tn { font-weight: 650; }
+.cl-tnote { font-size: var(--t-xs); border-color: transparent; background: transparent; padding: 0 10px; color: var(--ink-2); width: 100%; }
 .cl-tnote:hover { border-color: var(--ctl); background: #fff; }
 .cl-tnote:focus { border-color: var(--cy); background: #fff; }
 .cl-ord { width: 130px; }
@@ -566,6 +601,7 @@ table.mx thead th.chg { background: var(--mag-50); }
 .mx .opt-c input[aria-invalid="true"]:hover, .mx .opt-c textarea[aria-invalid="true"]:hover { border-color: var(--ctl); background: #fff; }
 .mx .opt-c input[aria-invalid="true"]:focus, .mx .opt-c textarea[aria-invalid="true"]:focus { border-color: var(--cy); background: #fff; }
 .cl-mv { display: flex; gap: 0; }
-.cl-kind { width: auto; padding: 0 8px; font-size: var(--t-xs); color: var(--ink-2); flex: none; }
+.cl-kind.p-button { width: auto; padding: 0 8px; font-size: var(--t-xs); color: var(--ink-2); flex: none; }
+.cl-sw { display: inline-flex; justify-content: center; }
 .cl-leg { display: inline-flex; gap: 6px; align-items: center; margin-left: auto; }
 </style>

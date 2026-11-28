@@ -647,6 +647,35 @@ export function createMock(db = makeDb()) {
     return ok({ ok: true, chat: String(data.chat ?? data.form ?? 'other'), sent: ids.length })
   }
 
+  // Мои токены для ИИ-ассистентов (me/tokens, shape of api/mcp.js): the keys live in memory, `plain` is shown once on creation.
+  const myTokens = []
+  const TOKEN_SCOPES = [
+    { key: 'read', label: 'Read', hint: 'Read pages and collections', default: true, available: true },
+    { key: 'write', label: 'Write', hint: 'Edit drafts', default: false, available: true },
+  ]
+  function tokensOfMe(method, tail, data) {
+    const id = tail[1]
+    if (method === 'GET' && !id) return ok({ endpoint: 'https://example.com/mcp', scopes: copy(TOKEN_SCOPES), expires: [30, 90, 365, null], tokens: copy(myTokens) })
+    if (method === 'POST' && !id) {
+      const name = String(data.name || '').trim()
+      if (!name) return fail(422, 'Invalid', { name: 'Name is required' })
+      const scopes = Array.isArray(data.scopes) ? data.scopes.filter((s) => TOKEN_SCOPES.some((x) => x.key === s)) : []
+      if (!scopes.length) return fail(422, 'Invalid', { scopes: 'Pick at least one scope' })
+      if (myTokens.filter((x) => x.state === 'active').length >= 20) return fail(409, 'Too many active keys')
+      const now = new Date().toISOString()
+      const token = { id: 'tk' + (myTokens.length + 1), name, hint: 'itk_…' + String(1000 + myTokens.length), scopes, state: 'active', createdAt: now, lastUsedAt: null, expiresAt: data.expires ? new Date(Date.now() + data.expires * 86400000).toISOString() : null, revokedAt: null }
+      myTokens.push(token)
+      return { status: 201, body: { token: copy(token), plain: 'itk_mock' + token.id + 'abcdefghijklmnopqrstuvwxyz' } }
+    }
+    if (method === 'POST' && tail[2] === 'revoke') {
+      const token = myTokens.find((x) => x.id === id)
+      if (!token) return fail(404, 'Not found')
+      token.state = 'revoked'; token.revokedAt = new Date().toISOString()
+      return ok(copy(token))
+    }
+    return fail(404, 'Not found')
+  }
+
   /** The call. `path` is what comes after the api base («pages/p1/draft»), `query` is parseQuery(), `body` is the parsed JSON (or undefined). */
   return function handle({ method = 'GET', path = '', query = {}, body }) {
     const rest = String(path).split('/').filter(Boolean).map(decodeURIComponent)
@@ -655,7 +684,8 @@ export function createMock(db = makeDb()) {
     const data = body && typeof body === 'object' ? body : {}
     switch (head) {
       case 'schema': return ok(copy(db.schema))
-      case 'me': return tail[0] === 'locale' ? setUiLocale(m, data) : ok({ ...copy(db.user), csrf: 'mock' })
+      case 'me': if (tail[0] === 'tokens') return tokensOfMe(m, tail, data)
+        return tail[0] === 'locale' ? setUiLocale(m, data) : ok({ ...copy(db.user), csrf: 'mock' })
       case 'languages': return ok(copy(LANGUAGES))
       case 'dashboard': return ok(dashboard())
       case 'pages': return localeError(query, data) || pages(m, tail, query, data)

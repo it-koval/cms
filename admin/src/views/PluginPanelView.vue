@@ -4,6 +4,7 @@
 // (the registry is reactive); one that never comes leaves a calm «Такого раздела нет».
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
+import Card from 'primevue/card'
 import { pluginPanel } from '@/plugins/state.js'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import { t } from '@/i18n/index.js'
@@ -16,6 +17,6 @@ const rest = computed(() => [].concat(route.params.rest || []).join('/'))
 <template>
   <component :is="panel" v-if="panel" :key="route.params.panel" :path="rest" :query="route.query" />
   <div v-else class="page">
-    <div class="sheet"><EmptyState icon="search" :title="t('core.panel_missing_title')" :text="t('core.panel_missing_text')" /></div>
+    <Card><template #content><EmptyState icon="search" :title="t('core.panel_missing_title')" :text="t('core.panel_missing_text')" /></template></Card>
   </div>
 </template>

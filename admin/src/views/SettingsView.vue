@@ -14,9 +14,15 @@ import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { api } from '@/api/index.js'
 import { app, can, useLocaleGuard } from '@/stores/app.js'
 import { isMulti, pathPrefix } from '@/utils/locales.js'
+import Badge from 'primevue/badge'
+import Button from 'primevue/button'
+import Card from 'primevue/card'
+import Select from 'primevue/select'
+import SelectButton from 'primevue/selectbutton'
+import Toolbar from 'primevue/toolbar'
 import Icon from '@/components/ui/Icon.vue'
-import Skeleton from 'primevue/skeleton'
-import { skeletonRows } from '@/components/ui/skeletonRows.js'
+import PanelError from '@/components/settings/PanelError.vue'
+import PanelLoading from '@/components/settings/PanelLoading.vue'
 import SettingsFormTab from '@/components/settings/SettingsFormTab.vue'
 import MenusEditor from '@/components/settings/MenusEditor.vue'
 import TemplatesPanel from '@/components/settings/TemplatesPanel.vue'
@@ -211,11 +217,29 @@ async function goItem(key) {
   const failure = await router.push({ name: 'settings', params: { tab: key } })
   if (!failure) window.scrollTo({ top: 0 })
 }
-async function selectItem(event) {
-  const select = event.currentTarget
-  try { await goItem(select.value) } finally { select.value = item.value }
+// The mobile selector of the section is a Select on a LOCAL model. A pick that does not lead anywhere (a cancelled navigation, a refused «unsaved changes» question) puts the select back on the item that is open:
+// Select of PrimeVue writes the picked value into its own copy before it emits and does not undo it when the parent keeps the prop, so the model first takes the pick (a visible change of the prop), and only
+// then, after the navigation, the confirmed value (`item`) again.
+const selected = ref(item.value)
+watch(item, (v) => { selected.value = v })
+async function selectItem(key) {
+  if (key == null) { selected.value = item.value; return }
+  selected.value = key
+  await nextTick()
+  try { await goItem(key) } finally { selected.value = item.value }
 }
-function goSegment(key) { if (key !== segment.value) router.push({ name: 'settings', params: { tab: SEGMENT_TAB[key] } }) }
+// the segments of «Пользователи и роли» and «SEO»: the same way (SelectButton turns a click on the chosen one into `null`)
+const segmentValue = ref(segment.value)
+watch(segment, (v) => { segmentValue.value = v })
+async function goSegment(key) {
+  if (key == null || key === segment.value) { segmentValue.value = segment.value; return }
+  segmentValue.value = key
+  await nextTick()
+  try { await router.push({ name: 'settings', params: { tab: SEGMENT_TAB[key] } }) } finally { segmentValue.value = segment.value }
+}
+const USERS_SEGMENTS = computed(() => [{ value: 'users', label: t('settings.users') }, { value: 'roles', label: t('settings.roles') }])
+const SEO_SEGMENTS = computed(() => [{ value: 'rules', label: t('settings.seo_rules') }, { value: 'files', label: t('settings.seo_files') }])
+const countOf = (key) => (counts.value[key] ? ` (${counts.value[key]})` : '')
 
 function scrollToGroup(key, behavior = smooth()) {
   activeGroup.value = key
@@ -267,7 +291,7 @@ async function reveal(k) {
   const box = el && (el.closest('.field') || el)
   if (!box) return
   box.scrollIntoView({ block: 'center', behavior: smooth() })
-  const control = el.matches('input,textarea,select,button,[tabindex]') ? el : box.querySelector('input,textarea,select,button')
+  const control = el.matches('input,textarea,select,button,[tabindex],[role=combobox],[role=slider]') ? el : box.querySelector('input,textarea,select,button,[role=combobox],[role=slider],[data-focus-target]')
   if (control) control.focus({ preventScroll: true })
 }
 
@@ -351,7 +375,6 @@ const unsavedBar = t('settings.unsaved_bar').split('{total}') // the number stan
 
 useLocaleGuard(() => confirmUnsaved(true))
 </script>
-
 <template>
   <div class="page">
     <div class="page-h">
@@ -370,59 +393,60 @@ useLocaleGuard(() => confirmUnsaved(true))
               <router-link v-slot="{ href }" :to="{ name: 'settings', params: { tab: i.key } }" custom>
                 <a :href="href" :aria-current="item === i.key ? 'page' : undefined" @click.prevent="goItem(i.key)">
                   <span>{{ i.label }}</span>
-                  <span v-if="counts[i.key]" class="cnt" :aria-label="t('settings.unsaved_count', { n: counts[i.key] })">{{ counts[i.key] }}</span>
+                  <Badge v-if="counts[i.key]" severity="secondary" :value="String(counts[i.key])" :aria-label="t('settings.unsaved_count', { n: counts[i.key] })" />
                 </a>
               </router-link>
               <div v-if="i.key === 'general' && item === 'general' && !loading && cards.length > 1" class="snav-sub" role="group" :aria-label="t('settings.groups_label')">
-                <button v-for="c in cards" :key="c.key" type="button" :aria-current="activeGroup === c.key ? 'true' : undefined" @click="scrollToGroup(c.key)">
-                  <span>{{ c.title }}</span>
-                  <span v-if="c.changed.size" class="cnt" :aria-label="t('settings.unsaved_count', { n: c.changed.size })">{{ c.changed.size }}</span>
-                </button>
+                <Button
+                  v-for="c in cards" :key="c.key" class="sn-b" type="button" variant="text" size="small" severity="secondary" :aria-current="activeGroup === c.key ? 'true' : undefined" :label="c.title"
+                  :badge="c.changed.size ? String(c.changed.size) : undefined" badge-severity="secondary" :aria-label="c.changed.size ? `${c.title}. ${t('settings.unsaved_count', { n: c.changed.size })}` : undefined" @click="scrollToGroup(c.key)"
+                />
               </div>
             </template>
           </div>
         </nav>
-        <div class="snav-sel">
-          <label class="sr" for="set-sel">{{ t('settings.section_label') }}</label>
-          <select id="set-sel" :value="item" @change="selectItem">
-            <optgroup v-for="n in navGroups" :key="n.heading" :label="n.heading">
-              <option v-for="i in n.items" :key="i.key" :value="i.key">{{ i.label }}{{ counts[i.key] ? ` (${counts[i.key]})` : '' }}</option>
-            </optgroup>
-          </select>
+        <div class="set-sel">
+          <label id="set-sel_l" class="sr" for="set-sel">{{ t('settings.section_label') }}</label>
+          <Select
+            label-id="set-sel" aria-labelledby="set-sel_l" :model-value="selected" :options="navGroups" option-group-label="heading" option-group-children="items" option-label="label" option-value="key"
+            append-to="body" scroll-height="60vh" fluid @update:model-value="selectItem"
+          >
+            <template #option="{ option }">{{ option.label }}{{ countOf(option.key) }}</template>
+          </Select>
         </div>
 
         <section class="set-panel" :aria-label="itemLabel">
-          <div v-if="loading" class="sheet set-load"><div class="itk-sk" aria-busy="true" :aria-label="t('ui.loading')"><Skeleton v-for="r in skeletonRows(7)" :key="r.key" :width="r.width" :height="r.height" /></div></div>
-          <div v-else-if="loadError" class="alert err-a set-load"><Icon name="alert" size="s16" /><span>{{ loadError }}</span><button type="button" class="btn sm" @click="load">{{ t('settings.retry') }}</button></div>
+          <PanelLoading v-if="loading" :rows="7" />
+          <PanelError v-else-if="loadError" class="set-load" :text="loadError" @retry="load" />
           <template v-else>
             <LangScope v-if="scope" :mode="scope.mode" :title="scope.title" :text="scope.text" />
             <template v-if="item === 'general'">
               <h2 class="sr">{{ t('settings.nav_general') }}</h2>
               <nav v-if="cards.length > 1" class="set-jump" :aria-label="t('settings.groups_label')">
-                <button v-for="c in cards" :key="c.key" type="button" @click="scrollToGroup(c.key)">
-                  {{ c.title }}
-                  <span v-if="c.changed.size" class="cnt" :aria-label="t('settings.unsaved_count', { n: c.changed.size })">{{ c.changed.size }}</span>
-                </button>
+                <Button
+                  v-for="c in cards" :key="c.key" class="sj-b" type="button" size="small" variant="outlined" severity="secondary" rounded :label="c.title"
+                  :badge="c.changed.size ? String(c.changed.size) : undefined" badge-severity="secondary" :aria-label="c.changed.size ? `${c.title}. ${t('settings.unsaved_count', { n: c.changed.size })}` : undefined" @click="scrollToGroup(c.key)"
+                />
               </nav>
               <SettingsFormTab
                 v-for="c in cards" :key="c.key" ref="settingsForms" :sections="c.sections" :data="draftSettings" :changed="c.changed" :errors="errors" :marks="isMulti()" :locale="LOC"
                 :readonly="!c.editable" @set="setField" @revert="revertField"
               />
-              <div v-if="!cards.length" class="sheet set-load">{{ t('settings.none_available') }}</div>
+              <Card v-if="!cards.length" class="st-card set-load"><template #content>{{ t('settings.none_available') }}</template></Card>
             </template>
             <template v-else-if="item === 'users'">
-              <div class="seg2 txt set-seg" role="group" :aria-label="t('settings.segment_label')">
-                <button type="button" :aria-pressed="segment === 'users'" @click="goSegment('users')">{{ t('settings.users') }}</button>
-                <button type="button" :aria-pressed="segment === 'roles'" @click="goSegment('roles')">{{ t('settings.roles') }}</button>
-              </div>
+              <SelectButton
+                class="set-seg" :model-value="segmentValue" :options="USERS_SEGMENTS" option-label="label" option-value="value" :allow-empty="false" :aria-label="t('settings.segment_label')"
+                @update:model-value="goSegment"
+              />
               <UsersPanel v-if="segment === 'users'" />
               <RolesPanel v-else />
             </template>
             <template v-else-if="item === 'seo'">
-              <div class="seg2 txt set-seg" role="group" :aria-label="t('settings.segment_label')">
-                <button type="button" :aria-pressed="segment === 'rules'" @click="goSegment('rules')">{{ t('settings.seo_rules') }}</button>
-                <button type="button" :aria-pressed="segment === 'files'" @click="goSegment('files')">{{ t('settings.seo_files') }}</button>
-              </div>
+              <SelectButton
+                class="set-seg" :model-value="segmentValue" :options="SEO_SEGMENTS" option-label="label" option-value="value" :allow-empty="false" :aria-label="t('settings.segment_label')"
+                @update:model-value="goSegment"
+              />
               <SeoPanel v-if="segment === 'rules'" />
               <SeoFilesPanel v-else />
             </template>
@@ -445,19 +469,28 @@ useLocaleGuard(() => confirmUnsaved(true))
       </div>
     </div>
 
-    <div v-if="total" class="savebar set-bar" role="region" :aria-label="t('settings.unsaved_region')">
-      <span class="pmark" aria-hidden="true"><i /></span>
-      <span>{{ unsavedBar[0] }}<b class="num">{{ total }}</b>{{ unsavedBar[1] }}</span>
-      <button type="button" class="btn" :disabled="saving" @click="discard">{{ t('settings.discard_all') }}</button>
-      <button type="button" :class="['btn', 'primary', { loading: saving }]" @click="save"><Icon name="save" size="s16" />{{ t('settings.save') }}</button>
-    </div>
+    <Toolbar v-if="total" class="savebar set-bar" role="region" :aria-label="t('settings.unsaved_region')">
+      <template #start>
+        <span class="pmark" aria-hidden="true"><i /></span>
+        <span class="set-bar-t">{{ unsavedBar[0] }}<b class="num">{{ total }}</b>{{ unsavedBar[1] }}</span>
+      </template>
+      <template #end>
+        <Button type="button" class="sb-b" data-action="discard" variant="outlined" severity="secondary" :disabled="saving" :label="t('settings.discard_all')" @click="discard" />
+        <Button type="button" class="sb-b sb-main" data-action="save" :loading="saving" :label="t('settings.save')" @click="save">
+          <template #icon="slot"><Icon :class="slot.class" name="save" size="s16" /></template>
+        </Button>
+      </template>
+    </Toolbar>
   </div>
 </template>
 
 <style scoped>
 .set-panel{min-width:0;max-width:900px}
-.set-load{padding:18px 22px}
+.set-load{margin-bottom:16px}
 .set-seg{margin-bottom:14px}
+/* a narrow panel (the rail takes 236px of the window): the navigation of the left column becomes this select above the panel (the container is .set-wrap, views.css) */
+.set-sel{display:none;margin-bottom:14px}
+@container (max-width: 760px){.set-sel{display:block}}
 @media (min-width:1200px){
   .set-bar{left:calc(var(--rail-w) + (100vw - var(--rail-w)) / 2);bottom:78px} /* above the toasts, which sit at the bottom edge */
 }

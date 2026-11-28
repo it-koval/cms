@@ -5,9 +5,15 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { api } from '@/api/index.js'
+import Button from 'primevue/button'
+import Card from 'primevue/card'
+import Message from 'primevue/message'
+import Tag from 'primevue/tag'
+import Textarea from 'primevue/textarea'
 import Icon from '@/components/ui/Icon.vue'
-import Skeleton from 'primevue/skeleton'
-import { skeletonRows } from '@/components/ui/skeletonRows.js'
+import PanelError from './PanelError.vue'
+import PanelLoading from './PanelLoading.vue'
+import { STATUS_PT } from './messagePt.js'
 import ReadOnlyNote from '@/components/ui/ReadOnlyNote.vue'
 import { useToast } from '@/components/ui/useToast.js'
 import { useConfirm } from '@/components/ui/useConfirm.js'
@@ -95,43 +101,53 @@ async function save(k) {
   }
 }
 </script>
-
 <template>
   <div class="sf">
     <ReadOnlyNote v-if="!loading && !loadError && !canEdit" :text="t('integrations.sf_readonly')" />
-    <div v-if="loading" class="sheet set-sec"><div class="itk-sk" aria-busy="true" :aria-label="t('ui.loading')"><Skeleton v-for="r in skeletonRows(6)" :key="r.key" :width="r.width" :height="r.height" /></div></div>
-    <div v-else-if="loadError" class="alert err-a"><Icon name="alert" size="s16" /><span>{{ loadError }}</span><button type="button" class="btn sm" @click="load">{{ t('integrations.btn_retry') }}</button></div>
+    <PanelLoading v-if="loading" :rows="6" />
+    <PanelError v-else-if="loadError" :text="loadError" :retry-label="t('integrations.btn_retry')" @retry="load" />
     <template v-else>
-      <section v-for="k in FILES" :key="k" class="sheet set-sec" :aria-labelledby="`sf-${k}-h`">
-        <div class="sf-head">
-          <h2 :id="`sf-${k}-h`">{{ TITLES[k] }}</h2>
-          <span :class="['chip', { pub: files[k].custom }]">{{ files[k].custom ? t('integrations.sf_custom') : t('integrations.sf_default') }}</span>
-          <a class="btn sm ghost sf-open" :href="siteLink(k)" target="_blank" rel="noopener">{{ t('integrations.sf_open') }}<Icon name="external" size="s14" /></a>
-        </div>
-        <p :id="`sf-${k}-d`" class="d">{{ INTROS[k] }}</p>
-        <div v-if="files[k].file" class="alert warn-a" role="status"><Icon name="alert" size="s16" /><span>{{ FILE_WARNS[k] }}</span></div>
-
-        <div :class="['field', 'sf-field', { 'is-error': !!errors[k], 'is-changed': dirty(k) }]">
-          <div class="lbl">
-            <label :for="`sf-${k}-t`">{{ t('integrations.sf_text_label', { name: fileName(k) }) }}</label>
-            <span class="mark"><span class="pmark" aria-hidden="true"><i /></span>{{ t('integrations.changed') }}</span>
+      <Card v-for="k in FILES" :key="k" class="st-card" role="region" :aria-labelledby="`sf-${k}-h`">
+        <template #title>
+          <div class="sf-head">
+            <h2 :id="`sf-${k}-h`">{{ TITLES[k] }}</h2>
+            <Tag :severity="files[k].custom ? 'success' : 'secondary'" :value="files[k].custom ? t('integrations.sf_custom') : t('integrations.sf_default')" />
+            <Button as="a" class="sf-open" variant="text" size="small" :href="siteLink(k)" target="_blank" rel="noopener" :label="t('integrations.sf_open')">
+              <template #icon="slot"><Icon :class="slot.class" name="external" size="s14" /></template>
+            </Button>
           </div>
-          <textarea
-            :id="`sf-${k}-t`" v-model="drafts[k]" class="sf-text" rows="12" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off"
-            :readonly="!canEdit" :aria-invalid="errors[k] ? 'true' : undefined" :aria-describedby="`sf-${k}-d` + (errors[k] ? ` sf-${k}-e` : '')"
-            @input="touch(k)"
-          />
-          <div v-if="errors[k]" :id="`sf-${k}-e`" class="err" role="alert"><Icon name="alert" size="s16" /><span>{{ errors[k] }}</span></div>
-        </div>
+        </template>
+        <template #subtitle><span :id="`sf-${k}-d`">{{ INTROS[k] }}</span></template>
+        <template #content>
+          <Message v-if="files[k].file" class="sf-warn" severity="warn" :closable="false" :pt="STATUS_PT">
+            <template #icon><Icon name="alert" size="s16" /></template>
+            {{ FILE_WARNS[k] }}
+          </Message>
 
-        <div v-if="canEdit" class="sf-bar">
-          <button type="button" :class="['btn', 'primary', { loading: saving[k] }]" :disabled="!dirty(k) || saving[k]" @click="save(k)"><Icon name="save" size="s16" />{{ t('integrations.btn_save') }}</button>
-          <button v-if="dirty(k)" type="button" class="btn" :disabled="saving[k]" @click="undo(k)">{{ t('integrations.ml_undo') }}</button>
-          <button v-if="showReset(k)" type="button" class="btn" :disabled="saving[k]" @click="resetToDefault(k)">{{ t('integrations.sf_reset') }}</button>
-          <span v-if="dirty(k)" class="muted">{{ t('integrations.ml_unsaved') }}</span>
-          <span v-else-if="justSaved[k]" class="muted" role="status">{{ t('integrations.sf_saved_state') }}</span>
-        </div>
-      </section>
+          <div :class="['field', 'sf-field', { 'is-error': !!errors[k], 'is-changed': dirty(k) }]">
+            <div class="lbl">
+              <label :for="`sf-${k}-t`">{{ t('integrations.sf_text_label', { name: fileName(k) }) }}</label>
+              <span class="mark"><span class="pmark" aria-hidden="true"><i /></span>{{ t('integrations.changed') }}</span>
+            </div>
+            <Textarea
+              :id="`sf-${k}-t`" v-model="drafts[k]" class="sf-text" rows="12" :auto-resize="false" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off" fluid
+              :readonly="!canEdit" :invalid="!!errors[k]" :aria-invalid="errors[k] ? 'true' : undefined" :aria-describedby="`sf-${k}-d` + (errors[k] ? ` sf-${k}-e` : '')"
+              @input="touch(k)"
+            />
+            <div v-if="errors[k]" :id="`sf-${k}-e`" class="err"><Message severity="error" variant="simple" size="small"><template #icon><Icon name="alert" size="s16" /></template>{{ errors[k] }}</Message></div>
+          </div>
+
+          <div v-if="canEdit" class="sf-bar">
+            <Button type="button" data-action="save" :loading="!!saving[k]" :disabled="!dirty(k) || saving[k]" :label="t('integrations.btn_save')" @click="save(k)">
+              <template #icon="slot"><Icon :class="slot.class" name="save" size="s16" /></template>
+            </Button>
+            <Button v-if="dirty(k)" type="button" variant="outlined" severity="secondary" :disabled="saving[k]" :label="t('integrations.ml_undo')" @click="undo(k)" />
+            <Button v-if="showReset(k)" type="button" variant="outlined" severity="secondary" :disabled="saving[k]" :label="t('integrations.sf_reset')" @click="resetToDefault(k)" />
+            <span v-if="dirty(k)" class="muted">{{ t('integrations.ml_unsaved') }}</span>
+            <span v-else-if="justSaved[k]" class="muted" role="status">{{ t('integrations.sf_saved_state') }}</span>
+          </div>
+        </template>
+      </Card>
     </template>
   </div>
 </template>
@@ -139,9 +155,9 @@ async function save(k) {
 <style scoped>
 .sf-head{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;margin-bottom:2px}
 .sf-head h2{font-size:var(--t-md);font-weight:650;margin:0}
-.sf-open{margin-left:auto}
-.sf .alert{margin-bottom:8px}
+.sf-head :deep(.sf-open){margin-left:auto}
+.sf-warn{margin-bottom:8px}
 .sf-field{margin-top:6px}
-.sf-text{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:var(--t-sm);line-height:1.5;min-height:200px;white-space:pre;overflow:auto}
+.sf :deep(.sf-text){font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:var(--t-sm);line-height:1.5;min-height:200px;white-space:pre;overflow:auto}
 .sf-bar{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:14px 0 4px}
 </style>

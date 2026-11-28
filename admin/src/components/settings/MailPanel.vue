@@ -6,15 +6,24 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { api } from '@/api/index.js'
 import { app, can } from '@/stores/app.js'
+import Button from 'primevue/button'
+import Card from 'primevue/card'
+import InputGroup from 'primevue/inputgroup'
+import InputText from 'primevue/inputtext'
+import Message from 'primevue/message'
+import PasswordField from '@/components/form/PasswordField.vue'
+import Select from 'primevue/select'
+import ToggleSwitch from 'primevue/toggleswitch'
 import Icon from '@/components/ui/Icon.vue'
-import Skeleton from 'primevue/skeleton'
-import { skeletonRows } from '@/components/ui/skeletonRows.js'
+import PanelError from './PanelError.vue'
+import PanelLoading from './PanelLoading.vue'
+import { STATUS_PT } from './messagePt.js'
 import ReadOnlyNote from '@/components/ui/ReadOnlyNote.vue'
 import { useToast } from '@/components/ui/useToast.js'
 import { useConfirm } from '@/components/ui/useConfirm.js'
 import { fmtDT } from '@/utils/format.js'
 import { t } from '@/i18n/index.js'
-import { fieldAria } from '@/components/form/fieldProps.js'
+import { fieldAria, fieldPt } from '@/components/form/fieldProps.js'
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges.js'
 
 const toast = useToast()
@@ -72,6 +81,7 @@ onMounted(() => { testTo.value = (app.user && app.user.email) || ''; load() })
 
 // another kind of protection: the port that was the usual one of the old kind follows to the usual one of the new kind (a port typed by hand stays)
 function changeEncryption(next) {
+  if (next == null || next === draft.encryption) return // Select announces a pick of the same option again as a change
   const previous = draft.encryption
   draft.encryption = next
   if (draft.port === '' || String(draft.port) === String(PORTS[previous])) draft.port = String(PORTS[next])
@@ -155,108 +165,136 @@ const last = computed(() => {
 })
 const lastText = computed(() => last.value.text)
 const lastBad = computed(() => last.value.bad)
+// ToggleSwitch keeps its own copy of the value and shows a click even when the parent refuses it: only a real change is taken
+const onEnabled = (v) => { if (!!v !== !!draft.enabled) draft.enabled = !!v }
 </script>
-
 <template>
   <div class="ml">
     <ReadOnlyNote v-if="!loading && !loadError && !canEdit" :text="t('integrations.ml_readonly')" />
-    <div v-if="loading" class="sheet set-sec"><div class="itk-sk" aria-busy="true" :aria-label="t('ui.loading')"><Skeleton v-for="r in skeletonRows(6)" :key="r.key" :width="r.width" :height="r.height" /></div></div>
-    <div v-else-if="loadError" class="alert err-a"><Icon name="alert" size="s16" /><span>{{ loadError }}</span><button type="button" class="btn sm" @click="load">{{ t('integrations.btn_retry') }}</button></div>
+    <PanelLoading v-if="loading" :rows="6" />
+    <PanelError v-else-if="loadError" :text="loadError" :retry-label="t('integrations.btn_retry')" @retry="load" />
     <template v-else>
-      <section class="sheet set-sec" aria-labelledby="ml-h">
-        <h2 id="ml-h">{{ t('integrations.ml_title') }}</h2>
-        <p class="d">{{ t('integrations.ml_intro') }}</p>
-        <div :class="['alert', state.configured ? 'info-a' : 'warn-a']" role="status"><Icon :name="state.configured ? 'info' : 'alert'" size="s16" /><span>{{ sourceText }}</span></div>
-        <div v-if="lastText" :class="['alert', lastBad ? 'err-a' : 'info-a', 'ml-last']" role="status"><Icon :name="lastBad ? 'alert' : 'info'" size="s16" /><span>{{ lastText }}</span></div>
+      <Card class="st-card" role="region" aria-labelledby="ml-h">
+        <template #title><h2 id="ml-h">{{ t('integrations.ml_title') }}</h2></template>
+        <template #subtitle>{{ t('integrations.ml_intro') }}</template>
+        <template #content>
+          <Message :severity="state.configured ? 'info' : 'warn'" :closable="false" :pt="STATUS_PT">
+            <template #icon><Icon :name="state.configured ? 'info' : 'alert'" size="s16" /></template>
+            {{ sourceText }}
+          </Message>
+          <Message v-if="lastText" class="ml-last" :severity="lastBad ? 'error' : 'info'" :closable="false" :pt="STATUS_PT">
+            <template #icon><Icon :name="lastBad ? 'alert' : 'info'" size="s16" /></template>
+            {{ lastText }}
+          </Message>
 
-        <div :class="{ 'ro-zone': !canEdit }" :inert="!canEdit || undefined">
-          <div :class="['field', 'ml-first', { 'is-changed': !same(draft.enabled, state.enabled) }]">
-            <div class="lbl">
-              <label class="sw"><input v-model="draft.enabled" type="checkbox" :disabled="saving"><span class="tr" /><span>{{ t('integrations.ml_enabled_label') }}</span></label>
-              <span class="mark"><span class="pmark" aria-hidden="true"><i /></span>{{ t('integrations.changed') }}</span>
+          <div :class="{ 'ro-zone': !canEdit }" :inert="!canEdit || undefined">
+            <div :class="['field', 'ml-first', { 'is-changed': !same(draft.enabled, state.enabled) }]">
+              <div class="lbl">
+                <span class="tgl"><ToggleSwitch input-id="ml-enabled" :model-value="draft.enabled" :disabled="saving" @update:model-value="onEnabled" /><label for="ml-enabled">{{ t('integrations.ml_enabled_label') }}</label></span>
+                <span class="mark"><span class="pmark" aria-hidden="true"><i /></span>{{ t('integrations.changed') }}</span>
+              </div>
+              <div class="help">{{ t('integrations.ml_enabled_help') }}</div>
             </div>
-            <div class="help">{{ t('integrations.ml_enabled_help') }}</div>
-          </div>
 
-          <div :class="['field', { 'is-error': errors.host, 'is-changed': !same(draft.host, state.host) }]">
-            <div class="lbl"><label for="ml-host">{{ t('integrations.ml_host_label') }}</label><span class="mark"><span class="pmark" aria-hidden="true"><i /></span>{{ t('integrations.changed') }}</span></div>
-            <input id="ml-host" v-model="draft.host" type="text" autocomplete="off" spellcheck="false" placeholder="smtp.example.com" :disabled="saving" v-bind="fieldAria('ml-host', true, errors.host)">
-            <div id="ml-host_h" class="help">{{ t('integrations.ml_host_help') }}</div>
-            <div v-if="errors.host" id="ml-host_e" class="err" role="alert"><Icon name="alert" size="s16" /><span>{{ errors.host }}</span></div>
-          </div>
-
-          <div class="ml-two">
-            <div :class="['field', { 'is-error': errors.encryption, 'is-changed': !same(draft.encryption, state.encryption) }]">
-              <div class="lbl"><label for="ml-enc">{{ t('integrations.ml_enc_label') }}</label><span class="mark"><span class="pmark" aria-hidden="true"><i /></span>{{ t('integrations.changed') }}</span></div>
-              <select id="ml-enc" :value="draft.encryption" @change="changeEncryption($event.target.value)" :disabled="saving" v-bind="fieldAria('ml-enc', true, errors.encryption)">
-                <option v-for="o in ENCRYPTIONS" :key="o.value" :value="o.value">{{ o.label }}</option>
-              </select>
-              <div id="ml-enc_h" class="help">{{ t('integrations.ml_enc_help') }}</div>
-              <div v-if="errors.encryption" id="ml-enc_e" class="err" role="alert"><Icon name="alert" size="s16" /><span>{{ errors.encryption }}</span></div>
-              <div v-if="plainLogin" class="alert warn-a" role="status"><Icon name="alert" size="s16" /><span>{{ t('integrations.ml_plain_warn') }}</span></div>
+            <div :class="['field', { 'is-error': errors.host, 'is-changed': !same(draft.host, state.host) }]">
+              <div class="lbl"><label for="ml-host">{{ t('integrations.ml_host_label') }}</label><span class="mark"><span class="pmark" aria-hidden="true"><i /></span>{{ t('integrations.changed') }}</span></div>
+              <InputText id="ml-host" v-model="draft.host" type="text" autocomplete="off" spellcheck="false" placeholder="smtp.example.com" fluid :disabled="saving" :invalid="!!errors.host" v-bind="fieldAria('ml-host', true, errors.host)" />
+              <div id="ml-host_h" class="help">{{ t('integrations.ml_host_help') }}</div>
+              <div v-if="errors.host" id="ml-host_e" class="err"><Message severity="error" variant="simple" size="small"><template #icon><Icon name="alert" size="s16" /></template>{{ errors.host }}</Message></div>
             </div>
-            <div :class="['field', { 'is-error': errors.port, 'is-changed': !same(draft.port, state.port) }]">
-              <div class="lbl"><label for="ml-port">{{ t('integrations.ml_port_label') }}</label><span class="mark"><span class="pmark" aria-hidden="true"><i /></span>{{ t('integrations.changed') }}</span></div>
-              <input id="ml-port" v-model="draft.port" type="text" inputmode="numeric" autocomplete="off" :placeholder="String(PORTS[draft.encryption] || 587)" :disabled="saving" v-bind="fieldAria('ml-port', true, errors.port)">
-              <div id="ml-port_h" class="help">{{ t('integrations.ml_port_help') }}</div>
-              <div v-if="errors.port" id="ml-port_e" class="err" role="alert"><Icon name="alert" size="s16" /><span>{{ errors.port }}</span></div>
+
+            <div class="ml-two">
+              <div :class="['field', { 'is-error': errors.encryption, 'is-changed': !same(draft.encryption, state.encryption) }]">
+                <div class="lbl"><label id="ml-enc_l" for="ml-enc">{{ t('integrations.ml_enc_label') }}</label><span class="mark"><span class="pmark" aria-hidden="true"><i /></span>{{ t('integrations.changed') }}</span></div>
+                <Select
+                  label-id="ml-enc" aria-labelledby="ml-enc_l" :model-value="draft.encryption" :options="ENCRYPTIONS" option-label="label" option-value="value" append-to="body" fluid :disabled="saving"
+                  :invalid="!!errors.encryption" :pt="fieldPt('select', 'ml-enc', true, errors.encryption)" @update:model-value="changeEncryption"
+                />
+                <div id="ml-enc_h" class="help">{{ t('integrations.ml_enc_help') }}</div>
+                <div v-if="errors.encryption" id="ml-enc_e" class="err"><Message severity="error" variant="simple" size="small"><template #icon><Icon name="alert" size="s16" /></template>{{ errors.encryption }}</Message></div>
+                <Message v-if="plainLogin" severity="warn" size="small" :closable="false" :pt="STATUS_PT">
+                  <template #icon><Icon name="alert" size="s16" /></template>
+                  {{ t('integrations.ml_plain_warn') }}
+                </Message>
+              </div>
+              <div :class="['field', { 'is-error': errors.port, 'is-changed': !same(draft.port, state.port) }]">
+                <div class="lbl"><label for="ml-port">{{ t('integrations.ml_port_label') }}</label><span class="mark"><span class="pmark" aria-hidden="true"><i /></span>{{ t('integrations.changed') }}</span></div>
+                <InputText id="ml-port" v-model="draft.port" type="text" inputmode="numeric" autocomplete="off" :placeholder="String(PORTS[draft.encryption] || 587)" fluid :disabled="saving" :invalid="!!errors.port" v-bind="fieldAria('ml-port', true, errors.port)" />
+                <div id="ml-port_h" class="help">{{ t('integrations.ml_port_help') }}</div>
+                <div v-if="errors.port" id="ml-port_e" class="err"><Message severity="error" variant="simple" size="small"><template #icon><Icon name="alert" size="s16" /></template>{{ errors.port }}</Message></div>
+              </div>
+            </div>
+
+            <div :class="['field', { 'is-error': errors.username, 'is-changed': !same(draft.username, state.username) }]">
+              <div class="lbl"><label for="ml-user">{{ t('integrations.ml_user_label') }}</label><span class="mark"><span class="pmark" aria-hidden="true"><i /></span>{{ t('integrations.changed') }}</span></div>
+              <InputText id="ml-user" v-model="draft.username" type="text" autocomplete="off" spellcheck="false" fluid :disabled="saving" :invalid="!!errors.username" v-bind="fieldAria('ml-user', true, errors.username)" />
+              <div id="ml-user_h" class="help">{{ t('integrations.ml_user_help') }}</div>
+              <div v-if="errors.username" id="ml-user_e" class="err"><Message severity="error" variant="simple" size="small"><template #icon><Icon name="alert" size="s16" /></template>{{ errors.username }}</Message></div>
+            </div>
+
+            <div :class="['field', { 'is-error': errors.password, 'is-changed': password !== '' || clearPassword }]">
+              <div class="lbl"><label for="ml-pass">{{ t('integrations.ml_pass_label') }}</label><span class="mark"><span class="pmark" aria-hidden="true"><i /></span>{{ t('integrations.changed') }}</span></div>
+              <div class="ml-pass-row">
+                <PasswordField
+                  v-model="password" input-id="ml-pass" :disabled="saving" :invalid="!!errors.password"
+                  :placeholder="passwordSet ? t('integrations.ml_pass_saved_ph') : t('integrations.ml_pass_empty_ph')" :input-props="{ autocomplete: 'new-password', ...fieldAria('ml-pass', true, errors.password) }"
+                />
+                <Button v-if="passwordSet && canEdit" type="button" size="small" variant="outlined" severity="secondary" :disabled="saving" :label="t('integrations.ml_drop_btn')" @click="dropPassword" />
+              </div>
+              <div id="ml-pass_h" class="help">{{ t('integrations.ml_pass_help') }}<template v-if="clearPassword"> {{ t('integrations.ml_pass_clear_note') }}</template></div>
+              <div v-if="serverMoved && !errors.password" class="help">{{ t('integrations.ml_pass_moved_help') }}</div>
+              <div v-if="errors.password" id="ml-pass_e" class="err"><Message severity="error" variant="simple" size="small"><template #icon><Icon name="alert" size="s16" /></template>{{ errors.password }}</Message></div>
+            </div>
+
+            <div :class="['field', { 'is-error': errors.fromAddress, 'is-changed': !same(draft.fromAddress, state.fromAddress) }]">
+              <div class="lbl"><label for="ml-from">{{ t('integrations.ml_from_label') }}</label><span class="mark"><span class="pmark" aria-hidden="true"><i /></span>{{ t('integrations.changed') }}</span></div>
+              <InputText id="ml-from" v-model="draft.fromAddress" type="text" inputmode="email" autocomplete="off" spellcheck="false" placeholder="site@example.com" fluid :disabled="saving" :invalid="!!errors.fromAddress" v-bind="fieldAria('ml-from', true, errors.fromAddress)" />
+              <div id="ml-from_h" class="help">{{ t('integrations.ml_from_help') }}</div>
+              <div v-if="errors.fromAddress" id="ml-from_e" class="err"><Message severity="error" variant="simple" size="small"><template #icon><Icon name="alert" size="s16" /></template>{{ errors.fromAddress }}</Message></div>
+            </div>
+
+            <div :class="['field', { 'is-error': errors.fromName, 'is-changed': !same(draft.fromName, state.fromName) }]">
+              <div class="lbl"><label for="ml-name">{{ t('integrations.ml_name_label') }}</label><span class="mark"><span class="pmark" aria-hidden="true"><i /></span>{{ t('integrations.changed') }}</span></div>
+              <InputText id="ml-name" v-model="draft.fromName" type="text" autocomplete="off" :placeholder="t('integrations.ml_name_ph')" fluid :disabled="saving" :invalid="!!errors.fromName" v-bind="fieldAria('ml-name', true, errors.fromName)" />
+              <div id="ml-name_h" class="help">{{ t('integrations.ml_name_help') }}</div>
+              <div v-if="errors.fromName" id="ml-name_e" class="err"><Message severity="error" variant="simple" size="small"><template #icon><Icon name="alert" size="s16" /></template>{{ errors.fromName }}</Message></div>
             </div>
           </div>
 
-          <div :class="['field', { 'is-error': errors.username, 'is-changed': !same(draft.username, state.username) }]">
-            <div class="lbl"><label for="ml-user">{{ t('integrations.ml_user_label') }}</label><span class="mark"><span class="pmark" aria-hidden="true"><i /></span>{{ t('integrations.changed') }}</span></div>
-            <input id="ml-user" v-model="draft.username" type="text" autocomplete="off" spellcheck="false" :disabled="saving" v-bind="fieldAria('ml-user', true, errors.username)">
-            <div id="ml-user_h" class="help">{{ t('integrations.ml_user_help') }}</div>
-            <div v-if="errors.username" id="ml-user_e" class="err" role="alert"><Icon name="alert" size="s16" /><span>{{ errors.username }}</span></div>
+          <div v-if="canEdit" class="ml-bar">
+            <Button type="button" data-action="save" :loading="saving" :disabled="!dirty || saving" :label="t('integrations.btn_save')" @click="save">
+              <template #icon="slot"><Icon :class="slot.class" name="save" size="s16" /></template>
+            </Button>
+            <Button v-if="dirty" type="button" variant="outlined" severity="secondary" :disabled="saving" :label="t('integrations.ml_undo')" @click="undo" />
+            <span v-if="dirty" class="muted">{{ t('integrations.ml_unsaved') }}</span>
           </div>
+        </template>
+      </Card>
 
-          <div :class="['field', { 'is-error': errors.password, 'is-changed': password !== '' || clearPassword }]">
-            <div class="lbl"><label for="ml-pass">{{ t('integrations.ml_pass_label') }}</label><span class="mark"><span class="pmark" aria-hidden="true"><i /></span>{{ t('integrations.changed') }}</span></div>
-            <div class="row">
-              <input id="ml-pass" v-model="password" type="password" autocomplete="new-password" :placeholder="passwordSet ? t('integrations.ml_pass_saved_ph') : t('integrations.ml_pass_empty_ph')" :disabled="saving" v-bind="fieldAria('ml-pass', true, errors.password)">
-              <button v-if="passwordSet" type="button" class="btn sm" :disabled="saving" @click="dropPassword">{{ t('integrations.ml_drop_btn') }}</button>
-            </div>
-            <div id="ml-pass_h" class="help">{{ t('integrations.ml_pass_help') }}<template v-if="clearPassword"> {{ t('integrations.ml_pass_clear_note') }}</template></div>
-            <div v-if="serverMoved && !errors.password" class="help">{{ t('integrations.ml_pass_moved_help') }}</div>
-            <div v-if="errors.password" id="ml-pass_e" class="err" role="alert"><Icon name="alert" size="s16" /><span>{{ errors.password }}</span></div>
+      <Card v-if="canEdit" class="st-card" role="region" aria-labelledby="ml-t">
+        <template #title><h2 id="ml-t">{{ t('integrations.ml_test_title') }}</h2></template>
+        <template #subtitle>{{ t('integrations.ml_test_intro') }}</template>
+        <template #content>
+          <div class="field">
+            <div class="lbl"><label for="ml-to">{{ t('integrations.ml_to_label') }}</label></div>
+            <InputGroup>
+              <InputText id="ml-to" v-model="testTo" type="text" inputmode="email" autocomplete="off" spellcheck="false" :placeholder="t('integrations.ml_to_ph')" />
+              <Button type="button" variant="outlined" severity="secondary" :loading="testing" :disabled="dirty || testing || !testTo.trim()" :label="t('integrations.ml_test_btn')" @click="sendTest">
+                <template #icon="slot"><Icon :class="slot.class" name="send" size="s14" /></template>
+              </Button>
+            </InputGroup>
+            <div v-if="dirty" class="help">{{ t('integrations.ml_test_save_first') }}</div>
           </div>
-
-          <div :class="['field', { 'is-error': errors.fromAddress, 'is-changed': !same(draft.fromAddress, state.fromAddress) }]">
-            <div class="lbl"><label for="ml-from">{{ t('integrations.ml_from_label') }}</label><span class="mark"><span class="pmark" aria-hidden="true"><i /></span>{{ t('integrations.changed') }}</span></div>
-            <input id="ml-from" v-model="draft.fromAddress" type="text" inputmode="email" autocomplete="off" spellcheck="false" placeholder="site@example.com" :disabled="saving" v-bind="fieldAria('ml-from', true, errors.fromAddress)">
-            <div id="ml-from_h" class="help">{{ t('integrations.ml_from_help') }}</div>
-            <div v-if="errors.fromAddress" id="ml-from_e" class="err" role="alert"><Icon name="alert" size="s16" /><span>{{ errors.fromAddress }}</span></div>
-          </div>
-
-          <div :class="['field', { 'is-error': errors.fromName, 'is-changed': !same(draft.fromName, state.fromName) }]">
-            <div class="lbl"><label for="ml-name">{{ t('integrations.ml_name_label') }}</label><span class="mark"><span class="pmark" aria-hidden="true"><i /></span>{{ t('integrations.changed') }}</span></div>
-            <input id="ml-name" v-model="draft.fromName" type="text" autocomplete="off" :placeholder="t('integrations.ml_name_ph')" :disabled="saving" v-bind="fieldAria('ml-name', true, errors.fromName)">
-            <div id="ml-name_h" class="help">{{ t('integrations.ml_name_help') }}</div>
-            <div v-if="errors.fromName" id="ml-name_e" class="err" role="alert"><Icon name="alert" size="s16" /><span>{{ errors.fromName }}</span></div>
-          </div>
-        </div>
-
-        <div v-if="canEdit" class="ml-bar">
-          <button type="button" :class="['btn', 'primary', { loading: saving }]" :disabled="!dirty || saving" @click="save"><Icon name="save" size="s16" />{{ t('integrations.btn_save') }}</button>
-          <button v-if="dirty" type="button" class="btn" :disabled="saving" @click="undo">{{ t('integrations.ml_undo') }}</button>
-          <span v-if="dirty" class="muted">{{ t('integrations.ml_unsaved') }}</span>
-        </div>
-      </section>
-
-      <section v-if="canEdit" class="sheet set-sec" aria-labelledby="ml-t">
-        <h2 id="ml-t">{{ t('integrations.ml_test_title') }}</h2>
-        <p class="d">{{ t('integrations.ml_test_intro') }}</p>
-        <div class="field">
-          <div class="lbl"><label for="ml-to">{{ t('integrations.ml_to_label') }}</label></div>
-          <div class="row">
-            <input id="ml-to" v-model="testTo" type="text" inputmode="email" autocomplete="off" spellcheck="false" :placeholder="t('integrations.ml_to_ph')">
-            <button type="button" :class="['btn', { loading: testing }]" :disabled="dirty || testing || !testTo.trim()" @click="sendTest"><Icon name="send" size="s14" />{{ t('integrations.ml_test_btn') }}</button>
-          </div>
-          <div v-if="dirty" class="help">{{ t('integrations.ml_test_save_first') }}</div>
-        </div>
-        <div v-if="testResult.ok" class="alert info-a" role="status"><Icon name="info" size="s16" /><span>{{ testResult.ok }}</span></div>
-        <div v-if="testResult.error" class="alert err-a" role="alert"><Icon name="alert" size="s16" /><span>{{ testResult.error }}</span></div>
-      </section>
+          <Message v-if="testResult.ok" severity="info" :closable="false" :pt="STATUS_PT">
+            <template #icon><Icon name="info" size="s16" /></template>
+            {{ testResult.ok }}
+          </Message>
+          <Message v-if="testResult.error" severity="error" :closable="false">
+            <template #icon><Icon name="alert" size="s16" /></template>
+            {{ testResult.error }}
+          </Message>
+        </template>
+      </Card>
     </template>
   </div>
 </template>
@@ -266,6 +304,10 @@ const lastBad = computed(() => last.value.bad)
 .ml-first{margin-top:14px}
 .ml-two{display:grid;grid-template-columns:minmax(0,1fr) 180px;gap:14px}
 .ml-bar{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:14px 0 4px}
-.field .row .btn{flex:none}
-@media (max-width:767px){.ml-two{grid-template-columns:1fr}}
+.ml-pass-row{display:flex;align-items:center;gap:8px}
+.ml-pass-row :deep(.pwf){flex:1;min-width:0}
+.ml-pass-row :deep(.p-button){flex:none}
+.tgl{display:inline-flex;align-items:center;gap:8px;font-size:var(--t-sm);color:var(--ink);cursor:pointer}
+.tgl label{cursor:pointer}
+@media (max-width:767px){.ml-two{grid-template-columns:1fr}.ml-pass-row{flex-wrap:wrap}.ml-pass-row :deep(.pwf){flex-basis:100%}}
 </style>

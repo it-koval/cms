@@ -50,6 +50,9 @@ export function hasOpenOverlay() {
   })
 }
 
+/** The panels of Select and MultiSelect: after they close they stay in body for the leave animation. */
+const SELECT_PANEL = '.p-select-overlay, .p-multiselect-overlay'
+
 const zOf = (el) => parseInt(getComputedStyle(el).zIndex, 10) || 0
 
 /**
@@ -64,6 +67,8 @@ export function topCandidate() {
     const known = own && layers.get(own.getAttribute('data-itk-layer'))
     // a registered layer that already fired `hide` only plays its leave animation: it must not shadow the layer below
     if (known && !known.open) continue
+    // a Select or MultiSelect panel that plays its leave animation (no combobox is expanded for it any more) must not take a second quick Escape from the layer below
+    if (el.matches(SELECT_PANEL) && !openCombobox(el)) continue
     const key = { z: zOf(el), priority: known ? known.priority : 0, seq: known ? known.seq : -1 }
     const beats = !topKey || key.z > topKey.z || (key.z === topKey.z && (key.priority > topKey.priority
       || (key.priority === topKey.priority && (key.seq < 0 || topKey.seq < 0 || key.seq >= topKey.seq))))
@@ -76,6 +81,22 @@ function rootOf(id) {
   return document.querySelector(`[data-itk-layer="${id}"]`)
 }
 
+/** The combobox that owns an open Select or MultiSelect panel (aria-controls points to the id of its list), or null. A Select has its label span; a MultiSelect a hidden readonly input. */
+function openCombobox(panel) {
+  const listId = panel.querySelector('[role="listbox"]')?.id
+  return listId ? [...document.querySelectorAll('[role="combobox"][aria-expanded="true"]')].find((el) => el.getAttribute('aria-controls') === listId) || null : null
+}
+
+/** The element a click on which toggles the list of this panel, or null (an editable Select: its input has its own Escape). */
+function selectTrigger(panel) {
+  if (!panel.matches(SELECT_PANEL)) return null
+  const combo = openCombobox(panel)
+  if (!combo) return null
+  const root = combo.closest('.p-select, .p-multiselect') // the container's click handler toggles the list (MultiSelect ignores a click on its own input)
+  if (combo.tagName === 'INPUT' && !(root && root.classList.contains('p-multiselect'))) return null
+  return root || combo
+}
+
 function onKeydown(event) {
   if (event.key !== 'Escape' || event.isComposing) return
   // An Escape that something else already took (event.defaultPrevented: a drag session or an undoable keyboard move of useSortableList, which listen on
@@ -84,7 +105,13 @@ function onKeydown(event) {
   const top = topCandidate()
   if (!top) return
   const root = ownRoot(top)
-  if (!root) return // a panel of Select, MultiSelect, DatePicker or a plugin overlay: the component closes itself
+  if (!root) {
+    // a panel of Select, MultiSelect, DatePicker or a plugin overlay: the component closes itself. But Select and MultiSelect ignore Escape on an Android user agent
+    // (a phone emulation, a tablet with a keyboard) and lose it when the focus is not in them, so their list is closed here, one layer per press
+    const trigger = selectTrigger(top)
+    if (trigger) { event.preventDefault(); event.stopImmediatePropagation(); trigger.click() } // the click of the container toggles the open list: PrimeVue hides it and gives the focus back
+    return
+  }
   const layer = layers.get(root.getAttribute('data-itk-layer'))
   if (!layer || !layer.open) return
   event.preventDefault()

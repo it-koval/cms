@@ -1,5 +1,6 @@
 <script setup>
 import { computed } from 'vue'
+import Button from 'primevue/button'
 import Icon from '@/components/ui/Icon.vue'
 import { t } from '@/i18n/index.js'
 import { isMulti, langName } from '@/utils/locales.js'
@@ -48,7 +49,7 @@ const details = computed(() => {
 </script>
 
 <template>
-  <a v-if="tel" class="btn primary rd-call" :href="'tel:' + tel"><Icon name="phone" /><span>{{ t('ui.rd_call', { phone: callee }) }}</span></a>
+  <Button v-if="tel" as="a" class="rd-call" :href="'tel:' + tel"><Icon name="phone" /><span>{{ t('ui.rd_call', { phone: callee }) }}</span></Button>
   <dl class="kv rd-details">
     <dt>{{ t('ui.rd_number') }}</dt><dd class="num">{{ t('ui.rq_number', { id: request.id }) }}</dd>
     <template v-if="request.name && visible('name')"><dt>{{ label('name', 'ui.rd_name') }}</dt><dd>{{ request.name }}</dd></template>

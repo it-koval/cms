@@ -4,8 +4,12 @@
 // Multilingual sites: everything here acts on the language version on screen only, and the wording says which («Опубликовать английскую версию»);
 // the other versions are published separately — a line tells if they have unpublished work of their own.
 // A role without «Публиковать» sees the same list with «Отправить на публикацию» (ed.submit): the version then waits for somebody who may publish it.
-import { computed, inject, nextTick, ref, watch } from 'vue'
-import Popover from '@/components/ui/Popover.vue'
+// A PopoverSheet (SPEC 4.4.3): a Popover under the button from 768 px, a sheet from the bottom on a phone. The top bar calls toggle(event) / hide(); `update:open` says whether the panel is on screen.
+import { computed, inject, ref } from 'vue'
+import Button from 'primevue/button'
+import Menu from 'primevue/menu'
+import Message from 'primevue/message'
+import PopoverSheet from '@/components/ui/PopoverSheet.vue'
 import Icon from '@/components/ui/Icon.vue'
 import { useConfirm } from '@/components/ui/useConfirm.js'
 import { NO_H1_NOTICE, sectionName } from '@/schema/sections.js'
@@ -14,15 +18,15 @@ import { isMulti } from '@/utils/locales.js'
 import { cap, version } from '@/utils/langWords.js'
 import { stateOf } from '@/components/pages/langWords.js'
 import { t } from '@/i18n/index.js'
+import { vp } from '@/utils/viewport.js'
 import { EDITOR_KEY, EDITOR_UI_KEY } from './editorState.js'
 
-const props = defineProps({ open: { type: Boolean, default: false }, anchor: { type: Object, default: null } })
 const emit = defineEmits(['update:open'])
 const ed = inject(EDITOR_KEY)
 const ui = inject(EDITOR_UI_KEY)
 const confirm = useConfirm()
 const busy = ref(false)
-const confirmBtn = ref(null)
+const pop = ref(null)
 
 const multi = computed(() => isMulti())
 const sendMode = computed(() => !ed.canPublish)
@@ -53,10 +57,12 @@ const headText = computed(() => {
   return fresh.value ? t('editor.pub_first') : t('editor.pub_what')
 })
 const fresh = computed(() => !ed.published)
-const close = () => emit('update:open', false)
-
-// the Popover focuses its first button; the main action is the better start
-watch(() => props.open, (v) => { if (v) setTimeout(() => nextTick(() => confirmBtn.value && !confirmBtn.value.disabled && confirmBtn.value.focus({ preventScroll: true })), 0) })
+const close = () => pop.value?.hide()
+// the rows of the list: a static Menu; a row without a place on the page (no section) is disabled
+// the label of a row is its aria-label (it overrides the text of the slot), so it holds the whole line: name · what · old → new
+const lineText = (c) => [c.name, c.label, c.val ? (c.old ? `${c.old} → ${c.val}` : c.val) : ''].filter(Boolean).join(' · ')
+const items = computed(() => rows.value.map((c) => ({ label: lineText(c), c, disabled: !c.sec && c.kind !== 'meta' && c.kind !== 'field', command: () => jump(c) })))
+defineExpose({ toggle: (event) => pop.value?.toggle(event), hide: close })
 
 function jump(c) {
   close()
@@ -93,9 +99,9 @@ async function revert() {
 </script>
 
 <template>
-  <Popover :open="open" :anchor="anchor" align="right" :width="400" role="dialog" cls="pub-pop" @update:open="emit('update:open', $event)">
+  <PopoverSheet ref="pop" class="pub-pop" :header="headText" initial="[data-initial]" @show="emit('update:open', true)" @hide="emit('update:open', false)">
     <div class="pp-h">
-      <b>{{ headText }}</b>
+      <b v-if="!vp.phone">{{ headText }}</b>
       <div v-if="sendMode" class="muted pp-s">{{ t('editor.pub_send_note') }}</div>
       <div class="muted pp-s">
         <template v-if="fresh">{{ freshText }}</template>
@@ -103,50 +109,53 @@ async function revert() {
       </div>
       <div v-if="multi" class="muted pp-s pp-o">{{ othersText }}</div>
     </div>
-    <ul class="pp-l">
-      <li v-for="(c, i) in rows" :key="i">
-        <button type="button" class="chg-b" :disabled="!c.sec && c.kind !== 'meta' && c.kind !== 'field'" @click="jump(c)">
+    <Menu :model="items" class="pp-l" :pt="{ root: { style: 'max-height:260px;overflow:auto' } }">
+      <template #item="{ item, props: ip }">
+        <a v-bind="ip.action" class="chg-b">
           <span class="pmark" aria-hidden="true"><i /></span>
           <span>
-            <b>{{ c.name }}</b> · {{ c.label }}
-            <template v-if="c.val"><br><span class="muted"><template v-if="c.old"><s>{{ c.old }}</s> → </template>{{ c.val }}</span></template>
+            <b>{{ item.c.name }}</b> · {{ item.c.label }}
+            <template v-if="item.c.val"><br><span class="muted"><template v-if="item.c.old"><s>{{ item.c.old }}</s> → </template>{{ item.c.val }}</span></template>
           </span>
-        </button>
-      </li>
-      <li v-if="n > 12" class="muted pp-more">{{ t('editor.pub_more', { count: n - 12 }) }}</li>
-    </ul>
-    <div v-if="!ed.hasH1" class="alert warn-a pp-err" role="status">
-      <Icon name="alert" size="s16" />
+        </a>
+      </template>
+      <template v-if="n > 12" #end><div class="muted pp-more">{{ t('editor.pub_more', { count: n - 12 }) }}</div></template>
+    </Menu>
+    <Message v-if="!ed.hasH1" class="pp-err" severity="warn" size="small" :pt="{ root: { role: 'status', 'aria-live': 'polite' } }">
+      <template #icon><Icon name="alert" size="s16" /></template>
       <span>{{ NO_H1_NOTICE }} {{ t('editor.pub_h1_ok') }}</span>
-    </div>
-    <div v-if="first" class="alert err-a pp-err">
-      <Icon name="alert" size="s16" />
+    </Message>
+    <Message v-if="first" class="pp-err" severity="error" size="small">
+      <template #icon><Icon name="alert" size="s16" /></template>
       <span>
         <b>{{ sendMode ? t('editor.pub_cant_send') : t('editor.pub_cant_publish') }}</b>
         <template v-if="first.scope === 'fields'"> {{ t('editor.pub_err_tpl', { name: ed.template.name, field: first.field.label }) }}</template>
         <template v-else> {{ t('editor.pub_err_section', { name: sectionName(first.section.type), field: first.field.label }) }}</template>
-        <button type="button" class="revert" @click="showError">{{ t('editor.pub_show') }}</button>
+        <Button type="button" variant="link" size="small" class="pp-show" :label="t('editor.pub_show')" @click="showError" />
       </span>
-    </div>
+    </Message>
     <div class="pp-f">
-      <button type="button" class="btn" @click="close">{{ t('editor.pub_not_now') }}</button>
-      <button ref="confirmBtn" type="button" class="btn primary" :class="{ loading: busy }" :disabled="!!first || !n" @click="publish">{{ sendMode ? t('editor.submit') : multi ? t('editor.pub_all_multi', { ver: ver.acc }) : t('editor.pub_all') }}</button>
+      <Button type="button" severity="secondary" variant="outlined" :label="t('editor.pub_not_now')" @click="close" />
+      <Button
+        type="button" :loading="busy" :disabled="!!first || !n" :data-initial="!first && !!n ? '' : undefined" :label="sendMode ? t('editor.submit') : multi ? t('editor.pub_all_multi', { ver: ver.acc }) : t('editor.pub_all')" @click="publish"
+      />
     </div>
     <div v-if="ed.published && n" class="pp-r">
-      <button type="button" class="btn ghost danger sm" @click="revert"><Icon name="undo" size="s14" />{{ multi ? t('editor.revert_btn_multi', { ver: ver.gen }) : t('editor.revert_btn') }}</button>
+      <Button type="button" variant="text" severity="danger" size="small" :label="multi ? t('editor.revert_btn_multi', { ver: ver.gen }) : t('editor.revert_btn')" @click="revert"><template #icon><Icon name="undo" size="s14" /></template></Button>
     </div>
-  </Popover>
+  </PopoverSheet>
 </template>
 
 <style scoped>
 .pp-h { padding: 12px 14px 6px; }
 .pp-s { font-size: var(--t-sm); margin-top: 2px; }
 .pp-o { margin-top: 6px; }
-.pp-l { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow: auto; border-top: 1px solid var(--hair-2); border-bottom: 1px solid var(--hair-2); }
+.pp-l { width: 100%; min-width: 0; border: 0; border-radius: 0; border-top: 1px solid var(--hair-2); border-bottom: 1px solid var(--hair-2); background: none; }
 .pp-l b { font-weight: 620; }
 .pp-more { padding: 7px 14px; font-size: var(--t-sm); }
+.chg-b { display: grid; grid-template-columns: 14px 1fr; gap: 8px; width: 100%; padding: 7px 14px; text-align: left; font-size: var(--t-sm); line-height: 1.35; color: var(--ink); text-decoration: none; }
 .pp-err { margin: 10px 12px 0; }
-.pp-err .revert { color: var(--ink); }
+.pp-show.p-button { color: var(--ink); min-height: 0; padding: 0; vertical-align: baseline; }
 .pp-f { display: flex; gap: 8px; align-items: center; justify-content: flex-end; padding: 12px 14px; }
 .pp-r { padding: 0 8px 8px; border-top: 1px solid var(--hair-2); padding-top: 8px; }
 </style>

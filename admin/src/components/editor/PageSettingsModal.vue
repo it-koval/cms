@@ -4,8 +4,11 @@
 // LANGUAGE (multilingual sites): the dialog edits the version on screen — it says so; a non-main language shows its address prefix fixed in front of the input
 // (/en + /about-us); the parent page is shared by all languages and the help text says that.
 import { computed, inject, ref, watch } from 'vue'
-import Modal from '@/components/ui/Modal.vue'
+import Dialog from 'primevue/dialog'
+import Button from 'primevue/button'
+import Message from 'primevue/message'
 import Icon from '@/components/ui/Icon.vue'
+import { useLayer } from '@/components/ui/overlayStack.js'
 import FieldShell from '@/components/form/FieldShell.vue'
 import SchemaForm from '@/components/form/SchemaForm.vue'
 import { PAGE_FIELDS } from '@/schema/pages.js'
@@ -55,6 +58,9 @@ const parents = computed(() => parentChoices(ed.pages, ed.page, model.value ? mo
 const parentOpts = computed(() => {
   const out = topLevelOk(model.value ? model.value.template : ed.page.template) ? [['', t('editor.settings_parent_none')]] : []
   parents.value.forEach(({ p, lvl }) => out.push([p.id, '— '.repeat(lvl) + p.title]))
+  // the saved parent may not be a choice any more (the home page, or a page the template no longer fits under): it is still where the page stands, so the select names it instead of showing a blank
+  const cur = model.value ? model.value.parentId : ed.page.parentId
+  if (cur && !out.some(([v]) => v === cur)) out.push([cur, (ed.pages.find((x) => x.id === cur) || {}).title || cur])
   return out
 })
 // another template: the parent stays if it still fits, else the top level, else the first page the template fits under
@@ -77,6 +83,8 @@ const langNote = computed(() => t(rules.value.lockParent ? 'editor.settings_lang
 const seo = [PAGE_FIELDS[2], PAGE_FIELDS[3]]
 
 const close = () => emit('update:open', false)
+// Escape closes the dialog through the coordinator (SPEC 7.1), not while a save is on its way; the Dialog returns the focus to the button that opened it
+const layer = useLayer({ close: () => { if (!busy.value) close() }, initial: 'input[type=text]', restoreFocus: false })
 function mayLeave() {
   if (busy.value) return false
   if (!props.open || same(model.value, original)) return true
@@ -115,9 +123,9 @@ async function submit() {
 </script>
 
 <template>
-  <Modal :open="open" :title="t('editor.settings_title')" :width="580" initial-focus="input[type=text]" @update:open="emit('update:open', $event)">
+  <Dialog :visible="open" modal :header="t('editor.settings_title')" :style="{ width: '580px' }" :draggable="false" :close-on-escape="false" v-bind="layer.bind" @update:visible="emit('update:open', $event)">
     <div v-if="model" class="ps">
-      <div v-if="multi" class="alert info-a ps-lang"><Icon name="globe" size="s16" /><div v-html="langNote" /></div>
+      <Message v-if="multi" class="ps-lang" severity="info" size="small"><template #icon><Icon name="globe" size="s16" /></template><div v-html="langNote" /></Message>
       <!-- main language / one-language site: one plain form, as before -->
       <SchemaForm v-if="!pre" id-prefix="pgs" :schema="main" :model-value="model" @update:model-value="model = $event" />
       <!-- other languages: the address has its prefix fixed in front of the input -->
@@ -130,13 +138,13 @@ async function submit() {
       </template>
       <h3 class="ps-h">{{ t('editor.settings_seo_head') }}</h3>
       <SchemaForm id-prefix="pgsseo" :schema="seo" :model-value="model" @update:model-value="model = $event" />
-      <div v-if="err && !(pre && urlErr)" class="alert err-a ps-err" role="alert"><span>{{ err }}</span></div>
+      <Message v-if="err && !(pre && urlErr)" class="ps-err" severity="error" size="small"><template #icon><Icon name="alert" size="s16" /></template><span>{{ err }}</span></Message>
     </div>
     <template #footer>
-      <button type="button" class="btn" @click="close">{{ t('editor.cancel') }}</button>
-      <button type="button" class="btn primary" :class="{ loading: busy }" @click="submit">{{ t('editor.save') }}</button>
+      <Button type="button" severity="secondary" variant="outlined" :label="t('editor.cancel')" @click="close" />
+      <Button type="button" :loading="busy" :label="t('editor.save')" @click="submit" />
     </template>
-  </Modal>
+  </Dialog>
 </template>
 
 <style scoped>

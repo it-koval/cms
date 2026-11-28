@@ -5,9 +5,15 @@
 // (/en + /about-us) and the dialog says whose version it is; the parent page is shared by all languages (the help text says so).
 import { computed, nextTick, ref, watch } from 'vue'
 import { t } from '@/i18n/index.js'
-import Modal from '@/components/ui/Modal.vue'
+import Dialog from 'primevue/dialog'
+import Button from 'primevue/button'
+import InputText from 'primevue/inputtext'
+import Textarea from 'primevue/textarea'
+import Message from 'primevue/message'
 import FieldShell from '@/components/form/FieldShell.vue'
 import Icon from '@/components/ui/Icon.vue'
+import PageSelect from './PageSelect.vue'
+import { useLayer } from '@/components/ui/overlayStack.js'
 import { api } from '@/api/index.js'
 import { app } from '@/stores/app.js'
 import { isMulti, pathPrefix, prefix as addPrefix, reservedCodes, unprefix } from '@/utils/locales.js'
@@ -15,7 +21,6 @@ import { useToast } from '@/components/ui/useToast.js'
 import { PAGE_FIELDS } from '@/schema/pages.js'
 import { same } from '@/utils/objects.js'
 import { normalizeUrl, urlError } from './slug.js'
-import { indent } from './tree.js'
 import { HOME_PARENT_HELP, HOME_TEMPLATE_HELP, HOME_URL_HELP, pageRules } from './pageRules.js'
 import { lostFieldsText, parentChoices, parentHelpText, pickParent, templateHelpText, templatePicks, topLevelOk } from './pageTemplateRules.js'
 import { useConfirm } from '@/components/ui/useConfirm.js'
@@ -91,6 +96,15 @@ const sUrl = computed(() => `${app.siteInfo.domain}${fullUrl.value || '/'}`)
 const sDesc = computed(() => seoDesc.value.trim())
 
 const close = () => emit('update:open', false)
+// Escape closes the dialog through the coordinator (SPEC 7.1): not while a save is on its way. The Dialog itself returns the focus to the button that opened it.
+const layer = useLayer({ close: () => { if (!busy.value) close() }, initial: '#ps-title', restoreFocus: false })
+const templateSelect = computed(() => templateOptions.value.map((c) => ({ value: c.template.key, label: c.template.name })))
+const parentSelect = computed(() => [
+  ...(topOk.value ? [{ value: '', label: t('pages.parent_none') }] : []),
+  ...parentOptions.value.map((o) => ({ value: o.p.id, label: o.p.title, lvl: o.lvl })),
+  // the saved parent may not be a choice any more (the home page, or a page the template no longer fits under): the select names it instead of showing a blank
+  ...(parent.value && !parentOptions.value.some((o) => o.p.id === parent.value) ? [{ value: parent.value, label: (props.pages.find((x) => x.id === parent.value) || {}).title || parent.value }] : []),
+])
 function onUrlBlur() { url.value = normalizeUrl(url.value) }
 
 const urlHelp = computed(() => {
@@ -145,28 +159,26 @@ async function save() {
 </script>
 
 <template>
-  <Modal :open="open && !!page" :title="t('pages.settings_title')" :width="600" initial-focus="#ps-title" :close-on-scrim="!dirty" @update:open="emit('update:open', $event)">
-    <form v-if="page" class="ps-dialog" novalidate @submit.prevent="save">
-      <div v-if="multi" class="alert info-a"><Icon name="globe" size="s16" /><div>{{ note[0] }}<b>{{ ver.acc }}</b>{{ note[1] }}</div></div>
+  <Dialog
+    :visible="open && !!page" modal :header="t('pages.settings_title')" :style="{ width: '600px' }" :dismissable-mask="!dirty" :draggable="false" :close-on-escape="false" v-bind="layer.bind"
+    @update:visible="emit('update:open', $event)"
+  >
+    <form v-if="page" id="ps-form" class="ps-dialog" novalidate @submit.prevent="save">
+      <Message v-if="multi" severity="info" size="small"><template #icon><Icon name="globe" size="s16" /></template><div>{{ note[0] }}<b>{{ ver.acc }}</b>{{ note[1] }}</div></Message>
       <FieldShell :label="F.title.label" for-id="ps-title" :budget="titleBudget" :error="show(titleError)" :help="F.title.help">
-        <input id="ps-title" v-model="title" type="text" autocomplete="off" :disabled="lockTitleUrl" :aria-invalid="show(titleError) ? 'true' : undefined">
+        <InputText id="ps-title" v-model="title" fluid autocomplete="off" :disabled="lockTitleUrl" :invalid="!!show(titleError)" />
       </FieldShell>
 
       <FieldShell :label="F.url.label" for-id="ps-url" :budget="urlBudget" :error="urlErr" :help="urlHelp">
         <PageUrlInput id="ps-url" v-model="url" :prefix="pre" :disabled="rules.lockUrl" :invalid="!!urlErr" @input="serverError = ''" @blur="onUrlBlur" />
       </FieldShell>
 
-      <FieldShell :label="t('pages.template_label')" for-id="ps-tpl" :help="templateHelp">
-        <select id="ps-tpl" v-model="template" :disabled="rules.lockTemplate">
-          <option v-for="c in templateOptions" :key="c.template.key" :value="c.template.key">{{ c.template.name }}</option>
-        </select>
+      <FieldShell :label="t('pages.template_label')" for-id="ps-tpl" label-id="ps-tpl_l" help-id="ps-tpl_h" :help="templateHelp">
+        <PageSelect id="ps-tpl" labelledby="ps-tpl_l" describedby="ps-tpl_h" :model-value="template" :options="templateSelect" :disabled="rules.lockTemplate" @update:model-value="template = $event" />
       </FieldShell>
 
-      <FieldShell :label="t('pages.parent_label')" for-id="ps-parent" :help="parentHelp">
-        <select id="ps-parent" v-model="parent" :disabled="rules.lockParent">
-          <option v-if="topOk" value="">{{ t('pages.parent_none') }}</option>
-          <option v-for="o in parentOptions" :key="o.p.id" :value="o.p.id">{{ indent(o.lvl) }}{{ o.p.title }}</option>
-        </select>
+      <FieldShell :label="t('pages.parent_label')" for-id="ps-parent" label-id="ps-parent_l" help-id="ps-parent_h" :help="parentHelp">
+        <PageSelect id="ps-parent" labelledby="ps-parent_l" describedby="ps-parent_h" :model-value="parent" :options="parentSelect" :disabled="rules.lockParent" @update:model-value="parent = $event" />
       </FieldShell>
 
       <h3 class="seo-h">{{ t('pages.seo_heading') }}</h3>
@@ -177,26 +189,25 @@ async function save() {
       </div>
 
       <FieldShell :label="F['seo.title'].label" for-id="ps-st" :budget="stBudget" :help="t('pages.seo_title_help')">
-        <input id="ps-st" v-model="seoTitle" type="text" autocomplete="off" :placeholder="title" :aria-invalid="stBudget.n > stBudget.max ? 'true' : undefined">
+        <InputText id="ps-st" v-model="seoTitle" fluid autocomplete="off" :placeholder="title" :invalid="stBudget.n > stBudget.max" />
       </FieldShell>
       <FieldShell :label="F['seo.description'].label" for-id="ps-sd" :budget="sdBudget" :help="t('pages.seo_desc_help')">
-        <textarea id="ps-sd" v-model="seoDesc" rows="3" :aria-invalid="sdBudget.n > sdBudget.max ? 'true' : undefined" />
+        <Textarea id="ps-sd" v-model="seoDesc" rows="3" auto-resize fluid :invalid="sdBudget.n > sdBudget.max" />
       </FieldShell>
 
       <p v-if="page.published && dirty" class="note"><Icon name="info" size="s16" />{{ multi ? t('pages.saved_note_multi', { version: ver.gen }) : t('pages.saved_note') }}</p>
-      <button type="submit" class="sr" tabindex="-1">{{ t('pages.save') }}</button>
     </form>
 
     <template #footer>
-      <button class="btn" type="button" @click="close">{{ t('pages.cancel') }}</button>
-      <button :class="['btn primary', { loading: busy }]" type="button" :disabled="!dirty" @click="save">{{ t('pages.save') }}</button>
+      <Button type="button" severity="secondary" variant="outlined" :label="t('pages.cancel')" @click="close" />
+      <Button type="submit" form="ps-form" :loading="busy" :disabled="!dirty" :label="t('pages.save')" />
     </template>
-  </Modal>
+  </Dialog>
 </template>
 
 <style scoped>
 .ps-dialog{display:flex;flex-direction:column;gap:2px}
-.ps-dialog .alert{margin-bottom:6px}
+.ps-dialog .p-message{margin-bottom:6px}
 .seo-h{font-size:var(--t-base);font-weight:650;margin:14px 0 8px;padding-top:14px;border-top:1px solid var(--hair)}
 .snip{border:1px solid var(--hair);border-radius:var(--r);padding:12px 14px;background:var(--sheet-2);margin-bottom:4px;max-width:100%}
 .s-url{font-size:var(--t-xs);color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

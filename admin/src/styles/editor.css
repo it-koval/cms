@@ -89,7 +89,7 @@ body.ed-mode{overflow:hidden}
 .ol-row.dragging{opacity:.4}
 .ol-row.over{border-color:var(--cy);border-style:dashed}
 .ol-row.hid .ol-th svg{opacity:.35;filter:grayscale(1)}
-.ol-go{display:flex;align-items:center;gap:10px;flex:1;min-width:0;background:none;border:0;text-align:left;padding:2px;border-radius:4px;cursor:grab}
+.ol-go{display:flex;align-items:center;gap:10px;flex:1;min-width:0;background:none;border:0;text-align:left;padding:2px;border-radius:4px;cursor:pointer}
 .ol-th{position:relative;width:56px;height:42px;border-radius:3px;overflow:hidden;flex:none;border:1px solid var(--hair);display:block}
 .ol-th.chg::after{content:"";position:absolute;right:0;top:0;width:10px;height:10px;border-top:2.5px solid var(--mag);border-right:2.5px solid var(--mag)}
 .ol-th svg{width:100%;height:100%;display:block}
@@ -155,8 +155,9 @@ body.ed-mode{overflow:hidden}
 .chg-b[disabled]{cursor:default}.chg-b[disabled]:hover{background:none}
 /* a field of the sidebar form that was just focused from the page */
 .field.hl,.field.is-changed.hl{background:var(--cy-100)}
-@media (width >= 900px){
-  #editor:not([data-sb=off]) .stage{padding-left:calc(36px + var(--sb-w,400px))}
+/* the preview leaves room for the open sidebar from 768 px (a Drawer without a mask: it does not cover the page); [data-sb] outweighs the tablet rule of responsive.css */
+@media (width >= 768px){
+  #editor[data-sb]:not([data-sb=off]) .stage{padding-left:calc(36px + var(--sb-w,400px))}
 }
 /* ---------- the page preview: an iframe of /admin/preview/{id} (the server renders the draft with the site's own templates) ---------- */
 .stage.has-frame{display:flex;flex-direction:column;overflow:hidden;padding-bottom:20px}

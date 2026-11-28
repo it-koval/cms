@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
-import { compile, createApp, h, ssrContextKey } from 'vue'
-import { compileScript, parse } from '@vue/compiler-sfc'
+import { createApp, h, ssrContextKey } from 'vue'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { app, setContentLocale, switchContentLocale } from '@/stores/app.js'
@@ -9,11 +8,8 @@ import { loadSchema } from '@/schema/registry.js'
 import { installContentLocaleRouting } from '@/router/contentLocale.js'
 import { t } from '@/i18n/index.js'
 import SettingsView from './SettingsView.vue'
-import settingsSource from './SettingsView.vue?raw'
-import LangScope from '@/components/settings/LangScope.vue'
-import scopeSource from '@/components/settings/LangScope.vue?raw'
-import MenusEditor from '@/components/settings/MenusEditor.vue'
-import menusSource from '@/components/settings/MenusEditor.vue?raw'
+import { installPrimeVue } from '@/primevue/install.js'
+import { pickOption, settle } from '@/components/form/fieldTestKit.js' // the stubs PrimeVue asks the browser for, and the helpers of a Select
 
 const mocks = vi.hoisted(() => ({ get: vi.fn(), update: vi.fn(), getNotifications: vi.fn(), updateNotifications: vi.fn(), getMenus: vi.fn(), saveMenus: vi.fn(), getMenuAreas: vi.fn(), forms: vi.fn(), list: vi.fn(), confirm: vi.fn() }))
 vi.mock('@/api/index.js', () => ({ api: { site: { currentSiteSync: () => ({}) }, pages: { list: mocks.list }, settings: mocks, requests: { forms: mocks.forms } } }))
@@ -30,7 +26,9 @@ vi.mock('@/components/ui/LanguageSelect.vue', () => ({ default: {
 } }))
 vi.mock('@/components/settings/SettingsFormTab.vue', () => ({ default: {
   props: ['sections', 'data', 'marks'], emits: ['set', 'revert'], inheritAttrs: false,
-  render() { return this.sections.flatMap((s) => s.fields.map((f) => h('input', { name: f.k, value: this.data[f.k], 'data-shared': this.marks && !f.tr, onInput: (event) => this.$emit('set', f.k, event.target.value) }))) },
+  render() { return this.sections.flatMap((s) => s.fields.map((f) => f.t === 'select' || f.t === 'range'
+    ? h('div', { class: 'field' }, [h('div', { id: 'set_' + f.k, role: f.t === 'select' ? 'combobox' : 'slider', tabindex: 0 })]) // the focusable part of a Select / Slider of PrimeVue
+    : h('input', { name: f.k, value: this.data[f.k], 'data-shared': this.marks && !f.tr, onInput: (event) => this.$emit('set', f.k, event.target.value) }))) },
 } }))
 vi.mock('@/components/settings/NotificationsPanel.vue', () => ({ default: {
   props: ['data', 'saved', 'forms'], emits: ['set'],
@@ -44,12 +42,6 @@ vi.mock('@/components/ui/SortableTree.vue', () => ({ default: {
 vi.mock('@/components/settings/MenuRow.vue', () => ({ default: {
   props: ['item', 'pages'], render() { return h('span', { class: 'menu-value' }, this.item.label + ' ' + this.pages.map((p) => p.value).join(' ')) },
 } }))
-
-for (const [component, source, id] of [[SettingsView, settingsSource, 'settings'], [LangScope, scopeSource, 'scope'], [MenusEditor, menusSource, 'menus']]) {
-  const { descriptor } = parse(source)
-  const { bindings } = compileScript(descriptor, { id })
-  component.render = compile(descriptor.template.content, { bindingMetadata: bindings, prefixIdentifiers: true })
-}
 
 const languages = { main: 'ru', list: ['ru', 'kk', 'zh'].map((code) => ({ code, name: code })) }
 const values = { ru: { headline: 'RU title', phone: '123' }, kk: { headline: 'KK title', phone: '123' }, zh: { headline: '', phone: '123' } }
@@ -69,18 +61,20 @@ beforeEach(() => {
   mocks.getMenuAreas.mockResolvedValue([{ key: 'header', name: 'Header', depth: 1, usedIn: [] }])
   mocks.list.mockImplementation(async ({ locale }) => [{ translated: true, status: 'published', url: `/${locale}`, title: locale }])
 })
-afterEach(() => root?.unmount())
+afterEach(() => { root?.unmount(); root = null })
 
-async function mountSettings(path) {
+async function mountSettings(path, ready = () => language()) {
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/settings/:tab?', name: 'settings', component: SettingsView }] })
   installContentLocaleRouting(router)
   root = createApp({ render: () => h(RouterView, null, { default: ({ Component }) => h(Component, { key: app.locale }) }) })
   await router.push(path)
   root.use(router)
   root.provide(ssrContextKey, { modules: new Set() })
+  await installPrimeVue(root, { theme: 'none' })
   box = document.createElement('div')
+  document.body.appendChild(box)
   root.mount(box)
-  await vi.waitFor(() => expect(language()).toBeTruthy())
+  await vi.waitFor(() => expect(ready()).toBeTruthy())
   return router
 }
 const language = () => box.querySelector(`select[aria-label="${t('settings.content_language')}"]`)
@@ -103,10 +97,13 @@ it.each(['objects', 'legacy arrays'])('keeps numeric notification routes from %s
   expect(field('mailRoutes-0').value).toBe('numeric@example.test')
   mocks.updateNotifications.mockResolvedValueOnce(routes('-10054321'))
   edit('tgRoutes-0', '-10054321')
-  await vi.waitFor(() => expect(box.querySelector('.savebar .primary')).toBeTruthy())
-  box.querySelector('.savebar .primary').click()
+  await vi.waitFor(() => expect(box.querySelector('.savebar [data-action="save"]')).toBeTruthy())
+  // the save bar is a Toolbar of PrimeVue that says it is a region with its own name (not the role «toolbar» of the component)
+  expect(box.querySelector('.savebar').getAttribute('role')).toBe('region')
+  expect(box.querySelector('.savebar').getAttribute('aria-label')).toBe(t('settings.unsaved_region'))
+  box.querySelector('.savebar [data-action="save"]').click()
   await vi.waitFor(() => expect(mocks.updateNotifications).toHaveBeenCalledWith({ tgRoutes: { '0': '-10054321' } }))
-  await vi.waitFor(() => expect(box.querySelector('.savebar .primary')).toBeNull())
+  await vi.waitFor(() => expect(box.querySelector('.savebar [data-action="save"]')).toBeNull())
   expect(field('tgRoutes-0').value).toBe('-10054321')
   expect(field('maxRoutes-0').value).toBe('-23')
   expect(field('mailRoutes-0').value).toBe('numeric@example.test')
@@ -121,8 +118,8 @@ it('keeps missing translations empty and saves a shared field even when a requir
   expect(field('phone').value).toBe('123')
   mocks.update.mockResolvedValueOnce({ ...values.zh, phone: '456' })
   edit('phone', '456')
-  await vi.waitFor(() => expect(box.querySelector('.savebar .primary')).toBeTruthy())
-  box.querySelector('.savebar .primary').click()
+  await vi.waitFor(() => expect(box.querySelector('.savebar [data-action="save"]')).toBeTruthy())
+  box.querySelector('.savebar [data-action="save"]').click()
   await vi.waitFor(() => expect(mocks.update).toHaveBeenCalledWith({ phone: '456' }, 'zh'))
 })
 
@@ -130,8 +127,8 @@ it('keeps failed input when a language switch is declined and ignores a slow set
   const router = await mountSettings('/settings/general')
   mocks.update.mockRejectedValueOnce(new Error('Save rejected'))
   edit('headline', 'Unsaved')
-  await vi.waitFor(() => expect(box.querySelector('.savebar .primary')).toBeTruthy())
-  box.querySelector('.savebar .primary').click()
+  await vi.waitFor(() => expect(box.querySelector('.savebar [data-action="save"]')).toBeTruthy())
+  box.querySelector('.savebar [data-action="save"]').click()
   await vi.waitFor(() => expect(mocks.update).toHaveBeenCalledWith({ headline: 'Unsaved' }, 'ru'))
   mocks.confirm.mockResolvedValueOnce(false)
   await router.push('/settings/general?lang=kk')
@@ -155,8 +152,8 @@ it('waits for an in-flight shared save before opening another language', async (
   const pending = new Promise((resolve) => { complete = resolve })
   mocks.update.mockReturnValueOnce(pending)
   edit('phone', '789')
-  await vi.waitFor(() => expect(box.querySelector('.savebar .primary')).toBeTruthy())
-  box.querySelector('.savebar .primary').click()
+  await vi.waitFor(() => expect(box.querySelector('.savebar [data-action="save"]')).toBeTruthy())
+  box.querySelector('.savebar [data-action="save"]').click()
   mocks.get.mockImplementation(async (locale) => ({ ...values[locale], phone: '789' }))
   mocks.confirm.mockResolvedValue(true)
   const switched = switchContentLocale('kk')
@@ -205,11 +202,52 @@ it('restores the mobile section selector after cancelled navigation and lets the
   window.scrollTo = vi.fn()
   const block = router.beforeResolve(() => false)
   const select = box.querySelector('#set-sel')
-  select.value = 'menus'; select.dispatchEvent(new Event('change'))
+  expect(select.textContent.trim()).toBe(t('settings.nav_general'))
+  await pickOption(select, t('settings.nav_menus'))
   await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/settings/general'))
-  await vi.waitFor(() => expect(select.value).toBe('general'))
+  await vi.waitFor(() => expect(box.querySelector('#set-sel').textContent.trim()).toBe(t('settings.nav_general')))
   block()
-  select.value = 'menus'; select.dispatchEvent(new Event('change'))
+  await pickOption(box.querySelector('#set-sel'), t('settings.nav_menus'))
   await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/settings/menus'))
-  expect(select.value).toBe('menus')
+  await vi.waitFor(() => expect(box.querySelector('#set-sel').textContent.trim()).toBe(t('settings.nav_menus')))
+})
+
+it('keeps the segment of Users and Roles where it is when the navigation is cancelled, and one click on the other segment is enough', async () => {
+  app.user.perms['set:users'] = ['view', 'edit']
+  const router = await mountSettings('/settings/users', () => box.querySelector('.set-seg'))
+  window.scrollTo = vi.fn()
+  const pressed = () => [...box.querySelectorAll('.set-seg [aria-pressed=true]')].map((b) => b.textContent.trim())
+  expect(pressed()).toEqual([t('settings.users')])
+  const block = router.beforeResolve(() => false)
+  ;[...box.querySelectorAll('.set-seg button')].find((b) => b.textContent.trim() === t('settings.roles')).click()
+  await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/settings/users'))
+  await vi.waitFor(() => expect(pressed()).toEqual([t('settings.users')]))
+  block()
+  ;[...box.querySelectorAll('.set-seg button')].find((b) => b.textContent.trim() === t('settings.roles')).click()
+  await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/settings/roles'))
+  await vi.waitFor(() => expect(pressed()).toEqual([t('settings.roles')]))
+})
+
+it('picking the section that is already open sends nothing and leaves the selector on it', async () => {
+  const router = await mountSettings('/settings/general')
+  const push = vi.spyOn(router, 'push')
+  await pickOption(box.querySelector('#set-sel'), t('settings.nav_general'))
+  await settle()
+  expect(push).not.toHaveBeenCalled()
+  expect(box.querySelector('#set-sel').textContent.trim()).toBe(t('settings.nav_general'))
+})
+
+// reveal() of an error in a Select or a Slider: the page scrolls to it and the focus lands on the combobox / the handle, not on the wrapper (the form tab is a double that draws the same markup)
+it.each([['select', 'combobox'], ['range', 'slider']])('focuses the %s control of a field with an error after a refused save', async (type, role) => {
+  loadSchema({ settings: { groups: [{ key: 'contact', title: 'Contact', fields: [{ k: 'phone', t: 'text', label: 'Phone' }, { k: 'pick', t: type, label: 'Pick', req: true }] }] } })
+  const scrolled = vi.fn()
+  Element.prototype.scrollIntoView = scrolled
+  await mountSettings('/settings/general', () => field('phone'))
+  edit('phone', '456')
+  await vi.waitFor(() => expect(box.querySelector('.savebar [data-action="save"]')).toBeTruthy())
+  box.querySelector('.savebar [data-action="save"]').click()
+  await vi.waitFor(() => expect(document.activeElement?.getAttribute('role')).toBe(role))
+  expect(document.activeElement.id).toBe('set_pick')
+  expect(scrolled).toHaveBeenCalled()
+  expect(mocks.update).not.toHaveBeenCalled()
 })
