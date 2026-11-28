@@ -201,10 +201,6 @@
   "collections.cl_col_actions": "Әрекеттер",
   "collections.cl_translate_first_title": "Алдымен аударма қосыңыз",
   "collections.cl_drag": "Сүйреу",
-  "collections.cl_earlier": "Ертерек",
-  "collections.cl_later": "Кейінірек",
-  "collections.cl_earlier_of": "Ертерек: {title}",
-  "collections.cl_later_of": "Кейінірек: {title}",
   "collections.cl_menu_view": "Қарау",
   "collections.cl_menu_add_translation": "Аударма қосу",
   "collections.cl_menu_open": "Ашу",
@@ -318,5 +314,8 @@
   "collections.leave_unsaved_text": "Соңғы түзетулер сақталмады ({reason}). Қазір шықсаңыз, олар жоғалады.",
   "collections.wait_busy": "Күте тұрыңыз: жаңарту жүріп жатыр. Әрекет орындалмады",
   "collections.cl_incomplete": "{total} жазбаның {loaded} көрсетілді. Қалғанын көру үшін іздеуді нақтылаңыз.",
-  "collections.cl_tree_incomplete": "Құрылым толық жүктелмеді. Ата-анамен байланысты сақтау үшін жылжыту өшірілді. Тізімді жаңартыңыз немесе іздеуді нақтылаңыз."
+  "collections.cl_tree_incomplete": "Құрылым толық жүктелмеді. Ата-анамен байланысты сақтау үшін жылжыту өшірілді. Тізімді жаңартыңыз немесе іздеуді нақтылаңыз.",
+  "collections.lf_failed": "Тізімді жүктеу мүмкін болмады.",
+  "collections.lf_retry": "Қайталау",
+  "collections.cl_col_thumb": "Фото"
 }
