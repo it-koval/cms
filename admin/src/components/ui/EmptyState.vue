@@ -1,5 +1,5 @@
 <script setup>
-// <EmptyState icon="search" title="Ничего не найдено" text="..."> <button class="btn">Сбросить</button> </EmptyState>
+// <EmptyState icon="search" title="Ничего не найдено" text="..."> <Button label="Сбросить" /> </EmptyState>
 import Icon from './Icon.vue'
 defineProps({ icon: { type: String, default: 'search' }, title: { type: String, default: '' }, text: { type: String, default: '' } })
 </script>
@@ -12,3 +12,8 @@ defineProps({ icon: { type: String, default: 'search' }, title: { type: String, 
     <slot />
   </div>
 </template>
+
+<style>
+/* a phone: no empty decorative space (rule 5.1); base.css keeps the desktop padding until stage 9 moves the rule here */
+@media (max-width: 767px) { .empty { padding: 24px 12px; } }
+</style>

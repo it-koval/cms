@@ -15,7 +15,8 @@ import { api } from '@/api/index.js'
 import { app, can, useLocaleGuard } from '@/stores/app.js'
 import { isMulti, pathPrefix } from '@/utils/locales.js'
 import Icon from '@/components/ui/Icon.vue'
-import Skeleton from '@/components/ui/Skeleton.vue'
+import Skeleton from 'primevue/skeleton'
+import { skeletonRows } from '@/components/ui/skeletonRows.js'
 import SettingsFormTab from '@/components/settings/SettingsFormTab.vue'
 import MenusEditor from '@/components/settings/MenusEditor.vue'
 import TemplatesPanel from '@/components/settings/TemplatesPanel.vue'
@@ -391,7 +392,7 @@ useLocaleGuard(() => confirmUnsaved(true))
         </div>
 
         <section class="set-panel" :aria-label="itemLabel">
-          <div v-if="loading" class="sheet set-load"><Skeleton :rows="7" /></div>
+          <div v-if="loading" class="sheet set-load"><div class="itk-sk" aria-busy="true" :aria-label="t('ui.loading')"><Skeleton v-for="r in skeletonRows(7)" :key="r.key" :width="r.width" :height="r.height" /></div></div>
           <div v-else-if="loadError" class="alert err-a set-load"><Icon name="alert" size="s16" /><span>{{ loadError }}</span><button type="button" class="btn sm" @click="load">{{ t('settings.retry') }}</button></div>
           <template v-else>
             <LangScope v-if="scope" :mode="scope.mode" :title="scope.title" :text="scope.text" />

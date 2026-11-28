@@ -29,7 +29,8 @@ import Popover from '@/components/ui/Popover.vue'
 import StatusChip from '@/components/ui/StatusChip.vue'
 import LangChips from './LangChips.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
-import Skeleton from '@/components/ui/Skeleton.vue'
+import Skeleton from 'primevue/skeleton'
+import { skeletonRows } from '@/components/ui/skeletonRows.js'
 import ListFilters from './list/ListFilters.vue'
 import FilterSheet from '@/components/ui/FilterSheet.vue'
 import { vp } from '@/utils/viewport.js'
@@ -608,7 +609,7 @@ const runRow = (a) => { const r = menu.value.row; menu.value.open = false; if (r
     </div>
 
     <div class="sheet cl-sheet">
-      <div v-if="!loaded" class="cl-pad"><Skeleton :rows="6" /></div>
+      <div v-if="!loaded" class="cl-pad"><div class="itk-sk" aria-busy="true" :aria-label="t('ui.loading')"><Skeleton v-for="r in skeletonRows(6)" :key="r.key" :width="r.width" :height="r.height" /></div></div>
 
       <!-- nothing in the collection yet -->
       <EmptyState v-else-if="!loadError && !total && !filtered" :icon="cfg.icon" :title="cfg.empty.title" :text="canEdit ? cfg.empty.text : t('collections.cl_no_records')">

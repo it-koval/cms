@@ -9,28 +9,27 @@
 // (the longest path, then the most query keys), so «Страницы» is not lit while «Товары» is. A new collection class, a NavItem of an extension: they appear here by themselves.
 // RIGHTS: the server already left out what the person may not open; a deep link to a section the role does not include still shows «Нет доступа» instead of the screen
 // (the screen is not mounted at all). The same check, per action, lives in the screens (can() of stores/app.js).
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import Button from 'primevue/button'
+import Drawer from 'primevue/drawer'
+import Toolbar from 'primevue/toolbar'
 import Icon from '@/components/ui/Icon.vue'
 import LanguageSelect from '@/components/ui/LanguageSelect.vue'
-import Avatar from '@/components/ui/Avatar.vue'
 import NoAccess from '@/components/ui/NoAccess.vue'
 import ProfileDialog from '@/components/ui/ProfileDialog.vue'
 import NotificationBell from '@/components/notifications/NotificationBell.vue'
+import RailContent from './RailContent.vue'
 import { app, can, anySettings, switchContentLocale } from '@/stores/app.js'
-import { useOverlay } from '@/components/ui/focus.js'
+import { useLayer } from '@/components/ui/overlayStack.js'
+import { tip } from '@/primevue/tip.js'
 import { vp } from '@/utils/viewport.js'
 import { isMulti } from '@/utils/locales.js'
-import { logoutUrl } from '@/api/http.js'
-import { themeLogo, themeName } from '@/utils/theme.js'
-import { siteOrigin } from '@/utils/format.js'
 import { t } from '@/i18n/index.js'
 import { getCollectionConfig } from '@/schema/collections.js'
 import { NAV, itemAreas, resolveTab } from '@/components/settings/settingsSchema.js'
 
 const route = useRoute()
-const logo = themeLogo() // the admin's own logo from the developer's config (itk_cms.admin.theme.logo); none = the built-in mark
-const productName = themeName() // the name beside it (itk_cms.admin.theme.name); none = ITK CMS
 
 /* ---------- the menu ---------- */
 const parseTo = (to) => {
@@ -54,7 +53,6 @@ const activeKey = computed(() => {
   })
   return best
 })
-const badgeOf = (it) => (it.key in app.badges ? app.badges[it.key] : it.badge)
 /* rows of the rail: a heading, a link, or a block of quick links (`sub`) that belongs to the link before it */
 const rows = computed(() => {
   const out = []
@@ -96,85 +94,56 @@ const denied = computed(() => {
   return n.any ? !showSettings.value : n.areas ? !n.areas.some((a) => can(a)) : !can(n.area)
 })
 
-/* ---------- phone and tablet: the rail is a drawer (burger in the top bar), desktop keeps it on the left ---------- */
+/* ---------- phone and tablet: the rail is a Drawer (burger in the top bar), desktop keeps it on the left ---------- */
 const navOpen = ref(false)
-const railEl = ref(null)
-const burgerEl = ref(null)
 const drawerOn = computed(() => vp.compact && navOpen.value)
 const closeNav = () => { navOpen.value = false }
-// Esc, Tab kept inside, focus on the current item when it opens and back on the burger when it closes
-useOverlay(railEl, drawerOn, { onEsc: closeNav, initial: '[aria-current=page]' })
+// the coordinator (SPEC 7.1): Esc, the focus on the current item when it opens, back on the burger when it closes; the page does not scroll under it
+const layer = useLayer({ close: closeNav, initial: '[aria-current=page]', scrollLock: true })
 watch(() => route.fullPath, closeNav) // a tap on a link: the screen changes, the drawer goes away
 watch(() => vp.compact, (v) => { if (!v) closeNav() }) // rotated or resized to a desktop window
-watch(drawerOn, (v) => document.body.classList.toggle('nav-lock', v))
-onBeforeUnmount(() => document.body.classList.remove('nav-lock'))
+// on a phone the content language is in the top bar (two touches: the select, the language), not behind the burger
+const barLang = computed(() => vp.phone && isMulti())
 // the title of the top bar: the menu item the screen belongs to («Поездки» for a record of the collection too)
 const barTitle = computed(() => {
   const it = items.value.find((x) => x.key === activeKey.value)
   return (it && it.label) || (route.meta && route.meta.title) || app.siteInfo.name
 })
-const openNav = async () => { navOpen.value = true; await nextTick() }
+const openNav = (event) => { layer.remember(event?.currentTarget); navOpen.value = true }
 
 /* «Мой профиль» */
 const profileOpen = ref(false)
-// the server ends the session and shows its login page
-const onLogout = () => window.location.assign(logoutUrl())
+const openProfile = () => { profileOpen.value = true; closeNav() }
 </script>
 
 <template>
-  <div :class="['app', { 'nav-open': navOpen }]">
+  <div class="app">
     <header class="appbar">
-      <button ref="burgerEl" type="button" class="appbar-b" :aria-label="t('core.nav_open_menu')" aria-controls="rail" :aria-expanded="navOpen" @click="openNav"><Icon name="menu" size="s20" /></button>
-      <div class="appbar-t">{{ barTitle }}</div>
-      <NotificationBell v-if="vp.compact" />
-    </header>
-    <div v-if="vp.compact && navOpen" class="rail-scrim" @click="closeNav" />
-    <div class="rail-dlg" :role="vp.compact ? 'dialog' : undefined" :aria-label="vp.compact ? t('core.nav_menu_dialog') : undefined" :aria-modal="vp.compact && navOpen ? 'true' : undefined" :inert="vp.compact && !navOpen ? true : undefined">
-    <nav id="rail" ref="railEl" class="rail" :aria-label="t('core.nav_sections')">
-      <button v-if="vp.compact" type="button" class="rail-x" :aria-label="t('core.nav_close_menu')" @click="closeNav"><Icon name="x" size="s20" /></button>
-      <div class="site-id">
-        <NotificationBell v-if="!vp.compact" />
-        <div class="nm">{{ app.siteInfo.name }}</div>
-        <div class="dm">{{ app.siteInfo.domain }}</div>
-        <a class="open" :href="siteOrigin(app.siteInfo.domain)" target="_blank" rel="noopener">{{ t('core.nav_open_site') }}<Icon name="external" size="s14" /></a>
-      </div>
-
-      <div v-if="isMulti()" class="lang-sw">
-        <LanguageSelect :model-value="app.locale" :languages="app.languages.list" :label="t('core.nav_content_language')" show-label variant="rail" @update:model-value="switchContentLocale" />
-      </div>
-
-      <div class="nav">
-        <template v-for="r in rows" :key="r.key">
-          <div v-if="r.type === 'head'" class="nav-h"><Icon v-if="r.icon" :name="r.icon" size="s14" /><span>{{ r.label }}</span></div>
-          <div v-else-if="r.type === 'sub'" class="sub">
-            <router-link v-for="it in r.items" :key="it.key" v-slot="{ href, navigate }" :to="it.to" custom>
-              <a :href="href" :aria-current="activeKey === it.key ? 'page' : undefined" @click="navigate">{{ it.label }}</a>
-            </router-link>
-          </div>
-          <router-link v-else v-slot="{ href, navigate }" :to="r.item.to" custom>
-            <a :href="href" :aria-current="activeKey === r.item.key ? 'page' : undefined" @click="navigate">
-              <Icon :name="r.item.icon || 'doc'" /><span>{{ r.item.label }}</span><span v-if="badgeOf(r.item)" class="badge" :aria-label="t('core.nav_badge_new', { count: badgeOf(r.item) })">{{ badgeOf(r.item) }}</span>
-            </a>
-          </router-link>
+      <Toolbar class="appbar-tb" :pt="{ root: { role: 'none' } }">
+        <template #start>
+          <Button
+            v-tooltip.bottom="tip(t('core.nav_open_menu'))" class="appbar-b" variant="text" :aria-label="t('core.nav_open_menu')" aria-haspopup="dialog" :aria-controls="navOpen ? 'rail' : undefined"
+            :aria-expanded="navOpen" @click="openNav"
+          ><Icon name="menu" size="s20" /></Button>
         </template>
-      </div>
-
-      <div class="rail-foot">
-        <div v-if="app.user" class="userline">
-          <button type="button" class="who" :title="t('core.nav_my_profile')" aria-haspopup="dialog" @click="profileOpen = true; closeNav()">
-            <Avatar :name="app.user.name" :size="28" />
-            <span class="who-t"><b>{{ app.user.name }}</b><i>{{ app.user.roleName }}</i></span>
-          </button>
-          <button type="button" class="out" @click="onLogout">{{ t('core.nav_logout') }}</button>
-        </div>
-        <div class="brand">
-          <img v-if="logo" class="brand-logo" :src="logo" alt="">
-          <svg v-else viewBox="0 0 20 20" aria-hidden="true" style="color:var(--brand)"><rect x="1" y="1" width="18" height="18" rx="3" style="fill:var(--brand-ink)" /><rect x="4" y="4" width="12" height="3.2" rx=".8" fill="currentColor" /><rect x="4" y="8.6" width="12" height="3.2" rx=".8" fill="currentColor" opacity=".6" /><rect x="4" y="13.2" width="12" height="3" rx=".8" fill="currentColor" opacity=".3" /></svg>
-          <span><b>{{ productName }}</b></span>
-        </div>
-      </div>
+        <template #center><div class="appbar-t">{{ barTitle }}</div></template>
+        <template #end>
+          <LanguageSelect v-if="barLang" :model-value="app.locale" :languages="app.languages.list" :label="t('core.nav_content_language')" variant="rail" @update:model-value="switchContentLocale" />
+          <NotificationBell v-if="vp.compact" />
+        </template>
+      </Toolbar>
+    </header>
+    <Drawer
+      v-if="vp.compact" v-model:visible="navOpen" v-bind="layer.bind" class="itk-rail-drawer" position="left" modal dismissable :block-scroll="true" :show-close-icon="true"
+      :close-on-escape="false" :close-button-props="{ 'aria-label': t('core.nav_close_menu') }" :aria-label="t('core.nav_menu_dialog')"
+    >
+      <nav id="rail" class="itk-rail-col" :aria-label="t('core.nav_sections')">
+        <RailContent :rows="rows" :active-key="activeKey" :hide-language="barLang" @profile="openProfile" />
+      </nav>
+    </Drawer>
+    <nav v-else id="rail" class="rail" :aria-label="t('core.nav_sections')">
+      <RailContent :rows="rows" :active-key="activeKey" bell @profile="openProfile" />
     </nav>
-    </div>
     <main id="view" class="main" :inert="drawerOn ? true : undefined"><NoAccess v-if="denied" :what="need.what" /><slot v-else /></main>
     <ProfileDialog v-model:open="profileOpen" />
   </div>
@@ -187,14 +156,19 @@ const onLogout = () => window.location.assign(logoutUrl())
 .site-id .bell-wrap{position:absolute;top:0;right:4px}
 .site-id .nm,.site-id .dm{padding-right:40px}
 /* below 1200 px the bell is 44 px (responsive.css, layer itk-admin): this <style> is outside any layer, so it repeats that override */
-@media (max-width:1199px){.rail .site-id .nm,.rail .site-id .dm{padding-right:44px}}
+@media (max-width:1199px){.rail .site-id .nm,.rail .site-id .dm,.itk-rail-drawer .site-id .nm,.itk-rail-drawer .site-id .dm{padding-right:44px}}
+/* LanguageSelect in the top bar of a phone: the code only (TR), the name stays in the accessible name; as wide as its content. Outside a layer, as the rules of LanguageSelect it overrides */
+.appbar .ls.ls-rail{display:inline-flex;width:auto;flex:none}
+.appbar .ls.ls-rail .p-select.ls-btn{width:auto}
+.appbar .ls.ls-rail .ls-nm{display:none}
+.appbar .ls.ls-rail .ls-btn .ls-tag::after{content:none}
 /* a heading of a group of the menu («Коллекции», «Плагины»…): quiet, small caps, the links of the group follow */
 .nav .nav-h{display:flex;align-items:center;gap:6px;margin:14px 0 2px;padding:0 10px;font-size:var(--t-xs);font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:var(--rail-ink-2)}
 .nav .nav-h:first-child{margin-top:4px}
-/* the user line: the name area opens «Мой профиль» */
-.userline .who{margin-left:0;display:flex;align-items:center;gap:9px;min-width:0;flex:1;text-align:left;padding:3px 6px 3px 3px;border-radius:var(--r);color:var(--rail-ink)}
+/* the user line: the name area opens «Мой профиль» (a Button of PrimeVue, text) */
+.userline .who{margin-left:0;display:flex;align-items:center;justify-content:flex-start;gap:9px;min-width:0;flex:1;text-align:left;padding:3px 6px 3px 3px;border-radius:var(--r);color:var(--rail-ink)}
 .userline .who:hover{background:color-mix(in srgb,var(--brand-ink) 12%,transparent);color:var(--brand-ink)}
-.userline .who .avatar{background:color-mix(in srgb,var(--brand-ink) 20%,transparent);color:var(--brand-ink)}
+.userline .who .p-avatar{flex:none;background:color-mix(in srgb,var(--brand-ink) 20%,transparent);color:var(--brand-ink)}
 .who-t{display:flex;flex-direction:column;min-width:0;line-height:1.25}
 .who-t b{font-weight:600;color:var(--brand-ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .who-t i{font-style:normal;font-size:var(--t-xs);color:var(--rail-ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

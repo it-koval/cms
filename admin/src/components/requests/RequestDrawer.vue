@@ -7,7 +7,8 @@ import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import Drawer from '@/components/ui/Drawer.vue'
 import Icon from '@/components/ui/Icon.vue'
 import StatusChip from '@/components/ui/StatusChip.vue'
-import Skeleton from '@/components/ui/Skeleton.vue'
+import Skeleton from 'primevue/skeleton'
+import { skeletonRows } from '@/components/ui/skeletonRows.js'
 import WorkChip from './WorkChip.vue'
 import RequestDetails from './RequestDetails.vue'
 import { byKey, schema } from '@/schema/registry.js'
@@ -17,8 +18,9 @@ import { api } from '@/api/index.js'
 import { can } from '@/stores/app.js'
 import { useToast } from '@/components/ui/useToast.js'
 import { fmtDT, fmtTime } from '@/utils/format.js'
-import { isMulti } from '@/utils/locales.js'
-import LangTag from '@/components/ui/LangTag.vue'
+import { isMulti, langName, tag as langTag } from '@/utils/locales.js'
+import Tag from 'primevue/tag'
+import { tip } from '@/primevue/tip.js'
 import { WORK_STATUSES, channelName, channelsOf, chipOf, commentOf, deliveryFailed, resendOutcome, sendableOf, workLabel, workOf } from '@/composables/requestMeta.js'
 import { t } from '@/i18n/index.js'
 
@@ -137,12 +139,12 @@ onBeforeRouteUpdate((to, from) => to.params.id === from.params.id || mayLeave())
 
 <template>
   <Drawer :open="open" :title="req ? t('ui.rd_title', { id: req.id }) : t('ui.rd_title_plain')" :width="480" @update:open="(v) => !v && emit('close')">
-    <Skeleton v-if="loading && !req" :rows="7" />
+    <div v-if="loading && !req" class="itk-sk" aria-busy="true" :aria-label="t('ui.loading')"><Skeleton v-for="r in skeletonRows(7)" :key="r.key" :width="r.width" :height="r.height" /></div>
     <template v-else-if="req">
       <div class="rd-head">
         <WorkChip :status="work" />
         <span class="muted num rd-when">{{ fmtDT(req.dt) }}</span>
-        <LangTag v-if="isMulti() && req.locale" class="rd-lg" :code="req.locale" />
+        <Tag v-if="isMulti() && req.locale" class="lg rd-lg" severity="secondary" v-tooltip="tip(langName(req.locale))"><span aria-hidden="true">{{ langTag(req.locale) }}</span><span class="sr"> ({{ langName(req.locale) }})</span></Tag>
       </div>
 
       <section class="rd-sec">

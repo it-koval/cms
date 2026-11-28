@@ -12,7 +12,7 @@ vi.mock('@/stores/app.js', () => ({ useLocaleGuard: vi.fn(), can: (area, action 
 vi.mock('@/components/ui/useToast.js', () => ({ useToast: () => ({ show: mocks.show, error: mocks.error }) }))
 vi.mock('@/components/ui/useConfirm.js', () => ({ useConfirm: () => mocks.confirm }))
 vi.mock('@/components/ui/Icon.vue', () => ({ default: { render: () => null } }))
-vi.mock('@/components/ui/Skeleton.vue', () => ({ default: { render: () => null } }))
+vi.mock('primevue/skeleton', () => ({ default: { render: () => null } }))
 vi.mock('@/components/ui/ReadOnlyNote.vue', () => ({ default: { props: ['text'], render() { return h('p', this.text) } } }))
 
 // Node tests compile SFCs for SSR. Compile the real client template for a DOM-free Vue renderer.

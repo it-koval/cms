@@ -1,11 +1,10 @@
 // @vitest-environment jsdom
-import { createApp, h, nextTick } from 'vue'
+import { h, nextTick } from 'vue'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import RequestsView from './RequestsView.vue'
 import HealthView from './HealthView.vue'
-import ToastHost from '@/components/ui/ToastHost.vue'
-import { toastState } from '@/components/ui/useToast.js'
+import { mountWithPrimeVue, resetOverlays } from '@/test/mountWithPrimeVue.js'
 import { initI18n } from '@/i18n/index.js'
 import { vp } from '@/utils/viewport.js'
 
@@ -17,23 +16,23 @@ vi.mock('@/api/index.js', () => ({ api: {
 } }))
 vi.mock('@/stores/app.js', () => ({ app: { languages: { list: [{ code: 'ru', name: 'Русский' }] } }, can: () => true, refreshCounters: async () => {} }))
 vi.mock('@/schema/registry.js', () => ({ schema: { forms: [] }, byKey: () => null }))
-vi.mock('@/components/ui/useConfirm.js', () => ({ useConfirm: () => vi.fn() }))
+// partial mock (SPEC 9.2): AppOverlays still needs attachConfirmHost() and the other real exports; only the `useConfirm` of the screens is a spy
+vi.mock('@/components/ui/useConfirm.js', async (importOriginal) => ({ ...(await importOriginal()), useConfirm: () => vi.fn() }))
 
 const request = { id: 41, form: 'order', place: 'Fixture form', phone: '+10000000000', dt: '2026-11-24T12:00:00Z', work: 'new', data: {}, comment: '', delivery: 'failed', st: 'failed', channels: [{ channel: 'telegram', state: 'failed', error: 'Fixture delivery failure' }], sendable: [], log: [] }
 const report = { status: 'warn', generatedAt: request.dt, messenger: { queues: [], failed: { available: true, total: 0, items: [] } }, requests: { failed: 1, items: [{ id: 41, form: 'Fixture form', dt: request.dt, error: 'Fixture delivery failure', queuedChannels: [], canResend: true }] }, schedules: { available: true, items: [] }, disk: [], versions: { php: '8.4', symfony: '7.4', itk: '0.3.0' }, updates: { enabled: false }, checks: [] }
 const locales = [['ru', 'Поставлено в очередь'], ['en', 'Queued for delivery'], ['kk', 'Кезекке қойылды']]
 const originalWidth = Object.getOwnPropertyDescriptor(window, 'innerWidth')
 const originalViewport = { ...vp }
-let app, host
+let mounted, host
 const flush = async () => { for (let i = 0; i < 12; i++) { await Promise.resolve(); await nextTick() } }
 async function mount(path) {
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/requests/:id?', name: 'requests', component: RequestsView }, { path: '/health', component: HealthView }] })
   await router.push(path)
   await router.isReady()
-  host = document.createElement('div')
-  document.body.append(host)
-  app = createApp({ render: () => h('main', [h(RouterView), h(ToastHost)]) })
-  app.use(router).mount(host)
+  // the host of toasts and confirmations is AppOverlays (the real one, as in App.vue), mounted before the screen
+  mounted = await mountWithPrimeVue({ render: () => h('main', [h(RouterView)]) }, { overlays: true, global: { router } })
+  host = mounted.root
   await flush()
   return router
 }
@@ -41,7 +40,6 @@ async function mount(path) {
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   vi.clearAllMocks()
-  toastState.items = []
   mocks.list.mockResolvedValue({ items: [structuredClone(request)], total: 1, page: 1, perPage: 50, nextCursor: null, previousCursor: null })
   mocks.get.mockResolvedValue(structuredClone(request))
   mocks.resend.mockResolvedValue({ ...structuredClone(request), queuedChannels: ['telegram'] })
@@ -49,9 +47,9 @@ beforeEach(() => {
   mocks.healthResend.mockResolvedValue({ delivery: 'failed', queuedChannels: ['telegram'] })
 })
 afterEach(async () => {
-  app?.unmount()
-  host?.remove()
-  toastState.items = []
+  mounted?.unmount()
+  mounted = null
+  await resetOverlays()
   document.body.classList.remove('ov-lock')
   Object.defineProperty(window, 'innerWidth', originalWidth)
   Object.assign(vp, originalViewport)
@@ -80,8 +78,8 @@ for (const width of [375, 320, 1440]) {
         await flush()
         expect(mocks.resend).toHaveBeenCalledExactlyOnceWith(41, { channel: 'telegram' })
         expect(document.querySelector('.drawer [role="status"]').textContent).toBe(queued)
-        expect(document.querySelector('.toast').textContent).toBe(queued)
-        expect(document.querySelector('.toast.err-t')).toBeNull()
+        expect(document.querySelector('.p-toast-message-success').textContent).toBe(queued)
+        expect(document.querySelector('.p-toast-message-error')).toBeNull()
         expect(document.querySelector('.rd-ch-b')).toBeNull()
       })
       it(`${locale}: an open card queues in one click`, async () => {
@@ -104,8 +102,8 @@ for (const width of [375, 320, 1440]) {
         await flush()
         expect(mocks.healthResend).toHaveBeenCalledExactlyOnceWith(41)
         expect(host.querySelector('[aria-labelledby="hl-req"] [role="status"]').textContent).toBe(queued)
-        expect(host.querySelector('.toast').textContent).toBe(queued)
-        expect(host.querySelector('.toast.err-t')).toBeNull()
+        expect(document.querySelector('.p-toast-message-success').textContent).toBe(queued)
+        expect(document.querySelector('.p-toast-message-error')).toBeNull()
         expect(host.querySelector('[aria-labelledby="hl-req"] button')).toBeNull()
       })
       it(`${locale}: a final failure restores the health action after refresh without leaving the page`, async () => {

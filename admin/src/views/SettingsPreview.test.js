@@ -9,6 +9,7 @@ import { installContentLocaleRouting } from '@/router/contentLocale.js'
 import { previewDestination } from '@/components/editor/previewTarget.js'
 import SettingsView from './SettingsView.vue'
 import { toastState } from '@/components/ui/useToast.js'
+import { installPrimeVue } from '@/primevue/install.js'
 
 const mocks = vi.hoisted(() => ({ get: vi.fn(), getMenus: vi.fn(), getMenuAreas: vi.fn(), listPages: vi.fn() }))
 vi.mock('@/api/index.js', async () => ({ api: {
@@ -25,7 +26,7 @@ beforeEach(() => {
   toastState.items.splice(0)
   window.CSS ||= {}
   window.CSS.escape ||= (value) => String(value).replaceAll('"', '\\"')
-  window.matchMedia = vi.fn(() => ({ matches: true }))
+  window.matchMedia = vi.fn(() => ({ matches: true, addEventListener() {}, removeEventListener() {} })) // the language select (Select of PrimeVue) listens to the orientation
   Element.prototype.scrollIntoView = vi.fn()
   app.languages = languages
   setLanguages(languages)
@@ -46,6 +47,7 @@ async function mountPreviewRoute(destination) {
   root = createApp({ render: () => h(RouterView, null, { default: ({ Component }) => h(Component, { key: app.locale }) }) })
   root.use(router)
   root.provide(ssrContextKey, { modules: new Set() })
+  await installPrimeVue(root, { theme: 'none' }) // the loading placeholder of the screen is a Skeleton of PrimeVue
   host = document.createElement('div')
   document.body.appendChild(host)
   root.mount(host)

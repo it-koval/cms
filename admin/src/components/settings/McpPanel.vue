@@ -6,7 +6,8 @@ import { computed, onMounted, ref } from 'vue'
 import { api } from '@/api/index.js'
 import { can } from '@/stores/app.js'
 import Icon from '@/components/ui/Icon.vue'
-import Skeleton from '@/components/ui/Skeleton.vue'
+import Skeleton from 'primevue/skeleton'
+import { skeletonRows } from '@/components/ui/skeletonRows.js'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import ReadOnlyNote from '@/components/ui/ReadOnlyNote.vue'
 import { useToast } from '@/components/ui/useToast.js'
@@ -135,7 +136,7 @@ const active = computed(() => (state.value ? state.value.tokens.filter((x) => x.
 <template>
   <div class="mcp">
     <ReadOnlyNote v-if="!loading && !loadError && !canEdit" :text="t('integrations.mcp_readonly')" />
-    <div v-if="loading" class="sheet set-sec"><Skeleton :rows="5" /></div>
+    <div v-if="loading" class="sheet set-sec"><div class="itk-sk" aria-busy="true" :aria-label="t('ui.loading')"><Skeleton v-for="r in skeletonRows(5)" :key="r.key" :width="r.width" :height="r.height" /></div></div>
     <div v-else-if="loadError" class="alert err-a"><Icon name="alert" size="s16" /><span>{{ loadError }}</span><button type="button" class="btn sm" @click="load">{{ t('integrations.btn_retry') }}</button></div>
     <template v-else>
       <section class="sheet set-sec" aria-labelledby="mcp-h">

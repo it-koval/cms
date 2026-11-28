@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
-// The helper calls the production installPrimeVue (SPEC 9.2); on stage 1 it has no `overlays` option.
+// The helper calls the production installPrimeVue (SPEC 9.2); the `overlays` option (stage 2) mounts AppOverlays, the host of toasts and confirmations, before the component.
 import { defineComponent, h, inject, resolveComponent } from 'vue'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import Button from 'primevue/button'
-import { mountWithPrimeVue } from './mountWithPrimeVue.js'
+import { mountWithPrimeVue, resetOverlays } from './mountWithPrimeVue.js'
+import { confirm } from '@/components/ui/useConfirm.js'
+import { toast, toastState } from '@/components/ui/useToast.js'
 import * as install from '@/primevue/install.js'
 
 const Link = defineComponent({ render: () => h('div', [h(resolveComponent('router-link'), { to: '/pages' }, () => 'Pages')]) })
@@ -57,9 +59,40 @@ describe('mountWithPrimeVue', () => {
     expect(document.body.children.length).toBe(before)
   })
 
-  it('has no overlays option on stage 1 (AppOverlays arrives on stage 2)', async () => {
-    const code = (await import('./mountWithPrimeVue.js?raw').then((m) => m.default)).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/ \/\/ .*$/gm, '')
-    expect(code).not.toMatch(/AppOverlays/)
-    expect(code).not.toMatch(/overlays/)
+  describe('the overlays option', () => {
+    afterEach(() => resetOverlays())
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 60))
+
+    it('without it there is no host: a toast stays in the queue and nothing is drawn', async () => {
+      const { unmount } = await mountWithPrimeVue(Button, { props: { label: 'x' } })
+      toast.show('Waiting', { timeout: 60000 })
+      await settle()
+      expect(document.querySelector('.p-toast')).toBeNull()
+      expect(toastState.items).toHaveLength(1)
+      unmount()
+    })
+
+    it('with it the host stands BEFORE the component: a toast is drawn, confirm() opens and is answered', async () => {
+      const { root, unmount } = await mountWithPrimeVue(Button, { props: { label: 'Go' }, overlays: true })
+      expect(root.querySelector('button.p-button')?.textContent).toContain('Go') // `vm` and the container are still the component's
+      toast.show('Saved', { timeout: 60000 })
+      const answer = confirm({ title: 'Sure?', confirmLabel: 'Yes!' })
+      await settle()
+      expect(document.querySelector('.p-toast-message')?.textContent).toContain('Saved')
+      expect(document.querySelector('.p-dialog-title')?.textContent).toBe('Sure?')
+      ;[...document.querySelectorAll('.p-dialog-footer button')].find((b) => b.textContent.trim() === 'Yes!').click()
+      expect(await answer).toBe(true)
+      unmount()
+    })
+
+    it('vm is the instance of the component, not of the host, and unmount() removes what the host left in the body', async () => {
+      const before = document.body.children.length
+      const m = await mountWithPrimeVue({ name: 'Probe', data: () => ({ value: 7 }), render() { return h('span', this.value) } }, { overlays: true })
+      expect(m.vm.value).toBe(7)
+      toast.show('x', { timeout: 60000 })
+      await settle()
+      m.unmount()
+      expect(document.body.children.length).toBe(before)
+    })
   })
 })

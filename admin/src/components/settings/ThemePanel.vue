@@ -7,7 +7,8 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { api } from '@/api/index.js'
 import { can } from '@/stores/app.js'
 import Icon from '@/components/ui/Icon.vue'
-import Skeleton from '@/components/ui/Skeleton.vue'
+import Skeleton from 'primevue/skeleton'
+import { skeletonRows } from '@/components/ui/skeletonRows.js'
 import ReadOnlyNote from '@/components/ui/ReadOnlyNote.vue'
 import ThemeColor from './ThemeColor.vue'
 import { useToast } from '@/components/ui/useToast.js'
@@ -129,7 +130,7 @@ const previewText = t('settings.theme_prev_text').split('{link}')
 <template>
   <div class="th">
     <ReadOnlyNote v-if="!loading && !loadError && !canEdit" :text="t('settings.theme_view_only')" />
-    <div v-if="loading" class="sheet set-sec"><Skeleton :rows="5" /></div>
+    <div v-if="loading" class="sheet set-sec"><div class="itk-sk" aria-busy="true" :aria-label="t('ui.loading')"><Skeleton v-for="r in skeletonRows(5)" :key="r.key" :width="r.width" :height="r.height" /></div></div>
     <div v-else-if="loadError" class="alert err-a"><Icon name="alert" size="s16" /><span>{{ loadError }}</span><button type="button" class="btn sm" @click="load">{{ t('settings.retry') }}</button></div>
     <template v-else>
       <section class="sheet set-sec" aria-labelledby="th-h">

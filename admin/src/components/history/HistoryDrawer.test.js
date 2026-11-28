@@ -13,7 +13,7 @@ vi.mock('@/components/ui/useConfirm.js', () => ({ useConfirm: () => mocks.confir
 vi.mock('@/components/ui/useToast.js', () => ({ useToast: () => ({ show: mocks.notice, error: vi.fn() }) }))
 vi.mock('@/components/ui/Drawer.vue', () => ({ default: { props: ['open'], render() { return this.open ? h('aside', [this.$slots.default?.(), this.$slots.footer?.()]) : null } } }))
 vi.mock('@/components/ui/Icon.vue', () => ({ default: { render: () => null } }))
-vi.mock('@/components/ui/Skeleton.vue', () => ({ default: { render: () => null } }))
+vi.mock('primevue/skeleton', () => ({ default: { render: () => null } }))
 vi.mock('@/components/ui/EmptyState.vue', () => ({ default: { render: () => null } }))
 vi.mock('./ChangeRows.vue', () => ({ default: { render: () => null } }))
 

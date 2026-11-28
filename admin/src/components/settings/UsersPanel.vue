@@ -6,10 +6,12 @@ import { api } from '@/api/index.js'
 import { app, can, refreshCurrentUser } from '@/stores/app.js'
 import Icon from '@/components/ui/Icon.vue'
 import ReadOnlyNote from '@/components/ui/ReadOnlyNote.vue'
-import Avatar from '@/components/ui/Avatar.vue'
+import Avatar from 'primevue/avatar'
+import { initialsOf } from '@/utils/format.js'
 import Modal from '@/components/ui/Modal.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
-import Skeleton from '@/components/ui/Skeleton.vue'
+import Skeleton from 'primevue/skeleton'
+import { skeletonRows } from '@/components/ui/skeletonRows.js'
 import UserDrawer from './UserDrawer.vue'
 import OneTimePasswordDialog from './OneTimePasswordDialog.vue'
 import { lastSeen, statusOf } from './userMeta.js'
@@ -138,7 +140,7 @@ async function onChanged(info = {}) {
       <button v-if="canEdit" type="button" class="btn primary" :disabled="loading || !!loadError" @click="openInvite"><Icon name="plus" size="s16" />{{ t('people.users_invite') }}</button>
     </div>
 
-    <div v-if="loading" class="us-pad"><Skeleton :rows="5" /></div>
+    <div v-if="loading" class="us-pad"><div class="itk-sk" aria-busy="true" :aria-label="t('ui.loading')"><Skeleton v-for="r in skeletonRows(5)" :key="r.key" :width="r.width" :height="r.height" /></div></div>
     <div v-else-if="loadError" class="us-pad"><div class="alert err-a"><Icon name="alert" size="s16" /><span>{{ loadError }}</span><button type="button" class="btn sm" @click="load">{{ t('people.retry') }}</button></div></div>
     <table v-else-if="shown.length" class="t t-stack" :aria-label="t('people.users_title')">
       <thead><tr><th>{{ t('people.users_th_user') }}</th><th>{{ t('people.roles_th_role') }}</th><th>{{ t('people.users_th_status') }}</th><th>{{ t('people.users_th_last') }}</th></tr></thead>
@@ -146,7 +148,7 @@ async function onChanged(info = {}) {
         <tr v-for="u in shown" :key="u.id" class="click" @click="openId = u.id">
           <td class="ts-main">
             <div class="us-who">
-              <Avatar :name="u.name" :size="34" :muted="u.status !== 'active'" />
+              <Avatar :label="initialsOf(u.name)" shape="circle" :style="{ width: '34px', height: '34px', fontSize: '13px' }" :class="{ 'itk-muted': u.status !== 'active' }" aria-hidden="true" />
               <div class="us-txt">
                 <button type="button" class="us-name" :aria-label="t('people.users_open_aria', { name: u.name })" @click.stop="openId = u.id">{{ u.name }}</button><span v-if="u.id === meId" class="us-me">{{ t('people.users_me') }}</span>
                 <div class="us-mail">{{ u.email }}</div>

@@ -7,7 +7,8 @@ import { api } from '@/api/index.js'
 import Icon from '@/components/ui/Icon.vue'
 import Drawer from '@/components/ui/Drawer.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
-import Skeleton from '@/components/ui/Skeleton.vue'
+import Skeleton from 'primevue/skeleton'
+import { skeletonRows } from '@/components/ui/skeletonRows.js'
 import { useToast } from '@/components/ui/useToast.js'
 import { useConfirm } from '@/components/ui/useConfirm.js'
 import { app, can } from '@/stores/app.js'
@@ -215,7 +216,7 @@ const ruleChip = (r) => t(`integrations.seo_rule_${r.match === 'prefix' ? 'prefi
       <button v-if="canEdit" type="button" class="btn primary" @click="openNew()"><Icon name="plus" size="s16" />{{ t('integrations.btn_add') }}</button>
     </div>
 
-    <div v-if="loading" class="seo-pad"><Skeleton :rows="4" /></div>
+    <div v-if="loading" class="seo-pad"><div class="itk-sk" aria-busy="true" :aria-label="t('ui.loading')"><Skeleton v-for="r in skeletonRows(4)" :key="r.key" :width="r.width" :height="r.height" /></div></div>
     <div v-else-if="loadError" class="seo-pad"><div class="alert err-a"><Icon name="alert" size="s16" /><span>{{ loadError }}</span><button type="button" class="btn sm" @click="load">{{ t('integrations.btn_retry') }}</button></div></div>
     <table v-else-if="shown.length" class="t t-stack" :aria-label="t('integrations.seo_table_aria')">
       <thead><tr><th v-if="multi" class="seo-lg">{{ t('integrations.language') }}</th><th>{{ t('integrations.address') }}</th><th>{{ t('integrations.seo_col_sets') }}</th><th>{{ t('integrations.seo_col_state') }}</th><th><span class="sr">{{ t('integrations.actions') }}</span></th></tr></thead>

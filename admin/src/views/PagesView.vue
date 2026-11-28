@@ -24,7 +24,8 @@ import Icon from '@/components/ui/Icon.vue'
 import FilterSheet from '@/components/ui/FilterSheet.vue'
 import Popover from '@/components/ui/Popover.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
-import Skeleton from '@/components/ui/Skeleton.vue'
+import Skeleton from 'primevue/skeleton'
+import { skeletonRows } from '@/components/ui/skeletonRows.js'
 import { useToast } from '@/components/ui/useToast.js'
 import { useConfirm } from '@/components/ui/useConfirm.js'
 import { fmtPageUpdated } from '@/utils/format.js'
@@ -417,7 +418,7 @@ async function toggleListed(p, ev) {
       <div class="alert err-a" role="alert"><Icon name="alert" size="s16" /><div>{{ loadError }}</div></div>
       <button class="btn" type="button" style="margin-top:14px" @click="load">{{ t('pages.retry') }}</button>
     </div>
-    <div v-else-if="!loaded" class="sheet" style="padding:18px 22px" aria-busy="true"><Skeleton :rows="8" /></div>
+    <div v-else-if="!loaded" class="sheet" style="padding:18px 22px" aria-busy="true"><div class="itk-sk" aria-busy="true" :aria-label="t('ui.loading')"><Skeleton v-for="r in skeletonRows(8)" :key="r.key" :width="r.width" :height="r.height" /></div></div>
 
     <div v-else class="sheet">
       <div v-if="!arrange" class="toolbar">

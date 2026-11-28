@@ -5,7 +5,8 @@ import { api } from '@/api/index.js'
 import { app, refreshCurrentUser } from '@/stores/app.js'
 import Modal from './Modal.vue'
 import Icon from './Icon.vue'
-import Avatar from './Avatar.vue'
+import Avatar from 'primevue/avatar'
+import { initialsOf } from '@/utils/format.js'
 import TwoFactorPanel from '@/components/profile/TwoFactorPanel.vue'
 import MyTokens from '@/components/profile/MyTokens.vue'
 import { useToast } from './useToast.js'
@@ -111,7 +112,7 @@ async function changePassword() {
 <template>
   <Modal v-if="app.user" :open="open" :title="t('ui.profile_title')" :width="480" initial-focus="#pf-name" @update:open="requestClose">
     <div class="pf-head">
-      <Avatar :name="form.name || app.user.name" :size="48" />
+      <Avatar :label="initialsOf(form.name || app.user.name)" shape="circle" :style="{ width: '48px', height: '48px', fontSize: '18px' }" aria-hidden="true" />
       <div class="pf-id"><b>{{ app.user.roleName }}</b><span class="muted">{{ app.siteInfo.name }}</span></div>
     </div>
     <form id="pf-form" class="pf-form" novalidate @submit.prevent="save">
