@@ -7,10 +7,6 @@ import { collect, findConflicts, key } from './layerConflicts.lib.js'
 // Pairs checked by hand and found harmless. Each entry: the id printed by the test and why the two rules never decide one element (or give the same result).
 // Add an entry only after reading both rules and the markup; a pair that really changed the look is fixed in the component instead.
 const HARMLESS = {
-  'src/styles/editor.css: .ol-mv .btn.icon.sm  <>  src/components/settings/ChatRoutesTable.vue: .set-sec .tn-btn .btn': '.ol-mv exists only in the page editor outline (SidebarOutline.vue), .tn-btn only in the settings table: no button has both',
-  'src/styles/editor.css: .ol-mv .btn.icon.sm  <>  src/components/settings/ChatRoutesTable.vue: @media (max-width:767px) .set-sec .tn-btn .btn': 'same: the outline of the editor is never inside the settings table',
-  'src/styles/responsive.css: @media (max-width:767px) .ol-mv .btn.icon.sm  <>  src/components/settings/ChatRoutesTable.vue: .set-sec .tn-btn .btn': 'same: the outline of the editor is never inside the settings table',
-  'src/styles/responsive.css: @media (max-width:767px) .ol-mv .btn.icon.sm  <>  src/components/settings/ChatRoutesTable.vue: @media (max-width:767px) .set-sec .tn-btn .btn': 'same: the outline of the editor is never inside the settings table',
   'src/styles/editor.css: #editor[data-dev=phone] .pv-wrap  <>  src/components/editor/FullPreview.vue: .fp-st :deep(.pv-wrap)': 'FullPreview teleports itself to <body>, so its .pv-wrap is never inside #editor',
   'src/styles/responsive.css: @media (max-width:767px) .page-h .actions .btn.icon  <>  src/components/collections/CollectionList.vue: @media (max-width: 767px) .cl-sel .btn': '.cl-sel is a sibling of .page-h in the template, not inside .page-h .actions',
   'src/styles/responsive.css: @media (max-width:767px) .page-h .actions .btn.icon  <>  src/components/collections/CollectionList.vue: @media (max-width: 767px) .cl-rbar .btn': '.cl-rbar is a sibling of .page-h in the template, not inside .page-h .actions',

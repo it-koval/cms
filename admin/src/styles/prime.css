@@ -160,5 +160,63 @@
     .rep:is(.tpl,.dup)>.p-accordion>.rep-i>.rep-h .rep-tx{flex:1 1 0;min-height:44px}
     .rep:is(.tpl,.dup)>.p-accordion>.rep-i>.rep-h .acts{flex:0 0 100%;justify-content:flex-end}
   }
-}
 
+  /* Э7: settings and profile (SettingsView, components/settings, components/profile, ProfileDialog). The card of a panel, the save bar, the navigation, the slider of the theme. */
+  /* the card of a settings panel (Card with class st-card): the padding, the title and the subtitle of the old .sheet.set-sec; the heading inside #title is a real h2 or h3 */
+  .p-card.st-card{margin-bottom:16px;scroll-margin-top:16px}
+  .st-card.set-card{scroll-margin-top:24px}
+  .st-card .p-card-body{padding:20px 22px 12px}
+  .st-card .p-card-caption{gap:0}
+  .st-card .p-card-title{font-size:var(--t-md);font-weight:650;margin:0 0 2px;display:block}
+  .st-card .p-card-title :is(h2,h3){font:inherit;margin:0;display:flex;align-items:center;gap:10px}
+  .st-card h3[tabindex='-1']:focus{outline:0} /* the title takes focus after a jump from the links: no ring around a heading */
+  .st-card .p-card-subtitle{color:var(--ink-2);font-size:var(--t-sm);font-weight:400;margin:0 0 8px;max-width:64ch}
+  .st-card .p-card-content{padding:0}
+  /* a note, a readiness line or a warning inside a card keeps a calm distance from what is around it */
+  .st-card .p-card-content>.p-message{margin:6px 0 10px}
+  /* a panel that failed to load: the text and «Повторить» in one line */
+  .st-err.p-message{margin-bottom:12px}
+  .st-err .p-message-text{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  @media (max-width:767px){
+    .st-card .p-card-body{padding:12px 12px 8px}
+  }
+
+  /* the save bar (Toolbar with classes savebar set-bar | rl-bar): dark, fixed (views.css), the buttons are light on it. On a phone it is one line: the mark, «Отменить все», «Сохранить» */
+  .savebar.p-toolbar{align-items:center;flex-wrap:nowrap;gap:10px;padding:10px 12px 10px 16px;border:0;border-radius:var(--r-lg);background:var(--ink);color:#fff}
+  .savebar .p-toolbar-start,.savebar .p-toolbar-end{display:flex;align-items:center;gap:10px}
+  .savebar .p-toolbar-start{flex:1;min-width:0}
+  .savebar .p-toolbar-end{flex:none}
+  .savebar .pmark{background:none}
+  .savebar .sb-b{background:transparent;border-color:rgba(255,255,255,.35);color:#fff;box-shadow:none}
+  .savebar .sb-b:not(:disabled):hover{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.35);color:#fff}
+  .savebar .sb-b.sb-main{background:#fff;border-color:#fff;color:var(--cy-dd)}
+  .savebar .sb-b.sb-main:not(:disabled):hover{background:var(--cy-100);border-color:var(--cy-100);color:var(--cy-dd)}
+  .savebar .sb-b:disabled{opacity:.55}
+  .savebar .set-bar-t,.savebar .rl-bar-t{min-width:0}
+  @media (max-width:767px){
+    .savebar.savebar.p-toolbar{flex-wrap:nowrap;gap:8px;padding:6px 6px 6px 12px}
+    .savebar .p-toolbar-end{gap:6px}
+    .savebar .set-bar-t,.savebar .rl-bar-t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--t-sm)}
+  }
+
+  /* the navigation of the settings: the counters are Badge, the links of the cards are text Buttons */
+  .snav a .p-badge{margin-left:auto;flex:none}
+  .snav-sub .sn-b{width:100%;justify-content:flex-start;gap:8px;min-height:0;padding:4px 8px;border-radius:var(--r);font-size:var(--t-sm);font-weight:500;line-height:1.3;text-align:left;color:var(--ink-2)}
+  .snav-sub .sn-b:not(:disabled):hover{background:var(--hair-2);color:var(--ink)}
+  .snav-sub .sn-b[aria-current=true]{color:var(--brand-text);font-weight:620}
+  .snav-sub .sn-b .p-badge{margin-left:auto;flex:none}
+  .snav-sub .sn-b .p-button-label{text-align:left}
+  .set-jump .sj-b{min-height:30px;gap:6px}
+  /* the two segments («Пользователи / Роли», «Правила / Файлы»): the whole width on a phone */
+  @media (max-width:767px){
+    .set-seg.p-selectbutton,.seo-seg.p-selectbutton{display:flex;width:100%}
+    .set-seg .p-togglebutton,.seo-seg .p-togglebutton{flex:1}
+  }
+  .seo-seg.p-selectbutton{display:flex}
+  .seo-seg .p-togglebutton{flex:1}
+
+  /* the slider of the corner radius: a 44 px touch target around the 20 px handle where the finger sizes hold (the condition of tokens.css) */
+  @media (max-width:1199px) and (not ((min-width:768px) and (pointer:fine))){
+    .th-range .p-slider-handle::before{content:'';position:absolute;inset:-12px;border-radius:50%}
+  }
+}

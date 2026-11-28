@@ -66,8 +66,8 @@ export default defineConfig(({ mode }) => {
             const language = /\/src\/i18n\/([a-z]+)\/[^/]+\.json$/.exec(id) || /node_modules\/primelocale\/js\/([a-z]+)\.js$/.exec(id) // the messages of PrimeVue travel with the language the shell already preloads
             if (language) return `i18n-${language[1]}`
             if (/node_modules\/(vue|@vue)\//.test(id)) return 'vue'
-            // the runtime of PrimeVue (theme engine, styles) sits next to `vue` for the same reason: in a lazy chunk every screen would reach it through that chunk. The components `primevue/<name>` are laid out by Rollup per screen.
-            if (/node_modules\/(@primevue\/core|@primeuix\/(styled|utils|styles|themes))\//.test(id)) return 'primevue'
+            // the runtime of PrimeVue (theme engine, styles) sits next to `vue` for the same reason: in a lazy chunk every screen would reach it through that chunk. The components `primevue/<name>` and the style sheets of one component (`@primeuix/styles/dist/<name>`) are laid out by Rollup per screen: a style of a component that only a lazy screen draws must not ride in this chunk on the first screen.
+            if (/node_modules\/(@primevue\/core|@primeuix\/(styled|utils|themes)|@primeuix\/styles\/dist\/base)\//.test(id)) return 'primevue'
             if (/node_modules\/(@tiptap|prosemirror-[^/]+|orderedmap|rope-sequence|w3c-keyname|linkifyjs)\//.test(id)) return 'tiptap'
             return undefined
           },

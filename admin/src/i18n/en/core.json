@@ -7,6 +7,7 @@
   "core.nav_close_menu": "Close menu",
   "core.nav_menu_dialog": "Sections menu",
   "core.nav_sections": "Sections",
+  "core.profile_load_failed": "Could not open the profile. Check the connection and try again",
   "core.nav_my_profile": "My profile",
   "core.nav_logout": "Sign out",
   "core.nav_badge_new": "{count} new",
@@ -257,5 +258,6 @@
   "core.value_photos": {
     "one": "{count} photo",
     "other": "{count} photos"
-  }
+  },
+  "core.tf_otp_cell": "Digit {n} of {total}"
 }

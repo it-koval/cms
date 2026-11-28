@@ -9,7 +9,7 @@
 // (the longest path, then the most query keys), so «Страницы» is not lit while «Товары» is. A new collection class, a NavItem of an extension: they appear here by themselves.
 // RIGHTS: the server already left out what the person may not open; a deep link to a section the role does not include still shows «Нет доступа» instead of the screen
 // (the screen is not mounted at all). The same check, per action, lives in the screens (can() of stores/app.js).
-import { computed, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, h, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import Button from 'primevue/button'
 import Drawer from 'primevue/drawer'
@@ -17,11 +17,11 @@ import Toolbar from 'primevue/toolbar'
 import Icon from '@/components/ui/Icon.vue'
 import LanguageSelect from '@/components/ui/LanguageSelect.vue'
 import NoAccess from '@/components/ui/NoAccess.vue'
-import ProfileDialog from '@/components/ui/ProfileDialog.vue'
 import NotificationBell from '@/components/notifications/NotificationBell.vue'
 import RailContent from './RailContent.vue'
 import { app, can, anySettings, switchContentLocale } from '@/stores/app.js'
 import { useLayer } from '@/components/ui/overlayStack.js'
+import { useToast } from '@/components/ui/useToast.js'
 import { tip } from '@/primevue/tip.js'
 import { vp } from '@/utils/viewport.js'
 import { isMulti } from '@/utils/locales.js'
@@ -112,8 +112,22 @@ const barTitle = computed(() => {
 const openNav = (event) => { layer.remember(event?.currentTarget); navOpen.value = true }
 
 /* «Мой профиль» */
+// The dialog and its PrimeVue parts (Password, Select, InputOtp, ...) are not on the first screen: the chunk loads when «Мой профиль» is opened for the first time (SPEC 13.7); it stays mounted afterwards so that it can close with its animation.
+// A chunk that did not load (offline, a new build replaced the files): a toast says so, the dialog is unmounted, and the next click on «Мой профиль» asks for the chunk again.
 const profileOpen = ref(false)
-const openProfile = () => { profileOpen.value = true; closeNav() }
+const profileSeen = ref(false)
+const toast = useToast()
+const ProfileDialog = defineAsyncComponent({
+  loader: () => import('@/components/ui/ProfileDialog.vue'),
+  errorComponent: { render: () => h('span', { hidden: true }) },
+  onError: (_error, _retry, fail) => {
+    toast.error(t('core.profile_load_failed'))
+    profileOpen.value = false
+    profileSeen.value = false
+    fail()
+  },
+})
+const openProfile = () => { profileOpen.value = true; profileSeen.value = true; closeNav() }
 </script>
 
 <template>
@@ -145,7 +159,7 @@ const openProfile = () => { profileOpen.value = true; closeNav() }
       <RailContent :rows="rows" :active-key="activeKey" bell @profile="openProfile" />
     </nav>
     <main id="view" class="main" :inert="drawerOn ? true : undefined"><NoAccess v-if="denied" :what="need.what" /><slot v-else /></main>
-    <ProfileDialog v-model:open="profileOpen" />
+    <ProfileDialog v-if="profileSeen" v-model:open="profileOpen" />
   </div>
 </template>
 

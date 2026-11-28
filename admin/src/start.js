@@ -6,7 +6,7 @@ import { initApp } from './stores/app.js'
 import { installPlugins } from './plugins/registry.js'
 import { loadPluginScripts } from './plugins/scripts.js'
 import { boot } from '@/api/http.js'
-import TwoFactorEnrol from './views/TwoFactorEnrol.vue'
+import BootError from './components/ui/BootError.vue'
 import { installPrimeVue } from './primevue/install.js'
 
 export async function start() {
@@ -18,6 +18,18 @@ export async function start() {
   // a role that demands the second sign-in factor: until it is on, the server answers only /admin/api/2fa, so the admin itself does not start
   const twoFactor = (boot().user && boot().user.twoFactor) || {}
   if (twoFactor.enrol) {
+    // loaded only on this branch: its panel pulls InputOtp, Checkbox, Tag and Password, which the normal first screen does not use (SPEC 13.7)
+    let TwoFactorEnrol
+    try {
+      ;({ default: TwoFactorEnrol } = await import('./views/TwoFactorEnrol.vue'))
+    } catch (e) {
+      // a lost chunk must not leave an empty screen: the reason and «Повторить» (a reload asks for the chunk again)
+      console.error(e)
+      const failed = createApp(BootError, { message: String((e && e.message) || e) })
+      await installPrimeVue(failed)
+      failed.mount('#app')
+      return
+    }
     const enrol = createApp(TwoFactorEnrol)
     await installPrimeVue(enrol)
     enrol.mount('#app')
