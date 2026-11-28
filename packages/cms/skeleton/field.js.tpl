@@ -1,7 +1,7 @@
 // Field “@@title@@” (type '@@type@@') for the admin panel. The server loads this script: $registry->adminAssets(js: ['@@jsUrl@@']).
 // Vue is the same instance as in the admin panel (window.ITK.vue); components use h(), so no build step is needed.
 const { defineComponent, h } = window.ITK.vue
-const { FieldShell } = window.ITK.ui
+const { FieldShell, InputText } = window.ITK.ui
 
 const @@component@@ = defineComponent({
   name: '@@component@@',
@@ -22,7 +22,7 @@ const @@component@@ = defineComponent({
       h(
         FieldShell,
         { label: props.field.label, path: props.path, forId: id(), helpId: id() + '_h', help: props.field.help, error: props.error, changed: props.changed, top: props.top, onRevert: () => emit('revert') },
-        () => h('input', { id: id(), type: 'text', value: props.modelValue ?? '', maxlength: props.field.max || undefined, onInput: (e) => emit('update:modelValue', e.target.value) }),
+        () => h(InputText, { id: id(), modelValue: props.modelValue ?? '', maxlength: props.field.max || undefined, 'onUpdate:modelValue': (value) => emit('update:modelValue', value) }),
       )
   },
 })

@@ -38,6 +38,38 @@ ITK CMS следует [семантическому версионирован�
 
 ### Unreleased
 
+#### Контракт плагинов админки 2.0
+
+`window.ITK` переходит с 1.1.0 на **2.0.0** (войдёт в 0.4.0, при переходе с 0.3.x). Админка рисуется на PrimeVue, и `ITK.ui` отдаёт плагинам те же компоненты PrimeVue. Плагин, который только регистрирует `fields`, `panels`, `actions`, `previews`, `widgets` и `editorActions` и рисует простым `h('div')`, продолжает работать. Плагину, который пользовался удалёнными частями, нужны правки ниже.
+
+| Было (контракт 1.1.0) | Стало (2.0.0) |
+|---|---|
+| `ITK.version` `1.1.0` | `2.0.0` |
+| `ITK.ui.Modal` (`v-model:open`, `title`, `width`, `#footer`, `initialFocus`, `closeOnScrim`, `closeDisabled`, `top`, `cls`) | `ITK.ui.Dialog` (`v-model:visible`, `header`, `style="{ width }"`, `#footer`, `modal`, `dismissableMask`, `closable`). Начальный фокус: `ITK.ui.useLayer({ initial })` или атрибут `autofocus` на элементе |
+| `ITK.ui.Drawer` (собственный, `v-model:open`, `title`, `width`) | `ITK.ui.Drawer` из PrimeVue (`v-model:visible`, `header`, `position="right"`, `style`, `showCloseIcon`, `blockScroll`; у Drawer нет `closable`, а `blockScroll` по умолчанию `false`) |
+| `ITK.ui.Popover` (собственный, `anchor`, `align`) | `ITK.ui.Popover` из PrimeVue (ref и `toggle(event)`, `show(event, target)`, `hide()`) или `ITK.ui.Menu` с `:popup="true"` для списка действий |
+| `ITK.ui.ConfirmDialog` | удалён: вызывайте `ITK.confirm(...)` (сигнатура прежняя) |
+| `ITK.toast.show/error/dismiss` | без изменений |
+| Escape во вложенных оверлеях плагина (собственный `Modal` поверх собственного `Drawer`) | одиночный оверлей работает без настройки; вложенные регистрируются через `ITK.ui.useLayer` с `closeOnEscape: false` (пример в [admin/src/README.ru.md](admin/src/README.ru.md)) |
+| `ITK.ui` всегда в первой строке скрипта плагина | без изменений для скриптов из `#itk-plugins` и очереди `window.ITK.plugins`; `ITK.ui` загружается только при наличии плагинов, позднему коду нужен `await ITK.loadUi()` |
+| `ITK.ui.SortableTree` | без изменений |
+| `ITK.ui.fieldProps`, `fieldEmits` | без изменений; добавлены `fieldAria`, `fieldPt`, `domId` |
+| `.btn`, `.btn.primary`, `.ghost`, `.danger`, `.sm`, `.icon` | `ITK.ui.Button` (`severity`, `variant="outlined"` или `"text"`, `size="small"`, `aria-label` и слот `#icon` с `ITK.ui.Icon`) |
+| `.alert.info-a`, `.warn-a`, `.err-a` | `ITK.ui.Message` с `severity="info"`, `"warn"` или `"error"` |
+| `.chip` | `ITK.ui.Tag` (статус) или `ITK.ui.Chip` (удаляемое значение) |
+| `.sheet` (виджет «Сегодня» рисует свой `.sheet`) | `ITK.ui.Card` |
+| нативный `<input>` в `FieldShell` | `ITK.ui.InputText` (и остальные поля PrimeVue) в `FieldShell` |
+| `.page`, `.page-h`, `.sub`, `.actions`, `.muted`, `.sr`, переменные темы | без изменений |
+| CSS плагина без слоя | по-прежнему сильнее админки; глобальные селекторы элементов теперь задевают компоненты PrimeVue: используйте свои классы или `@layer itk-plugins` |
+
+Шаги для автора плагина:
+
+1. Проверьте `ITK.version`: `parseInt(ITK.version) === 2`.
+2. Замените `Modal`, `Drawer` и `Popover` по таблице, а кнопки, предупреждения, метки и карточки на компоненты. Берите каждый компонент из `ITK.ui`: не импортируйте `primevue/...` в плагине и не создавайте своё приложение Vue.
+3. Замените нативный `<input>` в поле на `ITK.ui.InputText`; значки пишите через `ITK.ui.Icon` или классы `pi pi-*`.
+4. Скопируйте новый `admin/types/itk.d.ts` в проект плагина и запустите проверку типов.
+5. Откройте плагин в админке: каждый экран, окно, поле и действие, с нажатием Escape во вложенных оверлеях.
+
 #### Переход с внутренних вызовов на публичный API
 
 Сайты на 0.2.2 вызывали классы, которые в 0.3.0 стали внутренними. Замените вызовы:

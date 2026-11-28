@@ -5,9 +5,7 @@
 //   const layer = useLayer({ close, initial, restoreFocus, modeless, scrollLock })   // in setup()
 //   <Drawer v-bind="layer.bind" :close-on-escape="false" ... />                      // bind = { data-itk-layer, onShow, onHide, onAfterHide }
 //   layer.remember(event.currentTarget)                                              // wrappers that open by an event: the element focus goes back to
-//
-// The transitional useOverlay() at the end keeps the old Modal, Drawer and Popover (until stage 8) in the same stack; src/components/ui/focus.js re-exports it.
-import { getCurrentInstance, nextTick, onBeforeUnmount, watch } from 'vue'
+import { getCurrentInstance, onBeforeUnmount } from 'vue'
 import { vp } from '@/utils/viewport.js'
 
 /** Fixed against the real DOM by prototype P8 (every kind is exactly one direct child of body with a z-index above 1000). */
@@ -225,74 +223,4 @@ export function useLayer({ close, initial, restoreFocus = true, modeless = false
 export function resetLayers() {
   layers.clear()
   opened.length = 0
-}
-
-// ---------- transitional: the old Modal, Drawer and Popover (removed with them on stage 8) ----------
-
-const FOCUS_OLD = 'button:not([disabled]),a[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex="0"],[contenteditable="true"]'
-// several old overlays may be open at once (a dialog over a drawer): the page lock is released by the last one
-let locks = 0
-const oldOverlays = []
-const lockPage = (on) => {
-  if (typeof document === 'undefined') return
-  locks = Math.max(0, locks + (on ? 1 : -1))
-  document.body.classList.toggle('ov-lock', locks > 0)
-}
-
-/**
- * The old signature of focus.js: focus in on open, Tab kept inside, focus given back on close, page lock on a phone and a touch tablet.
- * Escape no longer has a listener of its own: the old overlay is a layer of the same stack (its root gets data-itk-layer) and the coordinator calls `onEsc`.
- * `top` raises it above the other old overlays when their z-index is the same.
- */
-export function useOverlay(elRef, isOpen, { onEsc, initial, top = false, lock = true, restore = true } = {}) {
-  let prev = null
-  let locked = false
-  const id = `l${++seq}`
-  const layer = { close: onEsc, restoreFocus: false, remembered: null, open: false, scrollLock: false, seq: 0, priority: top ? 1 : 0 }
-  layers.set(id, layer)
-  const overlay = { top }
-  const isTop = () => (oldOverlays.findLast((entry) => entry.top) ?? oldOverlays.at(-1)) === overlay
-  const keydown = (e) => {
-    if (e.key !== 'Tab' || !elRef.value || !isTop()) return
-    const list = [...elRef.value.querySelectorAll(FOCUS_OLD)].filter((x) => x.offsetParent !== null)
-    if (!list.length) return
-    const first = list[0]
-    const last = list[list.length - 1]
-    if (e.shiftKey && document.activeElement === first) { last.focus(); e.preventDefault() } else if (!e.shiftKey && document.activeElement === last) { first.focus(); e.preventDefault() }
-  }
-  const release = () => { if (locked) { locked = false; lockPage(false) } }
-  const remove = () => {
-    const index = oldOverlays.indexOf(overlay)
-    if (index >= 0) oldOverlays.splice(index, 1)
-    layer.open = false
-    document.removeEventListener('keydown', keydown, true)
-    release()
-  }
-  watch(isOpen, async (v) => {
-    if (v) {
-      prev = document.activeElement
-      oldOverlays.push(overlay)
-      layer.open = true
-      layer.seq = ++openSeq
-      document.addEventListener('keydown', keydown, true)
-      if (lock && (vp.phone || (vp.compact && vp.touch)) && !locked) { locked = true; lockPage(true) }
-      await nextTick()
-      elRef.value?.setAttribute('data-itk-layer', id)
-      if (!isTop()) return
-      const root = elRef.value
-      const selector = typeof initial === 'function' ? initial() : initial
-      let wanted = selector && root && root.querySelector(selector)
-      // a finger: a text field that gets the focus at once brings the keyboard up over the dialog. So only an empty field is focused (a «new …» dialog, a search); the settings of something that exists open without the keyboard
-      if (wanted && (vp.touch || vp.phone) && wanted.matches(TEXT_FIELD) && String(wanted.value ?? wanted.textContent).trim()) wanted = null
-      const first = root && [...root.querySelectorAll(FOCUS_OLD)].find((x) => !(vp.touch || vp.phone) || !x.matches(TEXT_FIELD))
-      const target = wanted || first || (root && root.querySelector(FOCUS_OLD))
-      if (target) target.focus({ preventScroll: true })
-    } else {
-      const restoreFocus = isTop()
-      remove()
-      if (restore && restoreFocus && prev && document.contains(prev)) prev.focus({ preventScroll: true })
-      prev = null
-    }
-  }, { immediate: true })
-  onBeforeUnmount(() => { remove(); layers.delete(id) })
 }

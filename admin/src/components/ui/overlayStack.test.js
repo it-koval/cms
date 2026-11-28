@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-// SPEC 7.1 "Tests" (replaces focus.test.js): one press, one layer; Select with filter in Dialog; Tooltip; focus return; touch rule; mixed layers; the old overlays in the same stack.
-import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import { Teleport, defineComponent, h, nextTick, ref, withDirectives } from 'vue'
+// SPEC 7.1 "Tests" (replaces focus.test.js): one press, one layer; Select with filter in Dialog; Tooltip; focus return; touch rule; mixed layers.
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { defineComponent, h, ref, withDirectives } from 'vue'
 import Dialog from 'primevue/dialog'
 import Drawer from 'primevue/drawer'
 import Menu from 'primevue/menu'
@@ -9,7 +9,7 @@ import Select from 'primevue/select'
 import DatePicker from 'primevue/datepicker'
 import Tooltip from 'primevue/tooltip'
 import { vp } from '@/utils/viewport.js'
-import { hasOpenOverlay, IGNORED_SELECTOR, OVERLAY_SELECTOR, topCandidate, useLayer, useOverlay } from './overlayStack.js'
+import { hasOpenOverlay, IGNORED_SELECTOR, OVERLAY_SELECTOR, topCandidate, useLayer } from './overlayStack.js'
 import { makeLower, mountRender, pressEscape, resetAll, settle } from '@/test/overlayKit.js'
 
 vi.setConfig({ testTimeout: 30000 })
@@ -347,100 +347,6 @@ describe('mixed layers: an old overlay (.modal with data-itk-layer) after a Prim
     expect(closeOld).not.toHaveBeenCalled()
     pressEscape()
     expect(closeOld).toHaveBeenCalledTimes(1)
-  })
-})
-
-describe('useOverlay: the old Modal, Drawer and Popover in the same stack (until stage 8)', () => {
-  // an old overlay: a root element in body that exists while open, as <Teleport to="body"><div v-if="open" ref="el">
-  const oldOverlay = (open, onEsc, options = {}) => defineComponent({
-    setup() {
-      const el = ref(null)
-      useOverlay(el, open, { onEsc, ...options })
-      return () => h(Teleport, { to: 'body' }, open.value ? [h('div', { ref: el, class: options.cls || 'modal', role: 'dialog' }, [h('input', { id: `in-${options.cls || 'modal'}` }), h('button', { class: 'last' }, 'b')])] : [])
-    },
-  })
-
-  it('puts data-itk-layer on the root and sends Escape only to the confirmation (top) above a drawer', async () => {
-    const drawerOpen = ref(false)
-    const confirmOpen = ref(false)
-    const dismissDrawer = vi.fn(() => { drawerOpen.value = false })
-    const dismissConfirm = vi.fn(() => { confirmOpen.value = false })
-    const Drawer1 = oldOverlay(drawerOpen, dismissDrawer, { cls: 'drawer' })
-    const Confirm1 = oldOverlay(confirmOpen, dismissConfirm, { cls: 'modal', top: true })
-    mounted = await mountRender(() => [h(Drawer1), h(Confirm1)])
-    drawerOpen.value = true
-    await nextTick(); await nextTick()
-    confirmOpen.value = true
-    await nextTick(); await nextTick()
-    expect(document.querySelector('.drawer').hasAttribute('data-itk-layer')).toBe(true)
-    expect(document.querySelector('.modal').hasAttribute('data-itk-layer')).toBe(true)
-    pressEscape(document.body)
-    expect(dismissConfirm).toHaveBeenCalledTimes(1)
-    expect(dismissDrawer).not.toHaveBeenCalled()
-    await nextTick(); await nextTick()
-    pressEscape(document.body)
-    expect(dismissDrawer).toHaveBeenCalledTimes(1)
-  })
-
-  it('an old overlay opened later closes first when nothing else tells them apart (the stack, not the DOM order)', async () => {
-    const aOpen = ref(false)
-    const bOpen = ref(false)
-    const closeA = vi.fn(() => { aOpen.value = false })
-    const closeB = vi.fn(() => { bOpen.value = false })
-    const A = oldOverlay(aOpen, closeA, { cls: 'drawer' })
-    const B = oldOverlay(bOpen, closeB, { cls: 'modal' })
-    mounted = await mountRender(() => [h(A), h(B)])
-    bOpen.value = true
-    await nextTick(); await nextTick()
-    aOpen.value = true
-    await nextTick(); await nextTick()
-    pressEscape(document.body)
-    expect(closeA).toHaveBeenCalledTimes(1)
-    expect(closeB).not.toHaveBeenCalled()
-  })
-
-  it('moves the focus in, keeps Tab inside and gives the focus back; Tab is not swallowed outside', async () => {
-    // jsdom has no layout: offsetParent is always null, which the Tab trap reads as «hidden»
-    const offsetParent = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetParent')
-    Object.defineProperty(HTMLElement.prototype, 'offsetParent', { configurable: true, get() { return this.parentNode } })
-    onTestFinished(() => Object.defineProperty(HTMLElement.prototype, 'offsetParent', offsetParent))
-    const open = ref(false)
-    const Old = oldOverlay(open, () => { open.value = false }, { initial: '#in-modal' })
-    mounted = await mountRender(() => [h('button', { id: 'opener' }, 'Open'), h(Old)])
-    const opener = document.querySelector('#opener')
-    opener.focus()
-    open.value = true
-    await nextTick(); await nextTick()
-    expect(document.activeElement?.id).toBe('in-modal')
-    const last = document.querySelector('.last')
-    last.focus()
-    const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })
-    last.dispatchEvent(tab)
-    expect(tab.defaultPrevented).toBe(true) // from the last control the Tab wraps to the first
-    expect(document.activeElement?.id).toBe('in-modal')
-    open.value = false
-    await nextTick(); await nextTick()
-    expect(document.activeElement).toBe(opener)
-  })
-
-  it('locks the page on a phone while open and releases it after the last one closes', async () => {
-    vp.phone = true
-    const a = ref(false)
-    const b = ref(false)
-    const A = oldOverlay(a, () => {}, { cls: 'drawer' })
-    const B = oldOverlay(b, () => {}, { cls: 'modal' })
-    mounted = await mountRender(() => [h(A), h(B)])
-    a.value = true
-    await nextTick(); await nextTick()
-    b.value = true
-    await nextTick(); await nextTick()
-    expect(document.body.classList.contains('ov-lock')).toBe(true)
-    a.value = false
-    await nextTick(); await nextTick()
-    expect(document.body.classList.contains('ov-lock')).toBe(true)
-    b.value = false
-    await nextTick(); await nextTick()
-    expect(document.body.classList.contains('ov-lock')).toBe(false)
   })
 })
 
