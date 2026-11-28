@@ -211,6 +211,8 @@ async function onChanged(info = {}) {
 .us-intro .d{color:var(--ink-2);font-size:var(--t-sm);max-width:68ch}
 .us-pad{padding:14px}
 .nw{white-space:nowrap}
+/* tablet: a stacked table may wrap its cells (responsive.css, layer itk-admin); this scoped rule is outside any layer and would win, so it repeats the override */
+@media (min-width:768px) and (max-width:1199px){:global(table.t-stack) td.nw{white-space:normal}}
 .us-who{display:flex;align-items:center;gap:12px}
 .us-txt{min-width:0}
 .us-name{background:none;border:0;padding:0;font:inherit;font-weight:580;color:var(--ink);text-align:left}

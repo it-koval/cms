@@ -1,3 +1,4 @@
+@layer itk-admin{
 /* Admin chrome: reset, shell (rail, page), buttons, fields, chips, tabs, tables, toasts, popovers, drawers, dialogs, skeleton, empty state. */
 *,*::before,*::after{box-sizing:border-box}
 html,body{height:100%}
@@ -7,9 +8,7 @@ h1,h2,h3,h4,p{margin:0}
 h1,h2,h3{text-wrap:balance}
 a{color:var(--brand-text);text-decoration-thickness:1px;text-underline-offset:.2em}
 a:hover{color:var(--brand-text-d)}
-button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
-:focus-visible{outline:2px solid var(--cy);outline-offset:2px;border-radius:3px}
 .rail :focus-visible{outline-color:var(--brand-ink)}
 *{scrollbar-width:thin;scrollbar-color:#B9C3C9 transparent}
 *::-webkit-scrollbar{width:10px;height:10px}
@@ -86,15 +85,6 @@ button{cursor:pointer}
 .field>.lbl>label:not(.sw){white-space:nowrap}
 .field .help{font-size:var(--t-sm);color:var(--ink-2);line-height:1.4;max-width:62ch;white-space:pre-line}
 .field .row{display:flex;gap:8px;align-items:center}
-input[type=text],input[type=search],input[type=url],input[type=tel],input[type=number],input[type=date],input[type=email],input[type=password],select,textarea{width:100%;height:36px;border:1px solid var(--ctl);border-radius:var(--r);background:#fff;padding:0 10px;transition:border-color var(--dur),box-shadow var(--dur),background var(--dur)}
-textarea{height:auto;padding:8px 10px;resize:vertical;line-height:1.45;min-height:72px}
-input::placeholder,textarea::placeholder{color:var(--ink-3);opacity:1}
-input:hover,select:hover,textarea:hover{border-color:var(--ink-3)}
-input:focus,select:focus,textarea:focus{outline:none;border-color:var(--cy);box-shadow:0 0 0 3px var(--cy-100)}
-select{appearance:none;padding-right:30px;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23586873' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center}
-input[disabled],select[disabled],textarea[disabled]{background:var(--hair-2);color:#6E7D87;border-color:var(--hair);cursor:not-allowed}
-.field.is-error input,.field.is-error textarea{border-color:var(--red);background:#FFFAFA}
-.field.is-error input:focus{box-shadow:0 0 0 3px var(--red-50)}
 .err{display:flex;gap:6px;align-items:flex-start;color:var(--red);font-size:var(--t-sm);font-weight:500;line-height:1.35}
 .err .ic{margin-top:1px}
 .budget{margin-left:auto;font-size:var(--t-xs);font-variant-numeric:tabular-nums;color:var(--ink-3);font-weight:500}
@@ -221,3 +211,4 @@ dl.kv dt{color:var(--ink-2);font-size:var(--t-sm)}dl.kv dd{margin:0;font-weight:
 /* a confirmation opened from inside a dialog: above the dialog, below toasts (300) */
 .scrim.top{z-index:170}
 .modal.top{z-index:180}
+}

@@ -7,8 +7,8 @@
   --rail-ink:#D2E8F2; --rail-ink-2:#A9CFE1;
   /* The look comes from the theme (Itk\Cms\Admin\Theme\AdminTheme): the shell inlines the same names with the colours of the site, these are the built-in ones.
      --brand / --accent are the colours; --*-ink the text on them; --*-text the colour as text on a light surface (darkened until it reads, 4.5:1); --brand-50..950 the palette. --cy*, --mag* are the short names the styles use. */
-  --brand:#0B5D80; --brand-ink:#fff; --brand-text:#0B5D80; --brand-text-d:#084A66; --rail-shade:rgba(0,0,0,.2); --rail-shade-2:rgba(0,0,0,.3);
-  --accent:#C8217A; --accent-ink:#fff; --accent-text:#C8217A; --accent-text-d:#A3185F;
+  --brand:#0B5D80; --brand-ink:#FFFFFF; --brand-text:#0B5D80; --brand-text-d:#084A66; --rail-shade:rgba(0,0,0,.2); --rail-shade-2:rgba(0,0,0,.3);
+  --accent:#C8217A; --accent-ink:#FFFFFF; --accent-text:#C8217A; --accent-text-d:#A3185F;
   --mag:#C8217A; --mag-d:#A3185F; --mag-50:#FCEEF6; --mag-100:#F6D2E5;
   --red:#C62828; --red-50:#FDECEC; --green:#1B7545; --green-50:#E6F4EC; --amber:#8A5600; --amber-50:#FFF2D4;
   --sh-1:0 1px 2px rgba(20,24,28,.07),0 0 0 .5px rgba(20,24,28,.03);
@@ -23,3 +23,22 @@
 }
 
 :root{ --font-chrome:"Golos Text Variable","Golos Text",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; --font-site:"Manrope","Golos Text Variable","Golos Text",system-ui,sans-serif; }
+
+/* The palettes of the theme (SPEC 3.2), as the server makes them for the built-in look (AdminTheme::DEFAULTS): a screen without the shell page (tests, the mock mode) has them too.
+   The server's <style id="itk-theme"> comes later and wins. packages/cms/tests/Fixtures/admin-theme-defaults.json is the server's answer; src/styles/tokens.test.js and AdminThemeDefaultsTest keep the two in step. */
+:root{
+  --brand-50:#ECF5FB; --brand-100:#D7EAF5; --brand-200:#A5CAE0; --brand-300:#80B3D0; --brand-400:#5B9BBE; --brand-500:#3C83A8; --brand-600:#246E92; --brand-700:#0B5D80; --brand-800:#004663; --brand-900:#003249; --brand-950:#002031;
+  --accent-50:#FFEEF4; --accent-100:#FFDBE8; --accent-200:#FFA5C8; --accent-300:#F67DB0; --accent-400:#E75499; --accent-500:#C8217A; --accent-600:#B8006C; --accent-700:#960058; --accent-800:#770044; --accent-900:#580031; --accent-950:#3C001F;
+}
+
+/* Colors and sizes the PrimeVue preset and src/styles/prime.css read (SPEC 3.1, mobile first). The mask is the old .scrim, the disabled color the old disabled field, danger ink the text on --red. */
+:root{
+  --itk-mask-background:rgba(10,24,32,.42); --itk-disabled-color:#6E7D87; --itk-danger-ink:#fff;
+  --itk-btn-h:44px; --itk-btn-sm-h:44px; --itk-btn-fs:var(--t-base); --itk-btn-sm-fs:var(--t-sm);
+  --itk-field-h:44px; --itk-field-fs:16px;
+}
+/* The finger sizes (44 px buttons, 44 px fields with 16 px text) hold on a phone and on a touch tablet (iOS zooms into a field with text under 16 px): the condition of the
+   buttons in responsive.css. A desktop and a tablet with a mouse get 34/28 px buttons and 36 px fields with the base text size (SPEC 13.6). */
+@media (min-width:1200px),(min-width:768px) and (pointer:fine){
+  :root{ --itk-btn-h:34px; --itk-btn-sm-h:28px; --itk-field-h:36px; --itk-field-fs:var(--t-base); }
+}

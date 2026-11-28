@@ -253,7 +253,7 @@ async function drop(e, folderId) {
 .ft-line .ft-row{background:transparent}
 .ft-line.drop .ft-row{background:transparent}
 .ft-tg{width:22px;height:28px;flex:none;display:grid;place-items:center;border:0;background:transparent;color:var(--ink-3);padding:0}
-.ft-tg svg{transition:transform var(--dur)}
+.ft-tg .ic{transition:transform var(--dur)}
 .ft-act{display:none;gap:0;flex:none}
 .ft-line:hover .ft-act,.ft-line:focus-within .ft-act{display:flex}
 .ft-edit{padding:3px 4px}

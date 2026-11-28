@@ -1,0 +1,43 @@
+/* Point rules for PrimeVue components (SPEC 3.1, 3.3): what the preset cannot say. Layer itk-admin: above PrimeVue's own layer, so no !important is needed.
+   Sizes come from the variables of tokens.css (--itk-btn-h, --itk-field-h, ...): 44 px on a phone and a touch tablet, 34/28 px buttons and 36 px fields with a mouse. */
+@layer itk-admin{
+  /* buttons: min-height is the size; the block padding goes, so the label is centered in it and 34/28 px hold (the padding alone makes a 15 px button about 40 px high) */
+  .p-button{min-height:var(--itk-btn-h);font-size:var(--itk-btn-fs);padding-block:0}
+  .p-button.p-button-sm{min-height:var(--itk-btn-sm-h);font-size:var(--itk-btn-sm-fs)}
+  .p-button-icon-only{width:var(--itk-btn-h)}
+  .p-button-icon-only.p-button-sm{width:var(--itk-btn-sm-h)}
+
+  /* fields: the height, and 16 px text where iOS would zoom into a smaller one (the condition of the buttons) */
+  .p-inputtext,.p-select,.p-multiselect,.p-datepicker-input,.p-password-input,.p-autocomplete-input{min-height:var(--itk-field-h);font-size:var(--itk-field-fs)}
+  .p-textarea{font-size:var(--itk-field-fs)}
+  .p-select-label,.p-multiselect-label{padding-block:0}
+
+  /* Aura has no background token for an outlined button: outlined secondary sits on the sheet, like the old .btn */
+  .p-button-outlined.p-button-secondary{background:var(--sheet)}
+
+  /* Aura has no border token for Card: a card is flat with a hairline, as the old .sheet (shadow, radius and padding come from the preset) */
+  .p-card{border:1px solid var(--hair)}
+
+  /* a draft: Tag severity="secondary" plus this class, as the old .chip.draft */
+  .tag-draft{background:var(--mag-50);color:var(--accent-text-d)}
+  .tag-draft .dot{background:var(--mag)}
+
+  /* toasts of PrimeVue stand where the old ones did: above the floating save bar and the home indicator on a phone and a tablet (responsive.css) */
+  @media (max-width:1199px){
+    .p-toast{bottom:calc(16px + env(safe-area-inset-bottom))}
+    body:has(.savebar) .p-toast{bottom:calc(86px + env(safe-area-inset-bottom))}
+  }
+
+  /* an icon of the Icon component that is a PrimeIcons glyph: the box of the old SVG (18/14/16/20 px), the glyph a little smaller inside it; color is currentColor */
+  .ic.pi{display:inline-flex;align-items:center;justify-content:center;flex:none;font-size:16px;line-height:1}
+  .ic.pi.s14{font-size:12.5px}
+  .ic.pi.s16{font-size:14.5px}
+  .ic.pi.s20{font-size:18px}
+  /* checkbox, radio, switch: the drawn box stays small, the tap area is 44x44 px where the finger sizes hold (the condition of tokens.css: not a desktop, not a tablet with a mouse).
+     The click lands on the hidden <input> (PrimeVue has no handler on the root), so the input itself is made 44 px and centered on the box: an ::after on the root would swallow the clicks. */
+  @media (max-width:1199px) and (not ((min-width:768px) and (pointer:fine))){
+    .p-checkbox,.p-radiobutton,.p-toggleswitch{position:relative}
+    .p-checkbox-input,.p-radiobutton-input,.p-toggleswitch-input{top:50%;left:50%;inset-inline-start:50%;width:44px;height:44px;transform:translate(-50%,-50%)}
+    .p-toggleswitch-input{width:max(100%,44px)}
+  }
+}

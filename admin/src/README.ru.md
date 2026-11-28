@@ -314,6 +314,18 @@ import { t, locale, formatDate, formatNumber, collator } from '@/i18n/index.js'
 - Мок не попадает в `npm run build`: ветка в `main.js` вырезается, когда переменная не задана.
 - Обработчик это чистый код с тестами (`mock/handler.test.js`). Новый экран, которому нужен ответ, добавляется в `handler.js` и `fixtures.js`.
 
+## Библиотека интерфейса
+
+PrimeVue 4.5.5 (MIT). Репозиторий PrimeVue v4 получает только исправления безопасности (https://github.com/primefaces/primevue: no longer under active development and receives security fixes only). Это принятое решение: v5 под коммерческой лицензией несовместим с MIT-пакетом. Обновления в пределах 4.x только после проверки сборки и тестов.
+
+- **Одна установка.** `src/primevue/install.js` (`installPrimeVue(app)`) вызывается для обеих точек монтирования в `src/start.js` (приложение и экран обязательной 2FA) и тестовым помощником `src/test/mountWithPrimeVue.js`. Она ставит пресет (`preset.js`), тексты (`locale.js`), `ToastService`, `ConfirmationService` и директиву `tooltip`. Другого способа установки нет.
+- **Импорты.** Только явные `import Button from 'primevue/button'` в файле, который использует компонент. Не импортировать из `'primevue'`, не регистрировать глобально, без автоимпорта и Tailwind. Забытый импорт ловит ESLint (`vue/no-undef-components`).
+- **Тема.** `ItkPreset` это Aura на CSS-переменных темы сайта (`styles/tokens.css`, сервер задаёт их в `<style id="itk-theme">`): цвета и радиусы это `var(--имя)`, поэтому сохранённая тема перекрашивает PrimeVue без перезагрузки. Токен компонента меняется в `preset.js`, а не в CSS; точечные правила для `.p-*` лежат в `styles/prime.css`.
+- **Слои CSS.** `itk-reset, primevue, itk-admin, itk-plugins` (`styles/layers.css`, первым импортом в `main.js`). PrimeVue кладёт свои стили в `primevue`; собственные глобальные стили админки в `itk-admin`, вид нативных полей в `itk-reset`. CSS плагина вне слоёв сильнее всех.
+- **Иконки.** `components/ui/Icon.vue` рисует глиф PrimeIcons (`<i class="pi pi-…">`) по таблице `components/ui/icons.js` (наше имя в класс); несколько имён без аналога остались SVG. Плагин может использовать `Icon` или классы `pi pi-*` напрямую.
+- **Тексты.** PrimeVue получает `primelocale` языка интерфейса с нашими текстами поверх (`i18n/<язык>/primevue.json`); язык интерфейса выбирается один раз, при старте.
+- **Размер.** `make admin-size` сравнивает первый экран с `admin/build/bundle-baseline.json` (не больше +100 КиБ gzip JS и +30 КиБ gzip CSS). Рантайм PrimeVue лежит в своём чанке `primevue`, тексты едут в `i18n-<язык>`, из шрифта PrimeIcons собирается только файл woff2.
+
 ## Инструменты
 
 - **Линтер.** `npm run lint` запускает ESLint 9 с плоским конфигом `eslint.config.js`, `eslint-plugin-vue` (набор `essential`) и `@eslint/js`. Он сообщает только об ошибках, правил оформления нет. Prettier нет: оформляйте код так же, как код вокруг.

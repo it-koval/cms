@@ -283,6 +283,8 @@ defineExpose({ expandAll, collapseAll, reveal, folded, isOpen })
 .st-tools { flex: none; display: inline-flex; opacity: 0; transition: opacity var(--dur); }
 .st-row:hover .st-tools, .st-row:focus-within .st-tools { opacity: 1; }
 .st-tools .btn { color: var(--ink-2); }
+/* the layered rule `.btn.ghost.icon[disabled]` (base.css) used to win here by specificity: an arrow that cannot move any further stays quiet */
+.st-tools .btn.ghost.icon[disabled] { color: var(--ink-3); }
 .st-acts { flex: none; display: inline-flex; align-items: center; gap: 2px; }
 .st-row.dragging { opacity: .45; }
 .bare .st-row { min-height: 0; padding: 0; border: 0; background: none; border-radius: 0; }

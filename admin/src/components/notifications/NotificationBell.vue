@@ -87,6 +87,8 @@ async function readAll() {
 /* the bell sits in the corner of the site block of the rail (AppLayout puts it there) */
 .bell-wrap{display:inline-flex}
 .bell{position:relative;display:inline-grid;place-items:center;width:34px;height:34px;border:0;border-radius:var(--r);background:color-mix(in srgb,var(--brand-ink) 10%,transparent);color:var(--brand-ink);cursor:pointer;transition:background var(--dur)}
+/* the top bar (below 1200 px) makes the bell a 44 px touch target (responsive.css, layer itk-admin). This <style> is outside any layer and would win with its 34 px, so it repeats the override */
+@media (max-width:1199px){.appbar .bell{width:44px;height:44px}.appbar .bell-n{top:2px;right:0}}
 .bell:hover{background:color-mix(in srgb,var(--brand-ink) 20%,transparent)}
 .bell-n{position:absolute;top:-5px;right:-5px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--mag);color:var(--accent-ink);font-size:11px;font-weight:700;line-height:18px;text-align:center;font-variant-numeric:tabular-nums;box-shadow:0 0 0 2px var(--cy)}
 .nt-bar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;margin-bottom:12px}
@@ -95,7 +97,7 @@ async function readAll() {
 .nt-list{list-style:none;margin:0;padding:0;border-top:1px solid var(--hair-2)}
 .nt-list li{border-bottom:1px solid var(--hair-2)}
 .nt-row{display:grid;grid-template-columns:10px 1fr 16px;gap:12px;align-items:start;width:100%;padding:12px 8px;background:none;border:0;text-align:left;cursor:pointer;font:inherit;color:inherit;border-radius:4px}
-.nt-row:not(:has(svg)){grid-template-columns:10px 1fr}
+.nt-row:not(:has(.ic)){grid-template-columns:10px 1fr}
 .nt-row:hover,.nt-row:focus-visible{background:var(--cy-50)}
 .nt-row.unread{background:var(--sheet-2)}
 .nt-row.unread:hover{background:var(--cy-50)}

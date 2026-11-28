@@ -195,6 +195,8 @@ async function disconnect() {
 .ym-form .field{margin:0;padding:0}
 .ym-form .field:hover{background:none}
 .ym-form .row input{flex:1;min-width:0}
+/* phone: the field takes its own line and the button goes under it (responsive.css, layer itk-admin); this scoped rule is outside any layer and would win, so it repeats the override */
+@media (max-width:767px){.ym-form .row input:first-child:has(+.btn){flex:1 1 100%}}
 .ym-form .row .btn{flex:none}
 .ym-form .help a{display:block;width:fit-content;margin:2px 0}
 .ym-err{color:var(--red);font-size:var(--t-sm);margin:0}

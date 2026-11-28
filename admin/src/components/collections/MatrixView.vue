@@ -561,6 +561,9 @@ table.mx thead th.chg { background: var(--mag-50); }
 .cl-tnote:focus { border-color: var(--cy); background: #fff; }
 .cl-ord { width: 130px; }
 .mx input[aria-invalid="true"], .mx textarea[aria-invalid="true"] { border-color: var(--red); background: #FFFAFA; }
+/* in the cells of a row (views.css, layer itk-admin) hover and focus used to win over the red mark by specificity: the field shows where the pointer and the cursor are. Outside any layer this file would win, so the override is repeated */
+.mx .opt-c input[aria-invalid="true"]:hover, .mx .opt-c textarea[aria-invalid="true"]:hover { border-color: var(--ctl); background: #fff; }
+.mx .opt-c input[aria-invalid="true"]:focus, .mx .opt-c textarea[aria-invalid="true"]:focus { border-color: var(--cy); background: #fff; }
 .cl-mv { display: flex; gap: 0; }
 .cl-kind { width: auto; padding: 0 8px; font-size: var(--t-xs); color: var(--ink-2); flex: none; }
 .cl-leg { display: inline-flex; gap: 6px; align-items: center; margin-left: auto; }
