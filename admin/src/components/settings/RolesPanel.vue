@@ -10,7 +10,8 @@ import { app, can, refreshCurrentUser, useLocaleGuard } from '@/stores/app.js'
 import Icon from '@/components/ui/Icon.vue'
 import ReadOnlyNote from '@/components/ui/ReadOnlyNote.vue'
 import Modal from '@/components/ui/Modal.vue'
-import Skeleton from '@/components/ui/Skeleton.vue'
+import Skeleton from 'primevue/skeleton'
+import { skeletonRows } from '@/components/ui/skeletonRows.js'
 import PermissionMatrix from './PermissionMatrix.vue'
 import { articleTemplates, covers, permissionAreas, ROLE_TOO_BIG } from '@/utils/permissions.js'
 import { clone, same } from '@/utils/objects.js'
@@ -225,7 +226,7 @@ async function toggleFactor(event) {
       <span class="grow" />
       <button v-if="canEdit" type="button" class="btn primary" :disabled="loading || !!loadError" @click="openNew"><Icon name="plus" size="s16" />{{ t('people.roles_new') }}</button>
     </div>
-    <div v-if="loading" class="rl-pad"><Skeleton :rows="5" /></div>
+    <div v-if="loading" class="rl-pad"><div class="itk-sk" aria-busy="true" :aria-label="t('ui.loading')"><Skeleton v-for="r in skeletonRows(5)" :key="r.key" :width="r.width" :height="r.height" /></div></div>
     <div v-else-if="loadError" class="rl-pad"><div class="alert err-a"><Icon name="alert" size="s16" /><span>{{ loadError }}</span><button type="button" class="btn sm" @click="load">{{ t('people.retry') }}</button></div></div>
     <table v-else class="t t-stack" :aria-label="t('people.roles_title')">
       <thead><tr><th>{{ t('people.roles_th_role') }}</th><th>{{ t('people.roles_th_what') }}</th><th class="rl-n">{{ t('people.roles_th_users') }}</th><th><span class="sr">{{ t('people.actions') }}</span></th></tr></thead>

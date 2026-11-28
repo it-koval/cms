@@ -11,9 +11,11 @@ import { api } from '@/api/index.js'
 import { app, can, refreshCounters } from '@/stores/app.js'
 import Icon from '@/components/ui/Icon.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
-import Skeleton from '@/components/ui/Skeleton.vue'
+import Skeleton from 'primevue/skeleton'
+import { skeletonRows } from '@/components/ui/skeletonRows.js'
 import RequestDrawer from '@/components/requests/RequestDrawer.vue'
-import LangTag from '@/components/ui/LangTag.vue'
+import Tag from 'primevue/tag'
+import { tip } from '@/primevue/tip.js'
 import WorkChip from '@/components/requests/WorkChip.vue'
 import KanbanBoard from '@/components/ui/KanbanBoard.vue'
 import FilterSheet from '@/components/ui/FilterSheet.vue'
@@ -23,7 +25,7 @@ import { useToast } from '@/components/ui/useToast.js'
 import { WORK_STATUSES, deliveryFailed, isNewRequest, workLabel, workOf } from '@/composables/requestMeta.js'
 import { dayOf, fmtDT } from '@/utils/format.js'
 import { t } from '@/i18n/index.js'
-import { isMulti, langName } from '@/utils/locales.js'
+import { isMulti, langName, tag as langTag } from '@/utils/locales.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -198,7 +200,7 @@ const rowLabel = (r) => t('ui.rq_card_label', { id: r.id, phone: r.phone }) + (i
       <div v-if="badRange" class="rq-warn" role="alert"><Icon name="alert" size="s16" />{{ t('ui.rq_bad_range') }}</div>
 
       <div v-if="loadError" class="rq-pad"><div class="alert err-a" role="alert"><Icon name="alert" size="s16" /><span>{{ loadError }}</span><button type="button" class="btn sm" @click="load()">{{ t('ui.retry') }}</button></div></div>
-      <div v-if="replacing && loading" class="rq-pad"><Skeleton :rows="6" /></div>
+      <div v-if="replacing && loading" class="rq-pad"><div class="itk-sk" aria-busy="true" :aria-label="t('ui.loading')"><Skeleton v-for="r in skeletonRows(6)" :key="r.key" :width="r.width" :height="r.height" /></div></div>
       <template v-else-if="!replacing && visible.length && view === 'board'">
         <KanbanBoard :columns="BOARD" :items="board" :column-of="workOf" :label="(r) => t('ui.rq_card_label', { id: r.id, phone: r.phone })" :disabled="boardBusy || !canEdit" :aria-label="t('ui.rq_board_label')" :empty-text="t('ui.rq_board_empty')" @move="moveCard">
           <template #card="{ item }">
@@ -206,7 +208,7 @@ const rowLabel = (r) => t('ui.rq_card_label', { id: r.id, phone: r.phone }) + (i
               <span class="rq-c1"><b class="num">{{ t('ui.rq_number', { id: item.id }) }}</b><span class="muted num">{{ fmtDT(item.dt) }}</span></span>
               <span class="rq-c2 ph">{{ item.phone }}</span>
               <span v-if="item.city || item.place" class="rq-c3 muted">{{ [item.city, item.place].filter(Boolean).join(' · ') }}</span>
-              <span v-if="deliveryFailed(item) || MULTI" class="rq-c4"><span v-if="deliveryFailed(item)" class="chip fail"><Icon name="warn" size="s14" />{{ t('ui.rq_not_delivered') }}</span><LangTag v-if="MULTI" :code="item.locale" /></span>
+              <span v-if="deliveryFailed(item) || MULTI" class="rq-c4"><span v-if="deliveryFailed(item)" class="chip fail"><Icon name="warn" size="s14" />{{ t('ui.rq_not_delivered') }}</span><Tag v-if="MULTI" class="lg" severity="secondary" v-tooltip="tip(langName(item.locale))"><span aria-hidden="true">{{ langTag(item.locale) }}</span><span class="sr"> ({{ langName(item.locale) }})</span></Tag></span>
             </button>
           </template>
         </KanbanBoard>
@@ -225,7 +227,7 @@ const rowLabel = (r) => t('ui.rq_card_label', { id: r.id, phone: r.phone }) + (i
             <td class="nw ts-main"><span class="ph">{{ r.phone }}</span></td>
             <td :class="['ts-sub', { 'ts-empty': !r.city }]" :data-label="t('ui.rd_city')">{{ r.city }}</td>
             <td class="rq-form ts-line" :class="{ 'ts-empty': !r.place }" :data-label="t('ui.rq_form')">{{ r.place }}</td>
-            <td v-if="MULTI" class="nw rq-lg"><LangTag :code="r.locale" /></td>
+            <td v-if="MULTI" class="nw rq-lg"><Tag class="lg" severity="secondary" v-tooltip="tip(langName(r.locale))"><span aria-hidden="true">{{ langTag(r.locale) }}</span><span class="sr"> ({{ langName(r.locale) }})</span></Tag></td>
             <td class="nw ts-st">
               <span class="rq-st">
                 <WorkChip :status="workOf(r)" />

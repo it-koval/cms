@@ -7,12 +7,12 @@ import { computed, reactive, ref, watch } from 'vue'
 import { api } from '@/api/index.js'
 import Drawer from '@/components/ui/Drawer.vue'
 import Icon from '@/components/ui/Icon.vue'
-import Avatar from '@/components/ui/Avatar.vue'
+import Avatar from 'primevue/avatar'
 import OneTimePasswordDialog from './OneTimePasswordDialog.vue'
 import { lastSeen, statusOf, LAST_ADMIN } from './userMeta.js'
 import { useToast } from '@/components/ui/useToast.js'
 import { useConfirm } from '@/components/ui/useConfirm.js'
-import { fmtD } from '@/utils/format.js'
+import { fmtD, initialsOf } from '@/utils/format.js'
 import { t } from '@/i18n/index.js'
 import { app } from '@/stores/app.js'
 import { covers, ROLE_TOO_BIG, USER_TOO_BIG } from '@/utils/permissions.js'
@@ -179,7 +179,7 @@ async function remove() {
   <Drawer :open="!!user" :title="user ? user.name : t('people.drawer_title')" :width="460" @update:open="(v) => !v && tryClose()">
     <template v-if="user">
       <div class="ud-head">
-        <Avatar :name="form.name || user.name" :size="48" :muted="user.status !== 'active'" />
+        <Avatar :label="initialsOf(form.name || user.name)" shape="circle" :style="{ width: '48px', height: '48px', fontSize: '18px' }" :class="{ 'itk-muted': user.status !== 'active' }" aria-hidden="true" />
         <div class="ud-id">
           <span :class="['chip', statusOf(user).cls]"><span v-if="statusOf(user).dot" class="dot" /><Icon v-else-if="statusOf(user).icon" :name="statusOf(user).icon" size="s14" />{{ statusOf(user).label }}</span>
           <span v-if="isMe" class="ud-me">{{ t('people.users_me') }}</span>

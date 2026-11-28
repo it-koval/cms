@@ -27,6 +27,41 @@
     .p-toast{bottom:calc(16px + env(safe-area-inset-bottom))}
     body:has(.savebar) .p-toast{bottom:calc(86px + env(safe-area-inset-bottom))}
   }
+  /* on a phone a toast takes the width with 12 px at the sides (the old .toasts) */
+  @media (max-width:767px){
+    .p-toast.p-toast-bottom-center{left:12px;right:12px;width:auto;transform:none}
+  }
+  /* the message of AppOverlays: an icon, the text, the «undo» button (the #message slot), then the cross of PrimeVue */
+  .p-toast-message-content{align-items:center}
+  .itk-toast-icon{flex:none}
+  .itk-toast-text{flex:1 1 auto;min-width:0}
+  .p-toast-message-success .itk-toast-icon{color:var(--green)}
+  .p-toast-message-error .itk-toast-icon{color:var(--red)}
+
+  /* The links inside the menus of PrimeVue (.p-menu-item-link is an <a>): the global `a{color}` and `a:hover{color}` of base.css sit in this layer, above the layer of PrimeVue,
+     and would paint every menu row in the link color. The row takes the color of its content, as PrimeVue says (color:inherit). The global rules stay (they serve the plain links of the pages). */
+  .p-menu-item-link,.p-menu-item-link:hover,.p-menu-item-link:visited{color:inherit}
+  /* a dangerous row of ActionMenu: model item class 'itk-danger' */
+  .p-menu-item.itk-danger .p-menu-item-content,.p-menu-item.itk-danger .p-menu-item-icon{color:var(--red)}
+
+  /* the sheet from the bottom: Drawer position=bottom class=itk-sheet (ActionMenu, PopoverSheet, FilterSheet, SPEC 7.2). The theme gives such a Drawer a fixed 10rem height: it takes its content here. */
+  .p-drawer.itk-sheet{height:auto;max-height:calc(var(--vvh,100dvh) - 48px);border-radius:16px 16px 0 0;padding-bottom:env(safe-area-inset-bottom);margin:0 auto;width:calc(100% - 24px)}
+  .p-drawer.itk-sheet .p-drawer-content{overflow-y:auto}
+  /* the list of ActionMenu inside the sheet: no frame of its own, rows 48 px high, scrolls inside */
+  .itk-action-sheet .p-menu{width:100%;min-width:0;border:0;background:transparent}
+  .itk-action-sheet .p-menu-list{max-height:75dvh;overflow-y:auto}
+  .itk-action-sheet .p-menu-item-link{min-height:48px}
+
+  /* Dialog, Drawer and the sheets on a phone (SPEC 7.2). Dialog and Drawer write position:fixed, height:100%, top:0 and align-items INLINE on their mask, and the theme gives the Drawer panel
+     its own height, so a plain rule loses: the height of the visible part of the screen (--vvh, --vvt: the iOS keyboard, vp.js) goes on the MASK with !important, the panel then fills it
+     (right, left) or sits at its bottom (the sheet). This is the one place where !important is allowed (SPEC 4.4.1 P1). */
+  @media (max-width:767px){
+    .p-dialog-mask,.p-drawer-mask{top:var(--vvt,0)!important;height:var(--vvh,100dvh)!important}
+    .p-dialog-mask{align-items:flex-end!important}
+    .p-dialog{width:100%!important;max-width:none;margin:0;border-radius:16px 16px 0 0;max-height:calc(var(--vvh,100dvh) - 24px - env(safe-area-inset-top))}
+    .p-dialog .p-dialog-footer{padding-bottom:max(12px,env(safe-area-inset-bottom))}
+    .p-drawer-right .p-drawer{width:100%!important}
+  }
 
   /* an icon of the Icon component that is a PrimeIcons glyph: the box of the old SVG (18/14/16/20 px), the glyph a little smaller inside it; color is currentColor */
   .ic.pi{display:inline-flex;align-items:center;justify-content:center;flex:none;font-size:16px;line-height:1}
@@ -40,4 +75,41 @@
     .p-checkbox-input,.p-radiobutton-input,.p-toggleswitch-input{top:50%;left:50%;inset-inline-start:50%;width:44px;height:44px;transform:translate(-50%,-50%)}
     .p-toggleswitch-input{width:max(100%,44px)}
   }
+  /* StatusChip: the dot of published, draft, changed (slot #icon of Tag): 7 px, the colour of the text; the draft dot is magenta (.tag-draft .dot above) */
+  .p-tag .dot{width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}
+  .p-tag.tag-draft .p-tag-icon.dot{background:var(--mag)}
+  /* the small language tag of lists («EN»): Tag secondary with class lg, as the old LangTag */
+  .p-tag.lg{margin-left:8px;padding:1px 6px;font-size:var(--t-xs);font-weight:700;letter-spacing:.04em;line-height:1.2;vertical-align:1px;white-space:nowrap}
+
+  /* a loading placeholder: the Skeleton rows of skeletonRows() in a container with aria-busy (the old .sk-wrap) */
+  .itk-sk{display:flex;flex-direction:column;gap:14px;padding:6px 0}
+  /* Avatar of PrimeVue: the cyan ground of the old Avatar, a muted one (class itk-muted) for a blocked or not yet active person */
+  .p-avatar{background:var(--cy-100);color:var(--cy-dd);font-weight:650;letter-spacing:.02em;flex:none}
+  .p-avatar.itk-muted{background:var(--hair-2);color:var(--ink-3)}
+
+  /* ---- the shell (AppLayout, RailContent, SPEC 4.4.5) ---- */
+  /* the top bar of a compact window: a Toolbar of PrimeVue without its own frame; the burger, the title (one line), the language of a phone and the bell */
+  .appbar .p-toolbar{flex:1;min-width:0;gap:6px;padding:0;border:0;border-radius:0;background:transparent;color:inherit;flex-wrap:nowrap}
+  .appbar .p-toolbar-start,.appbar .p-toolbar-end{display:flex;align-items:center;gap:4px;flex:none}
+  .appbar .p-toolbar-center{display:flex;align-items:center;flex:1;min-width:0}
+  .appbar .p-toolbar-end{min-width:0}
+  .appbar .appbar-b.p-button{color:inherit}
+  /* the rail as a Drawer from the left (a phone and a tablet): the cyan rail, the width of the old off-canvas rail, the cross of PrimeVue where .rail-x stood */
+  .p-drawer.itk-rail-drawer{width:min(320px,calc(100vw - 48px));background:var(--cy);color:var(--rail-ink);border:0}
+  .itk-rail-drawer .p-drawer-header{position:absolute;top:calc(8px + env(safe-area-inset-top));right:8px;padding:0;z-index:1;background:transparent}
+  .itk-rail-drawer .p-drawer-close-button{width:44px;height:44px;color:var(--rail-ink)}
+  .itk-rail-drawer .p-drawer-close-button:hover{background:color-mix(in srgb,var(--brand-ink) 14%,transparent);color:var(--brand-ink)}
+  .itk-rail-drawer .p-drawer-content{padding:calc(18px + env(safe-area-inset-top)) 12px calc(14px + env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));overscroll-behavior:contain}
+  .itk-rail-col{display:flex;flex-direction:column;gap:6px;min-height:100%}
+  .itk-rail-drawer a{text-decoration:none}
+  .itk-rail-drawer :focus-visible{outline-color:var(--brand-ink)}
+  .itk-rail-drawer .site-id .open{min-height:44px;padding:0 12px}
+  /* «Открыть сайт» is a Button (text, <a>) with the class open: the pill of the old link comes from `.site-id .open` of base.css */
+  /* the number of a menu item: Badge of PrimeVue on the colours of the old .badge */
+  .nav .p-badge{margin-left:auto;background:var(--cy-100);color:var(--cy-dd);font-weight:650;font-variant-numeric:tabular-nums}
+  .nav>a[aria-current=page] .p-badge{background:var(--cy);color:var(--brand-ink)}
+  /* the buttons of the user line sit on the rail: no frame, the colour of the rail */
+  .userline .p-button{background:none;border:0;color:var(--rail-ink-2)}
+  .userline .p-button:hover{color:var(--brand-ink);background:none}
+  .userline .p-button.who{color:var(--rail-ink)}
 }

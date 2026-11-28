@@ -4,6 +4,9 @@
 //   <NoAccess what="Страница" to="/pages" back="К списку страниц" />   (the full-screen page editor has no rail: the button leads somewhere)
 //   `text` replaces the first sentence («У вашей роли … нет доступа к разделу …»); the line about whom to ask always follows it
 import { computed } from 'vue'
+import { RouterLink } from 'vue-router'
+import Button from 'primevue/button'
+import Card from 'primevue/card'
 import { app } from '@/stores/app.js'
 import { t } from '@/i18n/index.js'
 import EmptyState from './EmptyState.vue'
@@ -17,14 +20,17 @@ const message = computed(() => {
 
 <template>
   <div class="page noacc">
-    <div class="sheet">
-      <EmptyState icon="lock" :title="t('ui.noaccess_title')" :text="message">
-        <router-link class="btn primary" :to="to">{{ back }}</router-link>
-      </EmptyState>
-    </div>
+    <Card class="noacc-card">
+      <template #content>
+        <EmptyState icon="lock" :title="t('ui.noaccess_title')" :text="message">
+          <Button :as="RouterLink" :to="to" :label="back" />
+        </EmptyState>
+      </template>
+    </Card>
   </div>
 </template>
 
 <style scoped>
-.noacc .sheet { max-width: 640px; margin: 40px auto 0; }
+.noacc .noacc-card { max-width: 640px; margin: 40px auto 0; }
+@media (max-width: 767px) { .noacc .noacc-card { margin-top: 12px; } }
 </style>

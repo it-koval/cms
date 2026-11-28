@@ -14,7 +14,8 @@ import { app, can, refreshCounters, switchContentLocale, useLocaleGuard } from '
 import Icon from '@/components/ui/Icon.vue'
 import LanguageSelect from '@/components/ui/LanguageSelect.vue'
 import StatusChip from '@/components/ui/StatusChip.vue'
-import Skeleton from '@/components/ui/Skeleton.vue'
+import Skeleton from 'primevue/skeleton'
+import { skeletonRows } from '@/components/ui/skeletonRows.js'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import ReadOnlyNote from '@/components/ui/ReadOnlyNote.vue'
 import EditConflict from '@/components/ui/EditConflict.vue'
@@ -437,7 +438,7 @@ const saveText = computed(() => ({ dirty: t('collections.saving'), saving: t('co
       </div>
     </div>
 
-    <div v-if="!loaded" class="sheet" style="padding:18px 22px"><Skeleton :rows="7" /></div>
+    <div v-if="!loaded" class="sheet" style="padding:18px 22px"><div class="itk-sk" aria-busy="true" :aria-label="t('ui.loading')"><Skeleton v-for="r in skeletonRows(7)" :key="r.key" :width="r.width" :height="r.height" /></div></div>
     <div v-else-if="failed" class="sheet"><EmptyState icon="alert" :title="t('collections.mx_load_error_title')" :text="failed"><button type="button" class="btn" @click="load">{{ t('collections.mx_retry') }}</button></EmptyState></div>
 
     <div v-else-if="!tbl" class="sheet cl-miss">

@@ -10,7 +10,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } f
 import { useRouter } from 'vue-router'
 import Icon from '@/components/ui/Icon.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
-import Skeleton from '@/components/ui/Skeleton.vue'
+import Skeleton from 'primevue/skeleton'
+import { skeletonRows } from '@/components/ui/skeletonRows.js'
 import { toast } from '@/components/ui/useToast.js'
 import EditorTopBar from './EditorTopBar.vue'
 import MissingVersion from './MissingVersion.vue'
@@ -319,7 +320,7 @@ const showHint = computed(() => !(ed.readOnly || ed.awaiting || (ed.returned && 
     <!-- loading -->
     <div v-if="ed.loading" id="editor" class="editor" data-sb="off">
       <header class="ed-top"><router-link class="tb-back" to="/pages"><Icon name="chevL" size="s16" /><span>{{ t('editor.back_pages') }}</span></router-link></header>
-      <div class="ed-main"><div class="stage"><div class="cv-wrap ed-sk"><Skeleton :rows="8" /></div></div></div>
+      <div class="ed-main"><div class="stage"><div class="cv-wrap ed-sk"><div class="itk-sk" aria-busy="true" :aria-label="t('ui.loading')"><Skeleton v-for="r in skeletonRows(8)" :key="r.key" :width="r.width" :height="r.height" /></div></div></div></div>
     </div>
 
     <!-- page not found -->

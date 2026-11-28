@@ -6,7 +6,8 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Icon from '@/components/ui/Icon.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
-import Skeleton from '@/components/ui/Skeleton.vue'
+import Skeleton from 'primevue/skeleton'
+import { skeletonRows } from '@/components/ui/skeletonRows.js'
 import { api } from '@/api/index.js'
 import { useToast } from '@/components/ui/useToast.js'
 import { fmtDT } from '@/utils/format.js'
@@ -82,7 +83,7 @@ async function restore(r) {
         <span class="grow num" aria-live="polite">{{ loading || error ? '' : countText }}</span>
       </div>
 
-      <div v-if="loading" class="tr-pad" aria-busy="true"><Skeleton :rows="6" /></div>
+      <div v-if="loading" class="tr-pad" aria-busy="true"><div class="itk-sk" aria-busy="true" :aria-label="t('ui.loading')"><Skeleton v-for="r in skeletonRows(6)" :key="r.key" :width="r.width" :height="r.height" /></div></div>
       <div v-else-if="error" class="tr-pad"><div class="alert err-a" role="alert"><Icon name="alert" size="s16" /><span>{{ error }}</span><button type="button" class="btn sm" @click="load">{{ t('ui.retry') }}</button></div></div>
       <table v-else-if="rows.length" class="t t-stack" :aria-label="t('ui.trash_table')">
         <thead><tr><th>{{ t('ui.trash_col_name') }}</th><th>{{ t('ui.trash_col_kind') }}</th><th>{{ t('ui.trash_col_by') }}</th><th>{{ t('ui.trash_col_when') }}</th><th /></tr></thead>

@@ -29,3 +29,26 @@ describe('prime.css: the tap area of checkbox, radio and switch', () => {
     expect(prime.trim().startsWith('@layer itk-admin{')).toBe(true)
   })
 })
+
+// Stage E2 (SPEC 7.2, 4.4.1 P1): the rules of the overlays of the core and the links inside the menus of PrimeVue.
+describe('prime.css: overlays and menu links', () => {
+  it('puts color:inherit on the links of the PrimeVue menus, hover and visited included: the global a{color} and a:hover{color} of base.css sit in the same layer and would win', () => {
+    expect(prime).toMatch(/\.p-menu-item-link,\.p-menu-item-link:hover,\.p-menu-item-link:visited\{color:inherit\}/)
+    expect(readFileSync('src/styles/base.css', 'utf8')).toMatch(/\na\{color:var\(--brand-text\)/) // the global rule stays: the plain links of the pages need it
+  })
+
+  it('keeps !important to the height and position of the mask, the width of the phone Dialog and Drawer, and nothing else', () => {
+    const lines = prime.split('\n').filter((line) => line.includes('!important'))
+    expect(lines.length).toBeGreaterThan(0)
+    for (const line of lines) expect(line, line).toMatch(/\.p-(dialog-mask|drawer-mask|dialog|drawer-right)/)
+    const phone = prime.slice(prime.indexOf('@media (max-width:767px){\n    .p-dialog-mask'))
+    expect(phone).toContain('.p-dialog-mask,.p-drawer-mask{top:var(--vvt,0)!important;height:var(--vvh,100dvh)!important}')
+    expect(phone).toContain('.p-dialog-mask{align-items:flex-end!important}')
+  })
+
+  it('has the sheet rules (itk-sheet, the action sheet) and the toast rules, all inside the itk-admin layer', () => {
+    for (const part of ['.p-drawer.itk-sheet{', '.itk-action-sheet .p-menu-item-link{min-height:48px}', '.p-toast.p-toast-bottom-center{left:12px;right:12px', '.p-menu-item.itk-danger']) expect(prime, part).toContain(part)
+    expect(prime.trim().startsWith('@layer itk-admin{')).toBe(true)
+    expect(prime.trim().endsWith('}')).toBe(true)
+  })
+})

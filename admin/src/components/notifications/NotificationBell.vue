@@ -8,7 +8,8 @@ import { computed, onBeforeUnmount, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import Drawer from '@/components/ui/Drawer.vue'
 import Icon from '@/components/ui/Icon.vue'
-import Skeleton from '@/components/ui/Skeleton.vue'
+import Skeleton from 'primevue/skeleton'
+import { skeletonRows } from '@/components/ui/skeletonRows.js'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import { useToast } from '@/components/ui/useToast.js'
 import { notes, startPolling, stopPolling, openPanel, closePanel, setUnreadOnly, loadList, markRead, markAllRead } from '@/stores/notifications.js'
@@ -60,7 +61,7 @@ async function readAll() {
         <button type="button" class="btn ghost sm" :disabled="!notes.unread" @click="readAll">{{ t('core.notes_mark_all') }}</button>
       </div>
 
-      <div v-if="notes.loading && !notes.loaded" aria-busy="true"><Skeleton :rows="6" /></div>
+      <div v-if="notes.loading && !notes.loaded" aria-busy="true"><div class="itk-sk" aria-busy="true" :aria-label="t('ui.loading')"><Skeleton v-for="r in skeletonRows(6)" :key="r.key" :width="r.width" :height="r.height" /></div></div>
       <div v-else-if="notes.error" class="alert err-a" role="alert"><Icon name="alert" size="s16" /><span>{{ notes.error }}</span><button type="button" class="btn sm" @click="loadList()">{{ t('core.retry') }}</button></div>
       <EmptyState v-else-if="!notes.items.length" icon="bell" :title="notes.unreadOnly ? t('core.notes_all_read') : t('core.notes_none')" :text="notes.unreadOnly ? t('core.notes_no_unread') : t('core.notes_empty_hint')" />
       <template v-else>

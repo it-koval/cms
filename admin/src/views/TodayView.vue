@@ -8,17 +8,19 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { api } from '@/api/index.js'
 import { app, can, canAnyCol, refreshCounters } from '@/stores/app.js'
 import Icon from '@/components/ui/Icon.vue'
-import Skeleton from '@/components/ui/Skeleton.vue'
+import Skeleton from 'primevue/skeleton'
+import { skeletonRows } from '@/components/ui/skeletonRows.js'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import { useToast } from '@/components/ui/useToast.js'
 import { fmtDT, fmtUpdated, MIGRATED_NOTE } from '@/utils/format.js'
 import { formatDate, t } from '@/i18n/index.js'
 import { workLabel } from '@/composables/requestMeta.js'
 import YandexWebmasterCard from '@/components/today/YandexWebmasterCard.vue'
-import LangTag from '@/components/ui/LangTag.vue'
+import Tag from 'primevue/tag'
+import { tip } from '@/primevue/tip.js'
 import PluginSlot from '@/components/ui/PluginSlot.vue'
 import { pluginWidgets } from '@/plugins/state.js'
-import { isMulti } from '@/utils/locales.js'
+import { isMulti, langName, tag as langTag } from '@/utils/locales.js'
 
 const toast = useToast()
 const multi = computed(() => isMulti())
@@ -141,8 +143,8 @@ async function markSeen(r) {
       <EmptyState icon="today" :title="t('ui.today_none_title')" :text="t('ui.today_none_text')" />
     </div>
     <div v-else-if="!data" class="today" aria-busy="true">
-      <div class="wl"><div class="sheet" style="padding:18px 22px"><Skeleton :rows="5" /></div><div class="sheet" style="padding:18px 22px"><Skeleton :rows="4" /></div></div>
-      <div class="sheet" style="padding:18px 22px"><Skeleton :rows="4" /></div>
+      <div class="wl"><div class="sheet" style="padding:18px 22px"><div class="itk-sk" aria-busy="true" :aria-label="t('ui.loading')"><Skeleton v-for="r in skeletonRows(5)" :key="r.key" :width="r.width" :height="r.height" /></div></div><div class="sheet" style="padding:18px 22px"><div class="itk-sk" aria-busy="true" :aria-label="t('ui.loading')"><Skeleton v-for="r in skeletonRows(4)" :key="r.key" :width="r.width" :height="r.height" /></div></div></div>
+      <div class="sheet" style="padding:18px 22px"><div class="itk-sk" aria-busy="true" :aria-label="t('ui.loading')"><Skeleton v-for="r in skeletonRows(4)" :key="r.key" :width="r.width" :height="r.height" /></div></div>
     </div>
 
     <div v-else :class="['today', { one: !showAside }]">
@@ -154,7 +156,7 @@ async function markSeen(r) {
             <template v-if="awaiting.length">
               <router-link v-for="u in awaiting" :key="u.kind + u.id + u.locale" class="row-i" :to="u.to">
                 <span class="pdot"><span class="pmark" aria-hidden="true"><i /></span></span>
-                <span class="main-c"><span class="ttl">{{ u.title }}</span><LangTag v-if="multi && u.locale" :code="u.locale" /><br><span class="meta">{{ t('ui.today_sent', { kind: u.pageKind, when: fmtUpdated(u.at), by: u.by }) }}</span></span>
+                <span class="main-c"><span class="ttl">{{ u.title }}</span><Tag v-if="multi && u.locale" class="lg" severity="secondary" v-tooltip="tip(langName(u.locale))"><span aria-hidden="true">{{ langTag(u.locale) }}</span><span class="sr"> ({{ langName(u.locale) }})</span></Tag><br><span class="meta">{{ t('ui.today_sent', { kind: u.pageKind, when: fmtUpdated(u.at), by: u.by }) }}</span></span>
                 <span class="btn sm go-btn">{{ t('ui.today_view') }}</span>
               </router-link>
             </template>
@@ -171,7 +173,7 @@ async function markSeen(r) {
                 <router-link class="rl" :to="'/requests/' + r.id">
                   <span class="dot-new" aria-hidden="true" />
                   <span class="main-c">
-                    <span class="ttl num">{{ r.phone }}</span><LangTag v-if="multi && r.locale" :code="r.locale" /><br>
+                    <span class="ttl num">{{ r.phone }}</span><Tag v-if="multi && r.locale" class="lg" severity="secondary" v-tooltip="tip(langName(r.locale))"><span aria-hidden="true">{{ langTag(r.locale) }}</span><span class="sr"> ({{ langName(r.locale) }})</span></Tag><br>
                     <span class="meta">{{ [r.city, r.place].filter(Boolean).join(' · ') }}</span>
                     <span v-if="r.note" class="meta note">{{ t('ui.today_note_quote', { text: r.note }) }}</span>
                   </span>
@@ -198,14 +200,14 @@ async function markSeen(r) {
           <div class="sheet list">
             <ul v-if="multi && localeCounts.length" class="t-locale-counts">
               <li v-for="[code, counts] in localeCounts" :key="code">
-                <LangTag :code="code" />
+                <Tag class="lg" severity="secondary" v-tooltip="tip(langName(code))"><span aria-hidden="true">{{ langTag(code) }}</span><span class="sr"> ({{ langName(code) }})</span></Tag>
                 <span>{{ t('ui.today_locale_counts', { pages: counts.pages.count, records: counts.collections.count, drafts: counts.pages.unpublished + counts.collections.unpublished }) }}</span>
               </li>
             </ul>
             <template v-if="unpubList.length">
               <router-link v-for="u in unpubShown" :key="[u.kind, u.id, u.locale].join(':')" class="row-i" :to="u.to">
                 <span class="pdot"><span class="pmark" aria-hidden="true"><i /></span></span>
-                <span class="main-c"><span class="ttl">{{ u.title }}</span><LangTag v-if="multi && u.locale" :code="u.locale" /><span v-if="u.awaiting" class="chip warn wait-c">{{ t('ui.today_waiting_chip') }}</span><br><span class="meta">{{ unpubMeta(u) }}</span></span>
+                <span class="main-c"><span class="ttl">{{ u.title }}</span><Tag v-if="multi && u.locale" class="lg" severity="secondary" v-tooltip="tip(langName(u.locale))"><span aria-hidden="true">{{ langTag(u.locale) }}</span><span class="sr"> ({{ langName(u.locale) }})</span></Tag><span v-if="u.awaiting" class="chip warn wait-c">{{ t('ui.today_waiting_chip') }}</span><br><span class="meta">{{ unpubMeta(u) }}</span></span>
                 <span class="go"><Icon name="chevR" /></span>
               </router-link>
               <button v-if="unpubList.length > UNPUB_LIMIT" type="button" class="all" @click="showAllUnpub = !showAllUnpub">
@@ -232,7 +234,7 @@ async function markSeen(r) {
           <div class="sheet list">
             <router-link v-for="r in recentList" :key="r.to" class="row-i" :to="r.to">
               <span class="ok"><Icon name="check" size="s16" /></span>
-              <span class="main-c"><span class="ttl" style="font-weight:520">{{ r.label }}</span><LangTag v-if="multi && r.locale" :code="r.locale" /></span>
+              <span class="main-c"><span class="ttl" style="font-weight:520">{{ r.label }}</span><Tag v-if="multi && r.locale" class="lg" severity="secondary" v-tooltip="tip(langName(r.locale))"><span aria-hidden="true">{{ langTag(r.locale) }}</span><span class="sr"> ({{ langName(r.locale) }})</span></Tag></span>
               <span class="when">{{ fmtDT(r.at) }}</span>
             </router-link>
             <div v-if="!recentList.length" class="empty" style="padding:26px"><p>{{ t('ui.today_recent_empty') }}</p></div>

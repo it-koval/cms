@@ -13,8 +13,16 @@
 // A PHONE shows one column at a time (the tabs above the cards) and a card moves with «Переместить» (a list of columns), not with drag or the arrows.
 // EVENTS     move({ item, from, to }) — `from` and `to` are column values; the order inside a column is not kept by the board
 import { computed, reactive, ref } from 'vue'
+import Badge from 'primevue/badge'
+import Button from 'primevue/button'
+import Tab from 'primevue/tab'
+import TabList from 'primevue/tablist'
+import TabPanel from 'primevue/tabpanel'
+import TabPanels from 'primevue/tabpanels'
+import Tabs from 'primevue/tabs'
+import ActionMenu from './ActionMenu.vue'
 import Icon from './Icon.vue'
-import Popover from './Popover.vue'
+import { tip } from '@/primevue/tip.js'
 import { vp } from '@/utils/viewport.js'
 import { t } from '@/i18n/index.js'
 
@@ -50,11 +58,12 @@ const curTab = computed(() => {
   const first = cols.value.find((c) => cards(c).length) || cols.value[0]
   return first ? first.value : ''
 })
-const showCol = (col) => !vp.phone || col.value === curTab.value
-const mv = reactive({ open: false, item: null, anchor: null })
-function openMove(item, ev) { mv.item = item; mv.anchor = ev.currentTarget; mv.open = true }
-const targets = computed(() => (mv.item ? props.columns.filter((c) => String(c.value) !== String(props.columnOf(mv.item) ?? '')) : []))
-function moveTo(c) { if (mv.item) put(mv.item, String(c.value)); mv.open = false }
+const mv = reactive({ item: null })
+const moveMenu = ref(null)
+// the «Переместить» sheet (ActionMenu: a bottom sheet on a phone): one row per column the card may go to; choosing one moves the card and ActionMenu closes itself
+const moveModel = computed(() => (mv.item ? props.columns.filter((c) => String(c.value) !== String(props.columnOf(mv.item) ?? '')) : [])
+  .map((c) => ({ label: t('ui.kanban_to_column', { column: c.label }), icon: 'chevR', command: () => put(mv.item, String(c.value)) })))
+function openMove(item, ev) { mv.item = item; moveMenu.value?.toggle(ev) }
 
 /* ---------- moving ---------- */
 function put(item, to) {
@@ -111,51 +120,66 @@ const onEnd = () => { drag.id = ''; drag.over = '' }
 </script>
 
 <template>
-  <div class="kb" role="group" :aria-label="ariaLabel" @dragend="onEnd">
-    <div v-if="vp.phone" class="kb-tabs" role="tablist" :aria-label="ariaLabel">
-      <button v-for="col in cols" :key="col.value" type="button" role="tab" :aria-selected="curTab === col.value" :class="['kb-tab', { on: curTab === col.value }]" @click="tab = col.value">
-        {{ col.label }}<span class="kb-n num">{{ cards(col).length }}</span>
-      </button>
-    </div>
-    <section
-      v-for="col in cols" v-show="showCol(col)" :key="col.value" :class="['kb-col', 'tone-' + (col.tone || col.value), { over: drag.over === col.value }]" :aria-label="`${col.label}: ${cards(col).length}`"
-      @dragover="onColOver($event, col)" @dragleave="drag.over === col.value && !$event.currentTarget.contains($event.relatedTarget) && (drag.over = '')" @drop="onDrop($event, col)"
-    >
-      <header class="kb-h">
-        <slot name="colhead" :column="col" :count="cards(col).length"><b>{{ col.label }}</b></slot>
-        <span class="kb-n num">{{ cards(col).length }}</span>
-      </header>
-      <ul class="kb-l">
-        <li
-          v-for="item in cards(col)" :key="idOf(item)" :class="['kb-card', { dragging: drag.id === idOf(item), still: lockOf(item) !== true }]" :draggable="!disabled && lockOf(item) === true"
-          @dragstart="onDragStart($event, item)" @keydown="onCardKey($event, item)"
+  <!-- a phone: Tabs (the tab per column) with the cards of the column in its TabPanel; from 768 px a plain row of columns (the same <section> in a <div>) -->
+  <component
+    :is="vp.phone ? Tabs : 'div'" class="kb" role="group" :aria-label="ariaLabel" v-bind="vp.phone ? { value: curTab, 'onUpdate:value': (v) => (tab = v) } : {}" @dragend="onEnd"
+  >
+    <TabList v-if="vp.phone" class="kb-tabs" :pt="{ tabList: { 'aria-label': ariaLabel } }">
+      <Tab v-for="col in cols" :key="col.value" :value="col.value" class="kb-tab">
+        {{ col.label }}<Badge :value="cards(col).length" severity="secondary" class="kb-n num" />
+      </Tab>
+    </TabList>
+    <component :is="vp.phone ? TabPanels : 'div'" class="kb-cols">
+      <component :is="vp.phone ? TabPanel : 'div'" v-for="col in cols" :key="col.value" :class="{ 'kb-slot': !vp.phone }" v-bind="vp.phone ? { value: col.value } : {}">
+        <section
+          :class="['kb-col', 'tone-' + (col.tone || col.value), { over: drag.over === col.value }]" :aria-label="`${col.label}: ${cards(col).length}`"
+          @dragover="onColOver($event, col)" @dragleave="drag.over === col.value && !$event.currentTarget.contains($event.relatedTarget) && (drag.over = '')" @drop="onDrop($event, col)"
         >
-          <div class="kb-body"><slot name="card" :item="item" :column="col" /></div>
-          <div v-if="!disabled && lockOf(item) === true && vp.phone" class="kb-mv kb-mv-ph">
-            <button type="button" class="btn sm" :aria-label="t('ui.move_label', { name: label(item) })" aria-haspopup="menu" @click="openMove(item, $event)"><Icon name="swap" size="s16" />{{ t('ui.kanban_move') }}</button>
-          </div>
-          <div v-else-if="!disabled && lockOf(item) === true" class="kb-mv">
-            <button type="button" class="btn ghost icon sm" :disabled="!hasSide(item, -1)" :aria-label="t('ui.kanban_back_label', { name: label(item) })" :title="t('ui.kanban_back_title')" @click="go(item, -1)"><Icon name="chevL" size="s14" /></button>
-            <button type="button" class="btn ghost icon sm" :disabled="!hasSide(item, 1)" :aria-label="t('ui.kanban_next_label', { name: label(item) })" :title="t('ui.kanban_next_title')" @click="go(item, 1)"><Icon name="chevR" size="s14" /></button>
-          </div>
-        </li>
-        <li v-if="!cards(col).length" class="kb-empty">{{ emptyText }}</li>
-      </ul>
-    </section>
-    <Popover v-model:open="mv.open" :anchor="mv.anchor" align="right" :width="240" :label="t('ui.kanban_move_to')">
-      <button v-for="c in targets" :key="c.value" type="button" class="mi" role="menuitem" @click="moveTo(c)"><Icon name="chevR" size="s16" />{{ t('ui.kanban_to_column', { column: c.label }) }}</button>
-    </Popover>
+          <header class="kb-h">
+            <slot name="colhead" :column="col" :count="cards(col).length"><b>{{ col.label }}</b></slot>
+            <Badge :value="cards(col).length" severity="secondary" class="kb-n num" />
+          </header>
+          <ul class="kb-l">
+            <li
+              v-for="item in cards(col)" :key="idOf(item)" :class="['kb-card', { dragging: drag.id === idOf(item), still: lockOf(item) !== true }]" :draggable="!disabled && lockOf(item) === true"
+              @dragstart="onDragStart($event, item)" @keydown="onCardKey($event, item)"
+            >
+              <div class="kb-body"><slot name="card" :item="item" :column="col" /></div>
+              <div v-if="!disabled && lockOf(item) === true && vp.phone" class="kb-mv kb-mv-ph">
+                <Button size="small" variant="outlined" severity="secondary" :aria-label="t('ui.move_label', { name: label(item) })" aria-haspopup="menu" @click="openMove(item, $event)">
+                  <Icon name="swap" size="s16" />{{ t('ui.kanban_move') }}
+                </Button>
+              </div>
+              <div v-else-if="!disabled && lockOf(item) === true" class="kb-mv">
+                <Button v-tooltip.bottom="tip(t('ui.kanban_back_title'))" variant="text" severity="secondary" size="small" :disabled="!hasSide(item, -1)" :aria-label="t('ui.kanban_back_label', { name: label(item) })" @click="go(item, -1)">
+                  <Icon name="chevL" size="s14" />
+                </Button>
+                <Button v-tooltip.bottom="tip(t('ui.kanban_next_title'))" variant="text" severity="secondary" size="small" :disabled="!hasSide(item, 1)" :aria-label="t('ui.kanban_next_label', { name: label(item) })" @click="go(item, 1)">
+                  <Icon name="chevR" size="s14" />
+                </Button>
+              </div>
+            </li>
+            <li v-if="!cards(col).length" class="kb-empty">{{ emptyText }}</li>
+          </ul>
+        </section>
+      </component>
+    </component>
+    <ActionMenu ref="moveMenu" :model="moveModel" :label="t('ui.kanban_move_to')" />
     <div class="sr" role="status" aria-live="polite" aria-atomic="true">{{ live }}</div>
-  </div>
+  </component>
 </template>
 
 <style scoped>
-.kb { display: flex; gap: 12px; align-items: flex-start; padding: 14px; overflow-x: auto; }
+.kb { padding: 14px; overflow-x: auto; }
+.kb-cols { display: flex; gap: 12px; align-items: flex-start; }
+.kb-slot { display: contents; }
+/* the Tabs and TabPanel of PrimeVue bring their own padding and ground: the board has its own */
+.kb :deep(.p-tabpanels), .kb :deep(.p-tabpanel) { padding: 0; background: transparent; }
 .kb-col { flex: 1 1 0; min-width: 250px; background: var(--sheet-2); border: 1px solid var(--hair); border-radius: var(--r-lg); padding: 8px; transition: border-color var(--dur), background var(--dur); }
 .kb-col.over { border-color: var(--cy); background: var(--cy-50); }
 .kb-h { display: flex; align-items: center; gap: 8px; padding: 4px 6px 8px; }
 .kb-h b { font-weight: 650; }
-.kb-n { margin-left: auto; min-width: 24px; padding: 1px 7px; border-radius: 10px; background: #fff; border: 1px solid var(--hair); text-align: center; font-size: var(--t-xs); color: var(--ink-2); }
+.kb-h .kb-n { margin-left: auto; }
 .kb-l { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; min-height: 48px; }
 .kb-card { position: relative; background: #fff; border: 1px solid var(--hair); border-radius: var(--r); padding: 9px 10px 8px; cursor: grab; box-shadow: var(--sh-1); }
 .kb-card:hover, .kb-card:focus-within { border-color: var(--ctl); box-shadow: var(--sh-2); }
@@ -164,18 +188,20 @@ const onEnd = () => { drag.id = ''; drag.over = '' }
 .kb-body { min-width: 0; }
 .kb-mv { display: flex; justify-content: flex-end; gap: 2px; margin-top: 4px; opacity: 0; transition: opacity var(--dur); }
 .kb-card:hover .kb-mv, .kb-card:focus-within .kb-mv { opacity: 1; }
-.kb-mv .btn { color: var(--ink-2); }
-/* the layered rule `.btn.ghost.icon[disabled]` (base.css) used to win here by specificity: an arrow that cannot move any further stays quiet */
-.kb-mv .btn.ghost.icon[disabled] { color: var(--ink-3); }
+.kb-mv .p-button { color: var(--ink-2); }
+/* an arrow that cannot move any further stays quiet */
+.kb-mv .p-button:disabled { color: var(--ink-3); }
 .kb-empty { padding: 14px 8px; text-align: center; font-size: var(--t-sm); color: var(--ink-3); border: 1px dashed var(--hair); border-radius: var(--r); }
 @media (hover: none) { .kb-mv { opacity: 1; } }
-@media (max-width: 767px) { .kb { flex-direction: column; } .kb-col { width: 100%; min-width: 0; } }
-.kb-tabs { align-self: stretch; display: flex; gap: 6px; overflow-x: auto; flex: none; max-width: 100%; padding-bottom: 2px; scrollbar-width: none; }
-.kb-tab { flex: 1 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 14px; border: 1px solid var(--hair); border-radius: var(--r); background: #fff; font-weight: 580; color: var(--ink-2); white-space: nowrap; }
-.kb-tab.on { background: var(--cy-50); border-color: var(--cy); color: var(--cy-dd); font-weight: 650; }
+@media (max-width: 767px) { .kb-cols { flex-direction: column; } .kb-col { width: 100%; min-width: 0; } }
+.kb-tabs { align-self: stretch; max-width: 100%; margin-bottom: 8px; }
+.kb-tab { gap: 8px; min-height: 44px; padding: 0 14px; font-weight: 580; white-space: nowrap; }
+.kb-tab[aria-selected="true"] { font-weight: 650; }
+.kb-tab .kb-n { margin-left: 8px; }
 .kb-mv.kb-mv-ph { opacity: 1; justify-content: flex-start; margin-top: 8px; }
 @media (max-width: 767px) {
-  .kb { padding: 12px; gap: 10px; }
+  .kb { padding: 12px; }
+  .kb-cols { gap: 10px; }
   .kb-card { cursor: default; }
   .kb-h { display: none; } /* the tab above names the column */
 }

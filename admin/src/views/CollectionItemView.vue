@@ -19,7 +19,8 @@ import LanguageSelect from '@/components/ui/LanguageSelect.vue'
 import StatusChip from '@/components/ui/StatusChip.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import ReadOnlyNote from '@/components/ui/ReadOnlyNote.vue'
-import Skeleton from '@/components/ui/Skeleton.vue'
+import Skeleton from 'primevue/skeleton'
+import { skeletonRows } from '@/components/ui/skeletonRows.js'
 import { useConfirm } from '@/components/ui/useConfirm.js'
 import { useToast } from '@/components/ui/useToast.js'
 import CatalogCard from '@/components/collections/CatalogCard.vue'
@@ -563,7 +564,7 @@ const pickLang = (code) => switchContentLocale(code)
 
     <div v-else class="prod-form">
       <div class="sheet">
-        <div v-if="loading || !draft" class="cl-sk"><Skeleton :rows="9" /></div>
+        <div v-if="loading || !draft" class="cl-sk"><div class="itk-sk" aria-busy="true" :aria-label="t('ui.loading')"><Skeleton v-for="r in skeletonRows(9)" :key="r.key" :width="r.width" :height="r.height" /></div></div>
         <template v-else>
           <EditConflict v-if="saver.conflict.value" class="cl-note" what="item" :current="saver.conflict.value" @show="choose(showNewVersion)" @keep="choose(keepMine)" :busy="choosing" />
           <ReadOnlyNote v-if="!canEdit" class="cl-note" :what="t('collections.iv_readonly_what', { title: cfg.title })" />
@@ -614,7 +615,7 @@ const pickLang = (code) => switchContentLocale(code)
       <aside class="cl-aside" :aria-label="t('collections.iv_aside')">
         <div class="sheet cl-aside-sheet">
           <div class="cl-aside-t">{{ L.asideTitle }}</div>
-          <Skeleton v-if="loading || !draft" :rows="4" />
+          <div v-if="loading || !draft" class="itk-sk" aria-busy="true" :aria-label="t('ui.loading')"><Skeleton v-for="r in skeletonRows(4)" :key="r.key" :width="r.width" :height="r.height" /></div>
           <template v-else>
             <CatalogCard :cfg="cfg" :data="draft" />
             <p class="muted cl-hint">{{ L.asideHint }}</p>

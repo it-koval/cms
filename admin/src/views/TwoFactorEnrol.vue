@@ -3,7 +3,7 @@
 // the admin does not start, the server refuses everything but /admin/api/2fa. When the factor is on and the recovery codes are saved, the page reloads into the admin.
 import { boot, logoutUrl } from '@/api/http.js'
 import TwoFactorPanel from '@/components/profile/TwoFactorPanel.vue'
-import ToastHost from '@/components/ui/ToastHost.vue'
+import AppOverlays from '@/components/ui/AppOverlays.vue'
 import { t } from '@/i18n/index.js'
 
 const site = (boot().site && boot().site.name) || 'ITK CMS'
@@ -20,7 +20,7 @@ const done = () => window.location.reload()
       <TwoFactorPanel forced @done="done" />
       <a class="enrol-out muted" :href="logoutUrl()">{{ t('core.nav_logout') }}</a>
     </div>
-    <ToastHost />
+    <AppOverlays />
   </main>
 </template>
 

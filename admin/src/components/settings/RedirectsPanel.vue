@@ -8,7 +8,8 @@ import { api } from '@/api/index.js'
 import Icon from '@/components/ui/Icon.vue'
 import Modal from '@/components/ui/Modal.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
-import Skeleton from '@/components/ui/Skeleton.vue'
+import Skeleton from 'primevue/skeleton'
+import { skeletonRows } from '@/components/ui/skeletonRows.js'
 import { useToast } from '@/components/ui/useToast.js'
 import { useConfirm } from '@/components/ui/useConfirm.js'
 import { usePageOptions } from '@/components/form/usePageOptions.js'
@@ -164,7 +165,7 @@ async function remove(r) {
       <button type="button" class="btn primary" @click="openNew"><Icon name="plus" size="s16" />{{ t('integrations.btn_add') }}</button>
     </div>
 
-    <div v-if="loading" class="rd-pad"><Skeleton :rows="4" /></div>
+    <div v-if="loading" class="rd-pad"><div class="itk-sk" aria-busy="true" :aria-label="t('ui.loading')"><Skeleton v-for="r in skeletonRows(4)" :key="r.key" :width="r.width" :height="r.height" /></div></div>
     <div v-else-if="loadError" class="rd-pad"><div class="alert err-a"><Icon name="alert" size="s16" /><span>{{ loadError }}</span><button type="button" class="btn sm" @click="load">{{ t('integrations.btn_retry') }}</button></div></div>
     <table v-else-if="shown.length" class="t t-stack" :aria-label="t('integrations.rd_table_aria')">
       <thead><tr><th v-if="multi" class="rd-lg">{{ t('integrations.language') }}</th><th>{{ t('integrations.rd_col_old') }}</th><th>{{ t('integrations.rd_col_new') }}</th><th>{{ t('integrations.rd_col_type') }}</th><th>{{ t('integrations.rd_col_added') }}</th><th><span class="sr">{{ t('integrations.actions') }}</span></th></tr></thead>

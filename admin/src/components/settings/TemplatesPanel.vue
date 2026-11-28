@@ -5,7 +5,8 @@ import { computed, onMounted, ref } from 'vue'
 import { api } from '@/api/index.js'
 import { app } from '@/stores/app.js'
 import Icon from '@/components/ui/Icon.vue'
-import Skeleton from '@/components/ui/Skeleton.vue'
+import Skeleton from 'primevue/skeleton'
+import { skeletonRows } from '@/components/ui/skeletonRows.js'
 import { placementText, templateFields, templatesFor } from '@/schema/templates.js'
 import { t } from '@/i18n/index.js'
 
@@ -30,7 +31,7 @@ const listingOf = (t) => (t.listing ? t.listing.label : '')
 <template>
   <div>
     <p class="tp-note"><Icon name="info" size="s16" /><span>{{ t('settings.templates_note') }}</span></p>
-    <div v-if="!counts" class="sheet set-sec" aria-busy="true"><Skeleton :rows="5" /></div>
+    <div v-if="!counts" class="sheet set-sec" aria-busy="true"><div class="itk-sk" aria-busy="true" :aria-label="t('ui.loading')"><Skeleton v-for="r in skeletonRows(5)" :key="r.key" :width="r.width" :height="r.height" /></div></div>
     <template v-else>
       <section>
         <article v-for="tpl in all" :key="tpl.key" class="sheet set-sec tp-card">

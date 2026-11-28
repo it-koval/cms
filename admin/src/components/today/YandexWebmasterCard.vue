@@ -4,7 +4,8 @@
 import { computed, onMounted, ref } from 'vue'
 import { api } from '@/api/index.js'
 import Icon from '@/components/ui/Icon.vue'
-import Skeleton from '@/components/ui/Skeleton.vue'
+import Skeleton from 'primevue/skeleton'
+import { skeletonRows } from '@/components/ui/skeletonRows.js'
 import { useConfirm } from '@/components/ui/useConfirm.js'
 import { useToast } from '@/components/ui/useToast.js'
 import { fmtD, fmtUpdated } from '@/utils/format.js'
@@ -101,7 +102,7 @@ async function disconnect() {
         <Icon name="warn" size="s16" /><div class="grow">{{ loadError }}</div>
         <button type="button" class="btn sm" @click="load">{{ t('ui.retry') }}</button>
       </div>
-      <Skeleton v-else-if="!status" :rows="3" />
+      <div v-else-if="!status" class="itk-sk" aria-busy="true" :aria-label="t('ui.loading')"><Skeleton v-for="r in skeletonRows(3)" :key="r.key" :width="r.width" :height="r.height" /></div>
 
       <template v-else>
         <div v-if="connected" class="ym-bar">
