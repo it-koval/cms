@@ -115,10 +115,12 @@ function openMenu(row, e) {
 /* ---------- announcing and focus ---------- */
 const live = ref('')
 const root = ref(null)
-let focusAfter = null // { id, dir, at } — after the parent gives the new tree back, the focus returns to what was pressed (a save that failed leaves it; it expires)
-watch(() => props.nodes, async () => {
-  if (!focusAfter) return
+let focusAfter = null // { id, dir, at, ready } — after the parent gives the new tree back (and is enabled again), the focus returns to what was pressed (a save that failed leaves it; it expires)
+// A parent that saves the move disables the tree while it waits (`disabled`): a disabled button cannot take the focus, and the browser drops the focus of a button that becomes disabled.
+// So the new tree only marks the focus as ready, and it goes back when the tree is enabled (D6 of the browser acceptance: after Alt + arrow the focus was lost on the page tree).
+async function restoreFocus() {
   const f = focusAfter
+  if (!f || !f.ready || props.disabled) return
   focusAfter = null
   if (Date.now() - f.at > 8000) return
   reveal(f.id)
@@ -126,9 +128,11 @@ watch(() => props.nodes, async () => {
   const row = root.value && root.value.querySelector(`[data-id="${CSS.escape(String(f.id))}"]`)
   if (!row) return
   const pressed = f.dir && row.querySelector(`[data-dir="${f.dir}"]:not([disabled])`)
-  const target = pressed || row.querySelector('[data-sort-handle]')
+  const target = pressed || row.querySelector('[data-sort-handle]:not([disabled])')
   if (target) target.focus({ preventScroll: false })
-})
+}
+watch(() => props.nodes, () => { if (focusAfter) focusAfter.ready = true; restoreFocus() })
+watch(() => props.disabled, restoreFocus)
 function describe(result) {
   const at = T.find(result.nodes, result.id, opts.value)
   if (!at) return ''
@@ -146,7 +150,7 @@ function commit(id, r, dir = '') {
   if (r.same) return false
   const at = T.find(r.nodes, id, opts.value)
   live.value = describe({ nodes: r.nodes, id })
-  focusAfter = { id, dir, at: Date.now() }
+  focusAfter = { id, dir, at: Date.now(), ready: false }
   emit('move', { id, node: at ? at.node : null, parentId: r.to.parentId, index: r.to.index, from: r.from, to: r.to, nodes: r.nodes, groups: T.groupsOf(r) })
   return true
 }

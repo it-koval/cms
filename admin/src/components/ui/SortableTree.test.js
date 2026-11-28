@@ -2,7 +2,7 @@
 // SPEC 13.3 I15, 13.6 У1: the tree of pages. The handle moves a node with a mouse or a finger (zones before / inside / after), Alt + arrows move it from the keyboard,
 // a phone has «Переместить» (two touches), the home page cannot be passed, and every move reaches the parent as ONE event whose payload (treeOps.payload) is the list the server gets.
 // jsdom has no layout: rows are 40 px apart in display order (height 36).
-import { h } from 'vue'
+import { h, nextTick, ref } from 'vue'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { mountWithPrimeVue } from '@/test/mountWithPrimeVue.js'
 import { resetAll, settle } from '@/test/overlayKit.js'
@@ -268,5 +268,36 @@ describe('autoscroll', () => {
     expect(box.scrollTop).toBeGreaterThan(0)
     ptr(window, 'pointerup', { y: 195 })
     await settle()
+  })
+})
+
+describe('focus after a keyboard move (D6)', () => {
+  it('Alt + ↓ on a tree that the parent disables while it saves: the focus is back on the row of the moved page when it is enabled again', async () => {
+    const nodes = ref(tree())
+    const busy = ref(false)
+    mounted = await mountWithPrimeVue({
+      render: () => h(SortableTree, {
+        nodes: nodes.value, disabled: busy.value, label: (n) => n.title, locked: (n) => n.id === 'home',
+        onMove: async (e) => {
+          busy.value = true
+          await nextTick()
+          nodes.value = e.nodes // the page list comes back from the server
+          await new Promise((r) => setTimeout(r, 20))
+          busy.value = false
+        },
+      }),
+    }, { overlays: true })
+    await settle()
+    const el = grip(mounted.root, 'a')
+    el.focus()
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true, cancelable: true }))
+    await settle()
+    await new Promise((r) => setTimeout(r, 60))
+    await settle()
+    const ids = [...mounted.root.querySelectorAll('.st-item')].map((li) => li.getAttribute('data-id'))
+    expect(ids.indexOf('a')).toBeGreaterThan(ids.indexOf('b')) // it moved
+    const active = document.activeElement
+    expect(active.closest('.st-item')?.getAttribute('data-id')).toBe('a') // on the row of the moved page (the button of the pressed direction, or its handle), not on body
+    expect(active.disabled).toBe(false)
   })
 })

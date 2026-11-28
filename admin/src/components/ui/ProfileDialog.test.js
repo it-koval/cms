@@ -64,18 +64,30 @@ it('the cross of the header is the same guarded way out', async () => {
   expect(props.open).toBe(true)
 })
 
-it('the fields of the password change show their text on request (toggleMask) and take the autocomplete hints', async () => {
+it('the fields of the password change take the autocomplete hints and show their text on request with a real button (aria-pressed, named, reachable by keyboard)', async () => {
   await open()
   ;[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === t('ui.profile_pw_change')).click(); await settle()
   for (const [id, hint] of [['pf-pw-current', 'current-password'], ['pf-pw-new', 'new-password'], ['pf-pw-repeat', 'new-password']]) {
     const input = document.getElementById(id)
     expect(input.getAttribute('autocomplete')).toBe(hint)
     expect(input.type).toBe('password')
-    const toggle = input.closest('.p-password').querySelector('svg, i, [data-pc-section=maskicon], [data-pc-section=unmaskicon]')
+    const toggle = input.closest('.pwf').querySelector('button.pwf-toggle')
     expect(toggle, id).toBeTruthy()
-    toggle.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    expect(toggle.tagName).toBe('BUTTON')
+    expect(toggle.getAttribute('tabindex')).not.toBe('-1')
+    expect(toggle.getAttribute('aria-pressed')).toBe('false')
+    expect(toggle.getAttribute('aria-label')).toBe(t('primevue.aria_password_show'))
+    toggle.focus() // the keyboard: a native button takes Enter and Space as a click
+    expect(document.activeElement).toBe(toggle)
+    toggle.click()
     await settle()
     expect(input.type, id).toBe('text')
+    expect(toggle.getAttribute('aria-pressed')).toBe('true')
+    expect(toggle.getAttribute('aria-label')).toBe(t('primevue.aria_password_hide'))
+    toggle.click()
+    await settle()
+    expect(input.type, id).toBe('password')
+    expect(toggle.getAttribute('aria-pressed')).toBe('false')
   }
 })
 

@@ -102,6 +102,8 @@ const templateSelect = computed(() => templateOptions.value.map((c) => ({ value:
 const parentSelect = computed(() => [
   ...(topOk.value ? [{ value: '', label: t('pages.parent_none') }] : []),
   ...parentOptions.value.map((o) => ({ value: o.p.id, label: o.p.title, lvl: o.lvl })),
+  // the saved parent may not be a choice any more (the home page, or a page the template no longer fits under): the select names it instead of showing a blank
+  ...(parent.value && !parentOptions.value.some((o) => o.p.id === parent.value) ? [{ value: parent.value, label: (props.pages.find((x) => x.id === parent.value) || {}).title || parent.value }] : []),
 ])
 function onUrlBlur() { url.value = normalizeUrl(url.value) }
 

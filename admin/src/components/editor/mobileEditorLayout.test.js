@@ -57,6 +57,58 @@ describe('phone', () => {
     expect(rows[1].querySelector('[role=group][aria-label]')).not.toBeNull()
   })
 
+  it('shows the state of the page as a colored dot with a name and a tooltip, not as a word that takes the width of the page name (D4)', async () => {
+    vp.phone = true
+    setLanguages({ main: 'ru', list: [{ code: 'ru' }] }) // one language: no language select, the dot is the only mark of the state
+    const root = await mount(editor({ status: 'published' }))
+    const first = root.querySelectorAll('.p-toolbar')[0]
+    const dot = first.querySelector('.pg-t .st-dot')
+    expect(dot).not.toBeNull()
+    expect(dot.getAttribute('role')).toBe('img')
+    expect(dot.getAttribute('aria-label')).toBe(t('editor.state_published'))
+    expect(dot.getAttribute('data-state')).toBe('published')
+    expect(first.querySelector('.pg-t').textContent.trim()).toBe('Название страницы') // the name is alone in the row: no «Опубликована» next to it
+    expect(first.querySelector('.pg-sw').getAttribute('aria-label')).toContain(t('editor.state_published')) // the button names the state for a screen reader too
+    expect(first.querySelector('.pg-sub')).toBeNull()
+  })
+
+  it('the dot follows the save state while it is busy, and the draft and the awaiting states', async () => {
+    vp.phone = true
+    setLanguages({ main: 'ru', list: [{ code: 'ru' }] })
+    for (const [extra, state] of [[{ status: 'draft' }, 'draft'], [{ status: 'published', save: 'busy' }, 'busy'], [{ status: 'draft', awaiting: { by: 'A' } }, 'awaiting']]) {
+      const root = await mount(editor(extra))
+      expect(root.querySelector('.pg-t .st-dot').getAttribute('data-state')).toBe(state)
+      mounted.unmount(); mounted = null; document.body.innerHTML = ''
+    }
+  })
+
+  it('a multilingual site has no .st-dot for the state (the .ls-dot of the language select says it); a save in progress or failed still gets it (D4)', async () => {
+    vp.phone = true // beforeEach: two languages
+    let root = await mount(editor({ status: 'published' }))
+    expect(root.querySelector('.st-dot')).toBeNull()
+    expect(root.querySelector('.pg-sw').getAttribute('aria-label')).toContain(t('editor.state_published')) // the state stays in the aria-label of the name button
+    mounted.unmount(); mounted = null; document.body.innerHTML = ''
+    root = await mount(editor({ status: 'published', save: 'error' }))
+    expect(root.querySelector('.st-dot').getAttribute('data-state')).toBe('error')
+  })
+
+  it('the .st-dot palette is the one of .ls-dot: published green, changes magenta, draft a magenta ring', () => {
+    const css = readFileSync('src/components/editor/EditorTopBar.vue', 'utf8')
+    expect(css).toMatch(/\.st-dot\[data-state="changed"\] \{ background: var\(--mag\)/)
+    expect(css).toMatch(/\.st-dot\[data-state="draft"\] \{[^}]*border: 1\.5px solid var\(--mag\)/)
+    expect(css).toMatch(/\.st-dot \{[^}]*background: var\(--green\)/)
+  })
+
+  it('the page name wraps to two lines on a phone (the second line is free) and is one line with an ellipsis from 768 px (D4)', () => {
+    const css = readFileSync('src/components/editor/EditorTopBar.vue', 'utf8')
+    const base = css.match(/\n\.pg-t b \{([^}]*)\}/)[1]
+    expect(base).toContain('white-space: normal')
+    expect(base).toContain('-webkit-line-clamp: 2')
+    expect(base).toContain('overflow: hidden')
+    expect(base).toContain('word-break: break-word')
+    expect(css).toMatch(/@media \(min-width: 768px\) \{\s*\.pg-t b \{[^}]*white-space: nowrap/)
+  })
+
   it('the switch «Форма | Предпросмотр» is two toggle buttons with aria-pressed, and picking the picked one again sends nothing', async () => {
     vp.phone = true
     const root = await mount(editor())

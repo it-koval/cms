@@ -52,3 +52,46 @@ describe('prime.css: overlays and menu links', () => {
     expect(prime.trim().endsWith('}')).toBe(true)
   })
 })
+
+// D1 of the browser acceptance: a PrimeVue Button drawn as <a> kept the link color of base.css (the label took the color of the button ground).
+describe('prime.css: a Button drawn as a link', () => {
+  const base = readFileSync('src/styles/base.css', 'utf8')
+  const layers = readFileSync('src/styles/layers.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+
+  it('gives the color and the underline back to the layer of PrimeVue for every state, in the itk-admin layer', () => {
+    const rule = prime.match(/a\.p-button,a\.p-button:hover,a\.p-button:visited,a\.p-button:focus-visible\{([^}]*)\}/)
+    expect(rule).not.toBeNull()
+    expect(rule[1]).toContain('color:revert-layer')
+    expect(rule[1]).not.toContain('text-decoration') // revert-layer would bring back the browser underline (D1 side effect)
+  })
+
+  it('draws no underline on a button drawn as a link, except the link variant', () => {
+    const rule = prime.match(/a\.p-button:not\(\.p-button-link\)\{([^}]*)\}/)
+    expect(rule).not.toBeNull()
+    expect(rule[1]).toContain('text-decoration:none')
+  })
+
+  it('is effective: the global link rules and this one are in itk-admin, which comes after primevue, and a.p-button is more specific than a:hover', () => {
+    expect(layers).toMatch(/@layer itk-reset, primevue, itk-admin/)
+    expect(base).toMatch(/\na\{color:/)
+    expect(base).toMatch(/\na:hover\{color:/)
+  })
+
+  it('every <a> button of the views is a Button of PrimeVue (as="a"), so the rule reaches it; the Call button of a request is one', () => {
+    const source = readFileSync('src/components/requests/RequestDetails.vue', 'utf8')
+    expect(source).toMatch(/<Button v-if="tel" as="a" class="rd-call" :href="'tel:' \+ tel"/)
+  })
+})
+
+// D9 of the browser acceptance: the focusable combobox of a Select (its label) is as high as the field, 44 px on a phone: it sat inside the 1 px border and measured 42.
+describe('prime.css: the combobox of a Select is as high as the field', () => {
+  it('sets the line-height of the Select label to the field height and takes the two borders back with the margin', () => {
+    expect(prime).toMatch(/\.p-select-label\{margin-block:-1px;line-height:var\(--itk-field-h\)\}/)
+  })
+
+  it('the field height is 44 px on a phone and a touch tablet and 36 px with a mouse, and the root of the Select takes the same min-height', () => {
+    expect(tokens).toMatch(/--itk-field-h:44px/)
+    expect(tokens).toMatch(/--itk-field-h:36px/)
+    expect(prime).toMatch(/\.p-select,[^{]*\{min-height:var\(--itk-field-h\)/)
+  })
+})

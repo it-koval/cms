@@ -126,7 +126,7 @@ const onEnd = () => { drag.id = ''; drag.over = '' }
   >
     <TabList v-if="vp.phone" class="kb-tabs" :pt="{ tabList: { 'aria-label': ariaLabel } }">
       <Tab v-for="col in cols" :key="col.value" :value="col.value" class="kb-tab">
-        {{ col.label }}<Badge :value="cards(col).length" severity="secondary" class="kb-n num" />
+        <span class="kb-tl">{{ col.label }}</span><Badge :value="cards(col).length" severity="secondary" class="kb-n num" />
       </Tab>
     </TabList>
     <component :is="vp.phone ? TabPanels : 'div'" class="kb-cols">
@@ -193,11 +193,18 @@ const onEnd = () => { drag.id = ''; drag.over = '' }
 .kb-mv .p-button:disabled { color: var(--ink-3); }
 .kb-empty { padding: 14px 8px; text-align: center; font-size: var(--t-sm); color: var(--ink-3); border: 1px dashed var(--hair); border-radius: var(--r); }
 @media (hover: none) { .kb-mv { opacity: 1; } }
-@media (max-width: 767px) { .kb-cols { flex-direction: column; } .kb-col { width: 100%; min-width: 0; } }
+/* a phone: the column is the whole width of the card. Its parent is the TabPanel of PrimeVue, a flex child of .kb-cols: with align-items:flex-start it shrank to the width of its content (212 px) */
+@media (max-width: 767px) { .kb-cols { flex-direction: column; align-items: stretch; } .kb-cols > :deep(*) { width: 100%; min-width: 0; } .kb-col { width: 100%; min-width: 0; } }
 .kb-tabs { align-self: stretch; max-width: 100%; margin-bottom: 8px; }
-.kb-tab { gap: 8px; min-height: 44px; padding: 0 14px; font-weight: 580; white-space: nowrap; }
+.kb-tab { gap: 4px; min-height: 44px; padding: 0 4px; font-size: var(--t-sm); font-weight: 580; }
 .kb-tab[aria-selected="true"] { font-weight: 650; }
-.kb-tab .kb-n { margin-left: 8px; }
+.kb-tab .kb-n { margin-left: 0; flex: none; min-width: 18px; height: 18px; padding: 0 5px; font-size: 11px; }
+.kb-tl { min-width: 0; }
+.kb .kb-tabs .p-tablist-tab-list .kb-tab { display: inline-flex; flex-wrap: nowrap; align-items: center; }
+/* every tab takes an equal share of the row and its label may wrap, so on 320 and 375 px all the columns are visible and one tap away (no scroll arrow over the last one);
+   only a board with many columns shrinks the tabs to 72 px and scrolls. The long selector wins over a screen that styles every .p-tab inside it (RequestsView: flex:none, nowrap) */
+.kb-tabs :deep(.p-tablist-tab-list) { width: 100%; }
+.kb .kb-tabs .p-tablist-tab-list .kb-tab { flex: 1 1 0; min-width: 72px; justify-content: center; text-align: center; white-space: normal; line-height: 1.15; }
 .kb-mv.kb-mv-ph { opacity: 1; justify-content: flex-start; margin-top: 8px; }
 @media (max-width: 767px) {
   .kb { padding: 12px; }

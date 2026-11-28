@@ -1,8 +1,8 @@
 <script setup>
-// The token field of «Яндекс Вебмастер»: a Password of PrimeVue (an eye shows and hides it), the connect button and the hint. Loaded on demand by YandexWebmasterCard.
+// The token field of «Яндекс Вебмастер»: a PasswordField (a button shows and hides it), the connect button and the hint. Loaded on demand by YandexWebmasterCard.
 // The typed token is the parent's (v-model): an error never clears it.
 import Button from 'primevue/button'
-import Password from 'primevue/password'
+import PasswordField from '@/components/form/PasswordField.vue'
 import { t } from '@/i18n/index.js'
 
 defineProps({
@@ -21,8 +21,8 @@ defineEmits(['update:modelValue', 'submit'])
     <div :class="['field', { 'is-error': error }]">
       <label for="ym-token">{{ t('ui.ym_token_label') }}</label>
       <div class="row">
-        <Password
-          :model-value="modelValue" input-id="ym-token" :feedback="false" toggle-mask fluid :invalid="!!error"
+        <PasswordField
+          :model-value="modelValue" input-id="ym-token" :invalid="!!error"
           :input-props="{ autocomplete: 'off', spellcheck: false, 'aria-invalid': !!error, 'aria-describedby': error ? 'ym-token-err' : 'ym-token-help' }" @update:model-value="$emit('update:modelValue', $event)"
         />
         <Button type="submit" :disabled="busy" :label="label" />
@@ -40,7 +40,7 @@ defineEmits(['update:modelValue', 'submit'])
 .ym-form .field{margin:0;padding:0}
 .ym-form .field:hover{background:none}
 .ym-form .row{display:flex;gap:8px;align-items:flex-start}
-.ym-form .row .p-password{flex:1;min-width:0}
+.ym-form .row .pwf{flex:1;min-width:0}
 .ym-form .row .p-button{flex:none}
 .ym-form .help a{display:block;width:fit-content;margin:2px 0}
 .ym-err{color:var(--red);font-size:var(--t-sm);margin:0}

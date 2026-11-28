@@ -58,6 +58,9 @@ const parents = computed(() => parentChoices(ed.pages, ed.page, model.value ? mo
 const parentOpts = computed(() => {
   const out = topLevelOk(model.value ? model.value.template : ed.page.template) ? [['', t('editor.settings_parent_none')]] : []
   parents.value.forEach(({ p, lvl }) => out.push([p.id, '— '.repeat(lvl) + p.title]))
+  // the saved parent may not be a choice any more (the home page, or a page the template no longer fits under): it is still where the page stands, so the select names it instead of showing a blank
+  const cur = model.value ? model.value.parentId : ed.page.parentId
+  if (cur && !out.some(([v]) => v === cur)) out.push([cur, (ed.pages.find((x) => x.id === cur) || {}).title || cur])
   return out
 })
 // another template: the parent stays if it still fits, else the top level, else the first page the template fits under

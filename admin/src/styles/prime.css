@@ -11,6 +11,9 @@
   .p-inputtext,.p-select,.p-multiselect,.p-datepicker-input,.p-password-input,.p-autocomplete-input{min-height:var(--itk-field-h);font-size:var(--itk-field-fs)}
   .p-textarea{font-size:var(--itk-field-fs)}
   .p-select-label,.p-multiselect-label{padding-block:0}
+  /* The focusable combobox of a Select is its label. It sat inside the 1 px border of the root: 42 px on a phone, a target smaller than the 44 px of the rule. The label is as high as the field
+     (line-height, one line) and its margin takes the two borders back, so the root stays --itk-field-h and the combobox is --itk-field-h too (D9 of the browser acceptance) */
+  .p-select-label{margin-block:-1px;line-height:var(--itk-field-h)}
 
   /* Aura has no background token for an outlined button: outlined secondary sits on the sheet, like the old .btn */
   .p-button-outlined.p-button-secondary{background:var(--sheet)}
@@ -41,6 +44,11 @@
   /* The links inside the menus of PrimeVue (.p-menu-item-link is an <a>): the global `a{color}` and `a:hover{color}` of base.css sit in this layer, above the layer of PrimeVue,
      and would paint every menu row in the link color. The row takes the color of its content, as PrimeVue says (color:inherit). The global rules stay (they serve the plain links of the pages). */
   .p-menu-item-link,.p-menu-item-link:hover,.p-menu-item-link:visited{color:inherit}
+  /* A Button of PrimeVue drawn as a link (as="a" with href: «Call», «Open site», «Download»): the global `a{color}` and `a:hover{color}` of base.css sit in this layer, above PrimeVue's, and would
+     paint its text with the link color (the ground of a filled button, so the label vanishes). revert-layer gives back the value of the layer below (primevue), so every severity and variant keeps its own color. */
+  a.p-button,a.p-button:hover,a.p-button:visited,a.p-button:focus-visible{color:revert-layer}
+  /* no browser underline on a button drawn as a link («Trash», «Open site»): revert-layer would give the user-agent underline back; only the link variant keeps the underline PrimeVue gives it */
+  a.p-button:not(.p-button-link){text-decoration:none}
   /* a dangerous row of ActionMenu: model item class 'itk-danger' */
   .p-menu-item.itk-danger .p-menu-item-content,.p-menu-item.itk-danger .p-menu-item-icon{color:var(--red)}
 

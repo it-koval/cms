@@ -66,6 +66,10 @@ const saveText = computed(() => (ed.save === 'busy' ? t('editor.save_busy') : ed
 const STATE = { published: t('editor.state_published'), draft: t('editor.state_draft'), changed: t('editor.state_changed') }
 const stateText = computed(() => (ed.awaiting ? t('editor.state_awaiting') : STATE[ed.status] || ''))
 const subText = computed(() => (ed.readOnly ? t('editor.view_only') : ed.save === 'saved' ? stateText.value || saveText.value : saveText.value))
+// the state of the page on a phone is a colored dot before the name (the word «Опубликована» took the width the name needs); the save state wins while it is busy or failed
+const dotState = computed(() => (ed.save === 'busy' || ed.save === 'error' ? ed.save : ed.awaiting ? 'awaiting' : ed.status || 'draft'))
+// a multilingual site shows the state of the current version in the language select next to the name (its .ls-dot): the second dot would say the same in other colors. Only a save in progress or failed (the language select does not know it) still gets the dot.
+const showDot = computed(() => !isMulti() || ed.save === 'busy' || ed.save === 'error')
 const pubText = computed(() => (!submitMode.value ? t('editor.publish') : ed.awaiting ? t('editor.pub_waits') : t('editor.pub_send_short')))
 
 /* the page list as a tree: parents first, children indented */
@@ -260,8 +264,8 @@ const PANE_PT = { root: { 'aria-label': t('editor.pane_label') } }
         <template #start>
           <Button as="router-link" :to="backTo" class="tb-back" variant="text" severity="secondary" :aria-label="t('editor.back_to', { label: backLabel })"><template #icon><Icon name="chevL" size="s16" /></template></Button>
           <Button
-            class="pg-sw" type="button" variant="text" severity="secondary" aria-haspopup="menu" :aria-expanded="pgOpen" :aria-label="pageMenuLabel" @click="pageMenu.toggle($event)"
-          ><span class="pg-t"><b>{{ ed.pageTitle }}</b><small v-if="ed.page" class="pg-sub"><i v-if="!ed.readOnly" :class="['sv', ed.save]" /><span class="pg-sub-t">{{ subText }}</span></small></span><Icon name="chevD" size="s14" /></Button>
+            class="pg-sw" type="button" variant="text" severity="secondary" aria-haspopup="menu" :aria-expanded="pgOpen" :aria-label="ed.page && subText ? `${pageMenuLabel}. ${subText}` : pageMenuLabel" @click="pageMenu.toggle($event)"
+          ><span class="pg-t"><i v-if="ed.page && showDot" v-tooltip.bottom="tip(subText)" role="img" :aria-label="subText" :data-state="dotState" class="st-dot" /><b>{{ ed.pageTitle }}</b></span><Icon name="chevD" size="s14" /></Button>
           <PageLangSelect />
           <Tag v-if="!ed.page" severity="secondary" :value="t('editor.no_translation')" />
         </template>
@@ -298,21 +302,28 @@ const PANE_PT = { root: { 'aria-label': t('editor.pane_label') } }
 
 <style scoped>
 .ed-top :deep(.ed-l) { gap: 2px; }
-.ed-top .pg-sw { flex: 1 1 0; min-width: 0; max-width: none; padding-inline: 4px; }
+.ed-top .pg-sw { flex: 1 1 0; min-width: 0; max-width: none; padding-inline: 4px 0; gap: 2px; font-size: .875rem; }
 .ed-top .pg-t { flex: 1; }
 .ed-pubw { display: inline-flex; }
 @media (min-width: 768px) {
   .ed-top :deep(.ed-l) { gap: 8px; }
-  .ed-top .pg-sw { flex: 0 1 auto; max-width: 300px; padding-inline: 10px 8px; }
+  .ed-top .pg-sw { flex: 0 1 auto; max-width: 300px; padding-inline: 10px 8px; gap: 6px; font-size: var(--t-md); }
   .ed-top .pg-t { flex: initial; }
 }
 .pg-t { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; line-height: 1.2; text-align: left; }
-.pg-t b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; } /* the name shrinks with the bar (a flex-start column would keep its full text width and run under the buttons) */
-.pg-sub { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; font-size: var(--t-xs); font-weight: 450; letter-spacing: 0; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pg-sub-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; } /* the ellipsis belongs to the text itself: the flex row around it does not clip */
-.pg-sub .sv { width: 6px; height: 6px; border-radius: 50%; background: var(--green, #2e8b57); flex: none; }
-.pg-sub .sv.busy { background: var(--cy); }
-.pg-sub .sv.error { background: var(--red); }
+/* a phone: the name wraps to two lines (the second one is free now that the state is a dot) and is cut with an ellipsis after that, so a short name like «О компании» shows whole on 320 px; the name shrinks with the bar */
+.pg-t b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; max-width: 100%; overflow: hidden; white-space: normal; word-break: break-word; font-weight: 650; }
+@media (min-width: 768px) {
+  .pg-t b { display: block; -webkit-line-clamp: unset; text-overflow: ellipsis; white-space: nowrap; word-break: normal; } /* a desktop: one line, ellipsis */
+}
+/* the dot sits over the corner of the name button and takes no width: the name gets all of it (320 px). The button of PrimeVue is position:relative */
+.st-dot { position: absolute; top: 7px; right: 4px; width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 2px var(--sheet, #fff); }
+.st-dot { box-sizing: border-box; } /* the palette of .ls-dot (LanguageSelect): published green, changes magenta, draft a magenta ring */
+.st-dot[data-state="changed"] { background: var(--mag); }
+.st-dot[data-state="draft"] { background: var(--sheet, #fff); border: 1.5px solid var(--mag); }
+.st-dot[data-state="awaiting"] { background: var(--amber); }
+.st-dot[data-state="busy"] { background: var(--cy); }
+.st-dot[data-state="error"] { background: var(--red); }
 .save-st[data-s="error"] { color: var(--red); font-weight: 560; }
 /* 1280-1400 px: the secondary buttons keep their icon only: the label is cut out visually, the name stays (aria-label) */
 @media (width < 1400px) {

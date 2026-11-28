@@ -9,7 +9,7 @@ import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
 import InputText from 'primevue/inputtext'
 import Message from 'primevue/message'
-import Password from 'primevue/password'
+import PasswordField from '@/components/form/PasswordField.vue'
 import Select from 'primevue/select'
 import Icon from './Icon.vue'
 import { useLayer } from './overlayStack.js'
@@ -173,18 +173,18 @@ async function changePassword() {
       <form v-if="pw.open" id="pf-pw-form" class="pf-form pf-pw-form" novalidate @submit.prevent="changePassword">
         <div :class="['field', { 'is-error': !!pwShown('current') }]">
           <div class="lbl"><label for="pf-pw-current">{{ t('ui.profile_pw_current') }}</label></div>
-          <Password v-model="pw.current" input-id="pf-pw-current" :feedback="false" toggle-mask fluid :invalid="!!pwShown('current')" :input-props="{ autocomplete: 'current-password', 'aria-invalid': pwShown('current') ? 'true' : undefined, 'aria-describedby': pwShown('current') ? 'pf-pw-current_e' : undefined }" />
+          <PasswordField v-model="pw.current" input-id="pf-pw-current" :invalid="!!pwShown('current')" :input-props="{ autocomplete: 'current-password', 'aria-invalid': pwShown('current') ? 'true' : undefined, 'aria-describedby': pwShown('current') ? 'pf-pw-current_e' : undefined }" />
           <div v-if="pwShown('current')" id="pf-pw-current_e" class="err"><Message severity="error" variant="simple" size="small"><template #icon><Icon name="alert" size="s16" /></template>{{ pwShown('current') }}</Message></div>
         </div>
         <div :class="['field', { 'is-error': !!pwShown('password') }]">
           <div class="lbl"><label for="pf-pw-new">{{ t('ui.profile_pw_new') }}</label></div>
-          <Password v-model="pw.password" input-id="pf-pw-new" :feedback="false" toggle-mask fluid :invalid="!!pwShown('password')" :input-props="{ autocomplete: 'new-password', 'aria-invalid': pwShown('password') ? 'true' : undefined, 'aria-describedby': 'pf-pw-new_h' + (pwShown('password') ? ' pf-pw-new_e' : '') }" />
+          <PasswordField v-model="pw.password" input-id="pf-pw-new" :invalid="!!pwShown('password')" :input-props="{ autocomplete: 'new-password', 'aria-invalid': pwShown('password') ? 'true' : undefined, 'aria-describedby': 'pf-pw-new_h' + (pwShown('password') ? ' pf-pw-new_e' : '') }" />
           <div id="pf-pw-new_h" class="help">{{ t('ui.profile_pw_help', { count: MIN_PASSWORD }) }}</div>
           <div v-if="pwShown('password')" id="pf-pw-new_e" class="err"><Message severity="error" variant="simple" size="small"><template #icon><Icon name="alert" size="s16" /></template>{{ pwShown('password') }}</Message></div>
         </div>
         <div :class="['field', { 'is-error': !!pwShown('repeat') }]">
           <div class="lbl"><label for="pf-pw-repeat">{{ t('ui.profile_pw_repeat') }}</label></div>
-          <Password v-model="pw.repeat" input-id="pf-pw-repeat" :feedback="false" toggle-mask fluid :invalid="!!pwShown('repeat')" :input-props="{ autocomplete: 'new-password', 'aria-invalid': pwShown('repeat') ? 'true' : undefined, 'aria-describedby': pwShown('repeat') ? 'pf-pw-repeat_e' : undefined }" />
+          <PasswordField v-model="pw.repeat" input-id="pf-pw-repeat" :invalid="!!pwShown('repeat')" :input-props="{ autocomplete: 'new-password', 'aria-invalid': pwShown('repeat') ? 'true' : undefined, 'aria-describedby': pwShown('repeat') ? 'pf-pw-repeat_e' : undefined }" />
           <div v-if="pwShown('repeat')" id="pf-pw-repeat_e" class="err"><Message severity="error" variant="simple" size="small"><template #icon><Icon name="alert" size="s16" /></template>{{ pwShown('repeat') }}</Message></div>
         </div>
         <Message v-if="pw.error" severity="error" :closable="false">

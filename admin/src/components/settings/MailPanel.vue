@@ -11,7 +11,7 @@ import Card from 'primevue/card'
 import InputGroup from 'primevue/inputgroup'
 import InputText from 'primevue/inputtext'
 import Message from 'primevue/message'
-import Password from 'primevue/password'
+import PasswordField from '@/components/form/PasswordField.vue'
 import Select from 'primevue/select'
 import ToggleSwitch from 'primevue/toggleswitch'
 import Icon from '@/components/ui/Icon.vue'
@@ -235,8 +235,8 @@ const onEnabled = (v) => { if (!!v !== !!draft.enabled) draft.enabled = !!v }
             <div :class="['field', { 'is-error': errors.password, 'is-changed': password !== '' || clearPassword }]">
               <div class="lbl"><label for="ml-pass">{{ t('integrations.ml_pass_label') }}</label><span class="mark"><span class="pmark" aria-hidden="true"><i /></span>{{ t('integrations.changed') }}</span></div>
               <div class="ml-pass-row">
-                <Password
-                  v-model="password" input-id="ml-pass" :feedback="false" toggle-mask fluid :disabled="saving" :invalid="!!errors.password"
+                <PasswordField
+                  v-model="password" input-id="ml-pass" :disabled="saving" :invalid="!!errors.password"
                   :placeholder="passwordSet ? t('integrations.ml_pass_saved_ph') : t('integrations.ml_pass_empty_ph')" :input-props="{ autocomplete: 'new-password', ...fieldAria('ml-pass', true, errors.password) }"
                 />
                 <Button v-if="passwordSet && canEdit" type="button" size="small" variant="outlined" severity="secondary" :disabled="saving" :label="t('integrations.ml_drop_btn')" @click="dropPassword" />
@@ -305,9 +305,9 @@ const onEnabled = (v) => { if (!!v !== !!draft.enabled) draft.enabled = !!v }
 .ml-two{display:grid;grid-template-columns:minmax(0,1fr) 180px;gap:14px}
 .ml-bar{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:14px 0 4px}
 .ml-pass-row{display:flex;align-items:center;gap:8px}
-.ml-pass-row :deep(.p-password){flex:1;min-width:0}
+.ml-pass-row :deep(.pwf){flex:1;min-width:0}
 .ml-pass-row :deep(.p-button){flex:none}
 .tgl{display:inline-flex;align-items:center;gap:8px;font-size:var(--t-sm);color:var(--ink);cursor:pointer}
 .tgl label{cursor:pointer}
-@media (max-width:767px){.ml-two{grid-template-columns:1fr}.ml-pass-row{flex-wrap:wrap}.ml-pass-row :deep(.p-password){flex-basis:100%}}
+@media (max-width:767px){.ml-two{grid-template-columns:1fr}.ml-pass-row{flex-wrap:wrap}.ml-pass-row :deep(.pwf){flex-basis:100%}}
 </style>
