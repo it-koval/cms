@@ -38,6 +38,38 @@ This section lists the manual steps a release needs, newest first.
 
 ### Unreleased
 
+#### Admin plugin contract 2.0
+
+`window.ITK` goes from 1.1.0 to **2.0.0** (this will be in 0.4.0, on the way from 0.3.x). The admin draws with PrimeVue, and `ITK.ui` hands the same PrimeVue components to plugins. A plugin that only registers `fields`, `panels`, `actions`, `previews`, `widgets` and `editorActions` and draws with plain `h('div')` keeps working. A plugin that used the removed parts needs the changes below.
+
+| Was (contract 1.1.0) | Is (2.0.0) |
+|---|---|
+| `ITK.version` `1.1.0` | `2.0.0` |
+| `ITK.ui.Modal` (`v-model:open`, `title`, `width`, `#footer`, `initialFocus`, `closeOnScrim`, `closeDisabled`, `top`, `cls`) | `ITK.ui.Dialog` (`v-model:visible`, `header`, `style="{ width }"`, `#footer`, `modal`, `dismissableMask`, `closable`). Initial focus: `ITK.ui.useLayer({ initial })` or the attribute `autofocus` on an element |
+| `ITK.ui.Drawer` (the admin's own, `v-model:open`, `title`, `width`) | `ITK.ui.Drawer` of PrimeVue (`v-model:visible`, `header`, `position="right"`, `style`, `showCloseIcon`, `blockScroll`; Drawer has no `closable`, and `blockScroll` is `false` by default) |
+| `ITK.ui.Popover` (the admin's own, `anchor`, `align`) | `ITK.ui.Popover` of PrimeVue (a ref and `toggle(event)`, `show(event, target)`, `hide()`) or `ITK.ui.Menu` with `:popup="true"` for a list of actions |
+| `ITK.ui.ConfirmDialog` | removed: call `ITK.confirm(...)` (the signature is the same) |
+| `ITK.toast.show/error/dismiss` | unchanged |
+| Escape in nested overlays of a plugin (the own `Modal` over the own `Drawer`) | a lone overlay works without setup; nested ones register with `ITK.ui.useLayer` and `closeOnEscape: false` (see the example in [admin/src/README.md](admin/src/README.md)) |
+| `ITK.ui` on the first line of a plugin script, always | unchanged for the scripts of `#itk-plugins` and the queue `window.ITK.plugins`; `ITK.ui` is loaded only when plugins exist, late code does `await ITK.loadUi()` |
+| `ITK.ui.SortableTree` | unchanged |
+| `ITK.ui.fieldProps`, `fieldEmits` | unchanged; `fieldAria`, `fieldPt`, `domId` are added |
+| `.btn`, `.btn.primary`, `.ghost`, `.danger`, `.sm`, `.icon` | `ITK.ui.Button` (`severity`, `variant="outlined"` or `"text"`, `size="small"`, `aria-label` and the slot `#icon` with `ITK.ui.Icon`) |
+| `.alert.info-a`, `.warn-a`, `.err-a` | `ITK.ui.Message` with `severity="info"`, `"warn"` or `"error"` |
+| `.chip` | `ITK.ui.Tag` (a status) or `ITK.ui.Chip` (a removable value) |
+| `.sheet` (a «Сегодня» widget draws its own `.sheet`) | `ITK.ui.Card` |
+| a native `<input>` in `FieldShell` | `ITK.ui.InputText` (and the other PrimeVue controls) in `FieldShell` |
+| `.page`, `.page-h`, `.sub`, `.actions`, `.muted`, `.sr`, the theme variables | unchanged |
+| CSS of a plugin outside any layer | still stronger than the admin's; global element selectors now also hit PrimeVue components: use your own classes or `@layer itk-plugins` |
+
+Steps for a plugin author:
+
+1. Check `ITK.version`: `parseInt(ITK.version) === 2`.
+2. Replace `Modal`, `Drawer` and `Popover` as in the table and the buttons, alerts, chips and sheets with components. Take every component from `ITK.ui`; do not `import` from `primevue/...` in a plugin and do not create your own Vue app.
+3. Replace a native `<input>` in a field with `ITK.ui.InputText`; write icons as `ITK.ui.Icon` or `pi pi-*` classes.
+4. Copy the new `admin/types/itk.d.ts` into the plugin project and run the type check.
+5. Open the plugin in the admin: every screen, dialog, field and action, with Escape pressed in nested overlays.
+
 #### Moving from internal calls to the public API
 
 Sites on 0.2.2 called classes that 0.3.0 made internal. Replace the calls:

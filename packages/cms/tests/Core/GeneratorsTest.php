@@ -217,6 +217,9 @@ final class GeneratorsTest extends KernelTestCase
         self::assertStringContainsString("fields: { 'test_gen_fld': TestGenFldField }", $js);
         self::assertStringContainsString("adminAssets(js: ['/itk/fields/test_gen_fld.js'])", $js);
         self::assertStringNotContainsString('@@', $js);
+        self::assertStringContainsString('h(InputText, {', $js);
+        self::assertStringContainsString("'onUpdate:modelValue'", $js);
+        self::assertStringNotContainsString("h('input'", $js);
     }
 
     #[Test]
@@ -233,7 +236,10 @@ final class GeneratorsTest extends KernelTestCase
 
         $js = (string) \file_get_contents($this->project . '/public/itk/plugins/test_gen_plg/admin.js');
         self::assertStringContainsString("panels: { 'test_gen_plg': TestGenPlgPanel }", $js);
-        self::assertStringContainsString('h1\', "Отчёты «для своих»")', $js);
+        self::assertStringContainsString('title: () => "Отчёты «для своих»"', $js);
+        self::assertStringContainsString('h(Card, null,', $js);
+        self::assertStringNotContainsString("class: 'sheet'", $js);
+        self::assertStringNotContainsString('Modal', $js);
     }
 
     #[Test]

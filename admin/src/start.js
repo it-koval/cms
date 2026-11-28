@@ -13,7 +13,7 @@ export async function start() {
   // `npm run dev:mock` (VITE_MOCK=1): the API is answered by src/mock/ in the browser, no PHP server needed. Not in a build without the variable: the branch is cut out.
   if (import.meta.env.VITE_MOCK === '1') await (await import('./mock/install.js')).installMock()
 
-  installPlugins() // window.ITK: plugins of the site register here (plugins/registry.js)
+  await installPlugins() // window.ITK: plugins of the site register here (plugins/registry.js); with plugins on the page ITK.ui (plugins/uiKit.js) is loaded first
   const plugins = loadPluginScripts() // their scripts start now that ITK is ready; a route of a plugin must exist before the first screen is drawn
   // a role that demands the second sign-in factor: until it is on, the server answers only /admin/api/2fa, so the admin itself does not start
   const twoFactor = (boot().user && boot().user.twoFactor) || {}

@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { analyze, BUDGET, run } from './bundle-size.mjs'
+import { analyze, BUDGET, BUDGET_B_JS, run } from './bundle-size.mjs'
 
 const dirs = []
 afterEach(() => { while (dirs.length) rmSync(dirs.pop(), { recursive: true, force: true }) })
@@ -143,6 +143,15 @@ describe('scenario B', () => {
     const result = run({ dist, baselinePath: baselineFor(dist), uiKitSource: NO_UIKIT_SOURCE })
     expect(result.code).toBe(1)
     expect(result.lines.join('\n')).toContain('(Б) ОШИБКА')
+  })
+
+  it('fails when the first screen with uiKit grows over its own threshold, and passes just under it', () => {
+    const over = makeDist(withUiKit(), { 'assets/kitonly.js': BUDGET_B_JS + 1024 })
+    const failed = run({ dist: over, baselinePath: baselineFor(over), uiKitSource: NO_UIKIT_SOURCE })
+    expect(failed.code).toBe(1)
+    expect(failed.lines.join('\n')).toContain('ПРЕВЫШЕН порог')
+    const under = makeDist(withUiKit(), { 'assets/kitonly.js': BUDGET_B_JS - 8 * 1024 })
+    expect(run({ dist: under, baselinePath: baselineFor(under), uiKitSource: NO_UIKIT_SOURCE }).code).toBe(0)
   })
 })
 

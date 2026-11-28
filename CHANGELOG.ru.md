@@ -6,11 +6,27 @@
 
 ## [Unreleased]
 
+Админка переходит на PrimeVue, контракт плагинов `window.ITK` на версию 2.0.0. Войдёт в 0.4.0.
+
+### Изменено (несовместимо)
+
+- `ITK.version` стала `2.0.0`. `ITK.ui.Modal` заменён на `ITK.ui.Dialog` из PrimeVue, собственные `Drawer` и `Popover` на одноимённые из PrimeVue (другие props), `ITK.ui.ConfirmDialog` удалён: вызывайте `ITK.confirm()`. `ITK.toast` и `ITK.confirm` не изменились. Таблица «было → стало» в [UPGRADE.ru.md](UPGRADE.ru.md#контракт-плагинов-админки-20).
+- `ITK.ui` загружается, только если на странице есть плагины (и для позднего кода через `await ITK.loadUi()`).
+- Классы `.btn`, `.alert`, `.chip` и `.sheet` больше не обещаются: используйте `ITK.ui.Button`, `Message`, `Tag` или `Chip`, `Card`. Остаются `.page`, `.page-h`, `.muted`, `.sr` и переменные темы.
+- Заготовки `itk:make:plugin` и `itk:make:field` используют `Card` и `InputText`.
+
 ### Добавлено
+
+- PrimeVue 4.5.5 в админке, слои CSS `itk-reset, primevue, itk-admin, itk-plugins`, PrimeIcons.
+- `ITK.ui` отдаёт плагинам компоненты PrimeVue, которые использует админка, `ITK.ui.useLayer` (оверлеи плагина в стеке Escape и фокуса), `fieldAria`, `fieldPt`, `domId` и `ITK.loadUi()`.
 
 - `ContentReader::redirect(string $path, ?string $query = null)` возвращает переадресацию из списка админки для адреса запроса как `{from, to, code}` или `null`.
 - `Itk\Cms\Media\MediaLibrary` публичный сервис с `import()` (локальный файл в медиатеку, исходный файл остаётся на месте) и `list()`.
 - События публикации страницы (`RecordPublishing`, `RecordPublished`) несут `previousUrl`: адрес последней сохранённой публикации версии до текущей.
+
+### Удалено
+
+- `ITK.ui.Modal`, `ITK.ui.ConfirmDialog`, собственные `Drawer` и `Popover` в `ITK.ui` и классы админки `.btn`, `.alert`, `.chip`, `.sheet`.
 
 ## [0.3.0] - 2026-11-25
 

@@ -944,6 +944,8 @@ itk_cms:
 - Сохранённый вид хранится в настройке `adminTheme`. «Сбросить» возвращает конфигурацию разработчика.
 - Переменные для стилей плагинов: `--brand`, `--brand-ink`, `--brand-text`, `--brand-50` … `--brand-950`, `--accent`, `--accent-ink`, `--accent-text`, `--accent-50` … `--accent-950`, `--r`, `--r-lg`.
 - API: `GET admin-theme`, `POST admin-theme/preview`, `PUT admin-theme`, `DELETE admin-theme`.
+- Элементы админки рисует PrimeVue 4.5.5 на этих переменных: сохранённый вид перекрашивает её без перезагрузки. Переменные для плагинов выше в контракте плагинов 2.0 сохраняют имена и смысл. CSS плагина вне любого слоя сильнее собственных стилей админки (слои `itk-reset, primevue, itk-admin, itk-plugins`).
+- **CSP.** Админка получает только `Content-Security-Policy: frame-ancestors 'self'`, `style-src` не ограничен. PrimeVue во время работы вставляет элементы `<style>` и ставит inline-атрибуты `style` (z-index и позиция оверлеев). Если сайт задаёт для админки строгий `style-src`, нужны `'unsafe-inline'` для атрибутов `style` и nonce для элементов `<style>`. PrimeVue принимает nonce в `app.use(PrimeVue, { csp: { nonce } })`, но передача nonce из оболочки в админку не реализована и требует отдельной задачи.
 
 ### Язык админки
 
@@ -1844,7 +1846,7 @@ final class ToursExtension implements ItkExtensionInterface
 - Каждое расширение регистрируется при первом обращении к `Registry`, один раз на экземпляр реестра. Классы берутся из контейнера, если они там есть, иначе создаются без аргументов.
 - `twigPaths()` добавляет папки в Twig, в том числе для консоли и `lint:twig`.
 - `NavItem` это пункт меню админки, который не коллекция. `to` это маршрут клиента админки. Группа по умолчанию «Плагины» (`order` 800).
-- `adminAssets()` добавляет CSS после основных стилей админки в `<head>`; модульные скрипты запускаются после загрузки языка интерфейса и готовности `window.ITK`, до монтирования основного приложения админки. Принимаются адреса `/…` и `http(s)://…`. Плагин вызывает `window.ITK.registerPlugin({ fields, panels, actions, previews })` и получает `window.ITK.vue`, `http`, `toast`, `confirm`, `i18n`, `ui` (в том числе `SortableTree` и `KanbanBoard`). Подробности в [admin/src/README.md](https://github.com/it-koval/cms/blob/main/admin/src/README.md).
+- `adminAssets()` добавляет CSS после основных стилей админки в `<head>`; модульные скрипты запускаются после загрузки языка интерфейса и готовности `window.ITK`, до монтирования основного приложения админки. Принимаются адреса `/…` и `http(s)://…`. Плагин вызывает `window.ITK.registerPlugin({ fields, panels, actions, previews })` и получает `window.ITK.vue`, `http`, `toast`, `confirm`, `i18n`, `ui` (компоненты PrimeVue, `Icon`, поля форм, `SortableTree`, `KanbanBoard`, `useLayer`; `ITK.loadUi()` для позднего кода). CSS плагина через `adminAssets(css)` может использовать слой `itk-plugins`. Контракт версии 2.0.0: что изменилось по сравнению с 1.1.0, сказано в таблице [UPGRADE.ru.md](https://github.com/it-koval/cms/blob/main/UPGRADE.ru.md). Подробности в [admin/src/README.md](https://github.com/it-koval/cms/blob/main/admin/src/README.md).
 
 ### Генераторы кода
 

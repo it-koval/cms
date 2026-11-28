@@ -21,6 +21,8 @@ const ROOT = resolve(HERE, '../..')
 const KIB = 1024
 /** Growth over the base that the first screen may have (gzip). Only Claude changes these numbers. */
 export const BUDGET = { js: 100 * KIB, css: 30 * KIB }
+/** The whole first screen together with uiKit and its static imports (scenario B, gzip JS), fixed at the acceptance of stage E8: 385 KiB measured, about 10% headroom. */
+export const BUDGET_B_JS = 430 * KIB
 const START_SRC = 'src/start.js'
 const TODAY_SRC = 'src/views/TodayView.vue'
 
@@ -169,6 +171,7 @@ export function run({ dist, baselinePath, update = false, uiKitSource = join(ROO
     const joined = measure(dist, a.withPlugin)
     lines.push(line('(Б) Первый экран с uiKit', joined))
     if (a.tiptapB.length) { lines.push('(Б) ОШИБКА: чанк tiptap попал в объединение'); code = 1 }
+    if (joined.js.gzip > BUDGET_B_JS) { lines.push(`(Б) JS gzip ${kib(joined.js.gzip)}: ПРЕВЫШЕН порог ${kib(BUDGET_B_JS)}`); code = 1 }
   }
 
   for (const [label, key, now] of [['Чанки i18n-*', 'i18n', i18n], ['Шрифты', 'fonts', fonts]]) {

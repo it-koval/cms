@@ -1,5 +1,5 @@
 // window.ITK: the contract between the admin and the scripts of a site's plugins (Registry::adminAssets(js: [...]) on the server).
-// Version 1.1.0 (ITK.version). Described in prose in admin/src/README.md, «Плагины админки».
+// Version 2.0.0 (ITK.version). Described in prose in admin/src/README.md, «Плагины админки».
 // The admin is not published to npm (the package is private), so the file is not in node_modules: copy it into the plugin project (for example to types/itk.d.ts) or point at it by a relative path
 // to a checkout of the CMS, and let the project see it:
 //
@@ -10,7 +10,7 @@
 //
 // Minor versions add things, a major one changes or removes something a plugin could rely on. `vue` is the package `vue` of the plugin project, used for types only: at run time the plugin gets the admin's Vue (ITK.vue).
 import type * as VueNamespace from 'vue'
-import type { Component } from 'vue'
+import type { Component, Directive } from 'vue'
 
 export type ItkAction = 'view' | 'edit' | 'publish' | 'delete'
 
@@ -125,7 +125,7 @@ export interface ItkPlugin {
   actions?: Record<string, ((ctx: ItkActionContext) => ItkActionResult | void | Promise<ItkActionResult | void>) | { modal: Component }>
   /** The card on the record page of a collection (props: cfg, data). */
   previews?: Record<string, Component>
-  /** Blocks under the sections of «Сегодня» (props: locale). The component draws its own `.sheet`. */
+  /** Blocks under the sections of «Сегодня» (props: locale). The component draws its own `Card` (`ITK.ui.Card`). */
   widgets?: Record<string, Component>
   /** Buttons in the top bar of the page editor. */
   editorActions?: Record<string, ItkEditorAction>
@@ -140,17 +140,94 @@ export interface ItkRoute {
   meta?: { layout?: 'app' | 'bare'; title?: string; [more: string]: unknown }
 }
 
-/** The building blocks of the admin a plugin may draw. Props and events are those of the component's own file in admin/src/components. */
+/**
+ * The layer options of `ITK.ui.useLayer` (admin/src/components/ui/overlayStack.js): an overlay of the plugin that opens over another overlay registers in the stack of the admin.
+ * A lone overlay works without it. Give the component `closeOnEscape: false` and spread `bind` into it.
+ */
+export interface ItkLayerOptions {
+  /** Called when Escape reaches this layer (close it: set your `visible` to false). */
+  close: () => void
+  /** A selector of the element that gets the focus on open, or a function returning one. */
+  initial?: string | (() => string | undefined)
+  /** Give the focus back to the element that had it before the layer opened (default true). */
+  restoreFocus?: boolean
+}
+export interface ItkLayer {
+  /** Spread into the PrimeVue component: `h(Dialog, { ...layer.bind })`. */
+  bind: Record<string, unknown>
+  /** The element the focus goes back to, for a layer that opens by an event. */
+  remember(el?: Element | null): void
+}
+
+/**
+ * What `window.ITK.ui` holds (contract 2.0): the PrimeVue components under their PrimeVue names (the very modules the admin imports, so they get its configuration),
+ * our own building blocks, the `Tooltip` directive and a few functions. Props and events of PrimeVue components: the PrimeVue 4.5.5 documentation; of ours: the component's own file in admin/src/components.
+ * `Toast` and `ConfirmDialog` are not here: call `ITK.toast` and `ITK.confirm`. `ITK.ui` is ready on the first line of a plugin script; later code awaits `ITK.loadUi()`.
+ */
 export interface ItkUi {
-  FieldShell: Component
-  Icon: Component
-  Modal: Component
+  // PrimeVue: forms
+  Button: Component
+  ButtonGroup: Component
+  InputText: Component
+  Textarea: Component
+  Password: Component
+  InputOtp: Component
+  Checkbox: Component
+  RadioButton: Component
+  ToggleSwitch: Component
+  ToggleButton: Component
+  Select: Component
+  MultiSelect: Component
+  Listbox: Component
+  DatePicker: Component
+  SelectButton: Component
+  Slider: Component
+  ColorPicker: Component
+  IconField: Component
+  InputIcon: Component
+  InputGroup: Component
+  InputGroupAddon: Component
+  FileUpload: Component
+  Fluid: Component
+  // PrimeVue: output
+  Message: Component
+  Tag: Component
+  Chip: Component
+  Badge: Component
+  Avatar: Component
+  Skeleton: Component
+  ProgressBar: Component
+  Card: Component
+  Fieldset: Component
+  Divider: Component
+  Toolbar: Component
+  Timeline: Component
+  Accordion: Component
+  AccordionPanel: Component
+  AccordionHeader: Component
+  AccordionContent: Component
+  Tabs: Component
+  TabList: Component
+  Tab: Component
+  TabPanels: Component
+  TabPanel: Component
+  // PrimeVue: overlays
+  Dialog: Component
   Drawer: Component
   Popover: Component
-  /** The dialog that ITK.confirm() opens: it is on the page once already, call ITK.confirm(), do not draw another. */
-  ConfirmDialog: Component
-  SortableTree: Component
-  KanbanBoard: Component
+  Menu: Component
+  // PrimeVue: data
+  DataTable: Component
+  Column: Component
+  DataView: Component
+  Paginator: Component
+  Tree: Component
+  // PrimeVue: directive. Use it as withDirectives(h(...), [[ITK.ui.Tooltip, text]]).
+  Tooltip: Directive
+  // Ours
+  /** An icon of the admin by name (props as before). PrimeIcons classes (`pi pi-*`) can also be used directly in markup. */
+  Icon: Component
+  FieldShell: Component
   SchemaForm: Component
   FieldRenderer: Component
   TextField: Component
@@ -161,9 +238,19 @@ export interface ItkUi {
   SelectField: Component
   ImageField: Component
   LinkField: Component
+  KanbanBoard: Component
+  SortableTree: Component
   /** The props and the events every field component takes (components/form/fieldProps.js). */
   fieldProps: Record<string, unknown>
   fieldEmits: string[]
+  /** `aria-invalid` and `aria-describedby` of a field control: fieldAria(id, help, error). */
+  fieldAria(id: string, help?: string, error?: string): Record<string, string | undefined>
+  /** The `pt` of a PrimeVue control whose attributes do not reach the focusable node: fieldPt(kind, id, help, error, required). */
+  fieldPt(kind: 'select' | 'datepicker' | 'switch' | 'listbox', id: string, help?: string, error?: string, required?: boolean): Record<string, unknown>
+  /** The id of a field control: domId(formId, path). */
+  domId(formId: string, path: string): string
+  /** Registers an overlay of the plugin in the layer stack of the admin (Escape closes the top layer, focus goes back). */
+  useLayer(options: ItkLayerOptions): ItkLayer
 }
 
 export interface ItkApi {
@@ -181,7 +268,10 @@ export interface ItkApi {
   confirm(options?: ItkConfirmOptions): Promise<boolean>
   /** The language of the interface and the texts of the plugin. */
   i18n: ItkI18n
-  readonly ui: ItkUi
+  /** The building blocks. Ready on the first line of a plugin script (the page has plugins); undefined until `loadUi()` resolves when the page had none at the start, and after a failed load of the chunk (then call `loadUi()` again). */
+  readonly ui: ItkUi | undefined
+  /** Loads the building blocks once and answers the same object every time: for code that runs later than the first line of a plugin script (a plugin added after the start). */
+  loadUi(): Promise<ItkUi>
 }
 
 declare global {

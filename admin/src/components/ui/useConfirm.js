@@ -4,18 +4,8 @@
 // It works from anywhere, also outside setup() (plugins/registry.js, composables/useUnsavedChanges.js, useActions.js), so it does not use primevue/useconfirm:
 // the request goes over ConfirmationEventBus. The one <ConfirmDialog> lives in AppOverlays.vue (mounted once in App.vue and in TwoFactorEnrol.vue).
 // A newer confirm() settles the older unfinished one with false, wherever that one is (waiting, sent, drawn, shown).
-import { reactive } from 'vue'
 import ConfirmationEventBus from 'primevue/confirmationeventbus'
 import { t } from '@/i18n/index.js'
-
-// The old state of ConfirmDialog.vue. Nothing in the core feeds it any more; the old component stays for the plugin registry (src/plugins/registry.js) until stage 8, which removes both.
-export const confirmState = reactive({ open: false, title: '', message: '', confirmLabel: t('ui.yes'), cancelLabel: t('ui.cancel'), danger: false, resolve: null })
-export function settle(value) {
-  const r = confirmState.resolve
-  confirmState.open = false
-  confirmState.resolve = null
-  if (r) r(value)
-}
 
 let hostAttached = false
 let pending = null // the last request that is not sent yet: no host, or waiting for the previous dialog to finish hiding

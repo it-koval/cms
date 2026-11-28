@@ -1,10 +1,10 @@
 // What the plugins of a site have registered (window.ITK.registerPlugin, see registry.js) and how the screens ask for it. No components of the admin are imported here, so the
-// screens that read the registry (FieldRenderer, TodayView, EditorTopBar...) and registry.js itself, which imports those screens' building blocks for window.ITK.ui, do not form a cycle.
+// screens that read the registry (FieldRenderer, TodayView, EditorTopBar...) and uiKit.js, which imports those screens' building blocks for window.ITK.ui, do not form a cycle.
 import { markRaw, shallowReactive } from 'vue'
 import { t } from '@/i18n/index.js'
 
 /** The version of the contract of window.ITK (semver). Minor: something was added; major: something a plugin could rely on changed or went. Described in src/README.md, typed in types/itk.d.ts. */
-export const ITK_VERSION = '1.1.0'
+export const ITK_VERSION = '2.0.0'
 
 const state = shallowReactive({ fields: {}, panels: {}, actions: {}, previews: {}, widgets: {}, editorActions: {} })
 const registered = []
