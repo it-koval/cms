@@ -4,9 +4,9 @@
 
 Все заметные изменения ITK CMS записываются в этот файл. Формат следует [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/), версии следуют [семантическому версионированию](https://semver.org/lang/ru/spec/v2.0.0.html). Поддерживаемые точки интеграции перечислены в [публичном API](packages/cms/API.ru.md).
 
-## [Unreleased]
+## [0.4.0] - 2026-11-28
 
-Админка переходит на PrimeVue, контракт плагинов `window.ITK` на версию 2.0.0. Войдёт в 0.4.0.
+Админка рисуется на PrimeVue, контракт плагинов `window.ITK` имеет версию 2.0.0, а сайты получают публичный API для переадресаций, медиа и прежнего адреса страницы. В этой версии нет миграций базы данных.
 
 ### Изменено (несовместимо)
 
@@ -19,10 +19,15 @@
 
 - PrimeVue 4.5.5 в админке, слои CSS `itk-reset, primevue, itk-admin, itk-plugins`, PrimeIcons.
 - `ITK.ui` отдаёт плагинам компоненты PrimeVue, которые использует админка, `ITK.ui.useLayer` (оверлеи плагина в стеке Escape и фокуса), `fieldAria`, `fieldPt`, `domId` и `ITK.loadUi()`.
-
+- Папки медиатеки переставляются перетаскиванием.
 - `ContentReader::redirect(string $path, ?string $query = null)` возвращает переадресацию из списка админки для адреса запроса как `{from, to, code}` или `null`.
 - `Itk\Cms\Media\MediaLibrary` публичный сервис с `import()` (локальный файл в медиатеку, исходный файл остаётся на месте) и `list()`.
 - События публикации страницы (`RecordPublishing`, `RecordPublished`) несут `previousUrl`: адрес последней сохранённой публикации версии до текущей.
+
+### Исправлено
+
+- Текстовые кнопки и ссылки админки, которые стоят прямо на фоне страницы, сохраняют читаемый контраст при любом акцентном цвете.
+- Длинные имена файлов при загрузке обрезаются до 255 символов, а не вызывают ошибку.
 
 ### Удалено
 
@@ -285,6 +290,7 @@
 - Комплект Docker в `docker/`: PHP-FPM, nginx, воркер очереди, PostgreSQL 17 с pgvector и Mailpit, стадии для разработки и продакшена.
 - Правила для ИИ-агента, который делает сайт на бандле (`SITE-AGENTS.md`).
 
+[0.4.0]: https://github.com/it-koval/cms/releases/tag/v0.4.0
 [0.3.0]: https://github.com/it-koval/cms/releases/tag/v0.3.0
 [0.2.2]: https://github.com/it-koval/cms/releases/tag/v0.2.2
 [0.2.1]: https://github.com/it-koval/cms/releases/tag/v0.2.1

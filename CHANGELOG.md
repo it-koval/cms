@@ -4,9 +4,9 @@ English | [Русский](CHANGELOG.ru.md)
 
 All notable changes to ITK CMS are recorded in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The [public API reference](packages/cms/API.md) defines the supported integration points.
 
-## [Unreleased]
+## [0.4.0] - 2026-11-28
 
-The admin moves to PrimeVue and the plugin contract `window.ITK` to 2.0.0. This will be in 0.4.0.
+The admin is drawn with PrimeVue, the plugin contract `window.ITK` is 2.0.0, and sites get a public API for redirects, media and the previous page address. This release has no database migrations.
 
 ### Changed (breaking)
 
@@ -19,10 +19,15 @@ The admin moves to PrimeVue and the plugin contract `window.ITK` to 2.0.0. This 
 
 - PrimeVue 4.5.5 in the admin, CSS layers `itk-reset, primevue, itk-admin, itk-plugins`, PrimeIcons.
 - `ITK.ui` gives plugins the PrimeVue components the admin uses, `ITK.ui.useLayer` (overlays of a plugin in the Escape and focus stack), `fieldAria`, `fieldPt`, `domId`, and `ITK.loadUi()`.
-
+- Media folders are moved by dragging them in the media library.
 - `ContentReader::redirect(string $path, ?string $query = null)` returns the redirect of the admin list for a request address as `{from, to, code}`, or `null`.
 - `Itk\Cms\Media\MediaLibrary` is a public service with `import()` (a local file into the media library, the source file stays in place) and `list()`.
 - The publish events of a page (`RecordPublishing`, `RecordPublished`) carry `previousUrl`: the address of the version's last saved publication before this one.
+
+### Fixed
+
+- Text buttons and links of the admin that sit directly on the page background keep a readable contrast on every accent colour.
+- Long file names are cut to 255 characters on upload instead of failing.
 
 ### Removed
 
@@ -285,6 +290,7 @@ The first public release.
 - A Docker kit in `docker/`: PHP-FPM, nginx, a queue worker, PostgreSQL 17 with pgvector, and Mailpit, with development and production stages.
 - Rules for an AI agent that builds a site on the bundle (`SITE-AGENTS.md`).
 
+[0.4.0]: https://github.com/it-koval/cms/releases/tag/v0.4.0
 [0.3.0]: https://github.com/it-koval/cms/releases/tag/v0.3.0
 [0.2.2]: https://github.com/it-koval/cms/releases/tag/v0.2.2
 [0.2.1]: https://github.com/it-koval/cms/releases/tag/v0.2.1

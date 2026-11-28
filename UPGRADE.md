@@ -7,9 +7,9 @@ English | [Русский](UPGRADE.ru.md)
 Do these steps in order, on a copy of the site first:
 
 1. Read [CHANGELOG.md](CHANGELOG.md) for every version between yours and the target, and the version notes at the end of this file.
-2. Put the site in maintenance and block form intake in the environment currently serving it. For 0.2.2 → 0.3.0, keep the 0.2.2 workers running until the queue drains, including delayed retries. Use `bin/console messenger:stats` to check the queue and confirm **0** with a check that includes delayed and in-flight messages. For Doctrine, count all rows in `messenger_messages` (or the configured table), grouped by `queue_name`. Resolve any failed messages before proceeding. Then stop the workers and every other database/upload writer before backing up the database and uploads. If you plan to switch from your existing setup to the 0.3.0 production kit, follow [First adoption of the production kit](#first-adoption-of-the-production-kit).
-3. Set the package constraint in the site's `composer.json` to the target minor version. For 0.2.x → 0.3.0, replace `"itk/cms": "~0.2.0"` with `"itk/cms": "~0.3.0"`. Version 0.3.0 needs Symfony 7.4.23 or newer (or 8.1.11 and newer), Doctrine ORM 3.8 and DBAL 4.6, so update the dependencies together with the bundle. A site on Symfony 8.0 moves to 8.1 first: replace `8.0.*` with `8.1.*` in `require` and in `extra.symfony.require` of `composer.json`. In the development kit, run `docker compose exec php composer update itk/cms --with-all-dependencies` and verify the version with `docker compose exec php composer show itk/cms`. For production, update the site's `composer.lock` in the release checkout. If you use the production kit, build both the application and nginx images from that release. The nginx image contains the admin assets. Verify the installed version in the new application image and follow the update sequence in [DEPLOY](docs/DEPLOY.md#update).
-4. Run the migrations: `bin/console doctrine:migrations:migrate`. The bundle migrations (`Itk\Cms\Migrations`) run together with the site migrations, ordered by the date in their class names.
+2. Put the site in maintenance and block form intake in the environment currently serving it. Version 0.4.0 has no migrations and changes no queue messages, so a site already on 0.3.x does not need to drain the queue, but a database and uploads backup is still a sensible habit. A site on 0.2.2 moves to 0.3.0 first (see [0.3.0](#030)): keep the 0.2.2 workers running until the queue drains, including delayed retries. Use `bin/console messenger:stats` to check the queue and confirm **0** with a check that includes delayed and in-flight messages. For Doctrine, count all rows in `messenger_messages` (or the configured table), grouped by `queue_name`. Resolve any failed messages before proceeding. Then stop the workers and every other database/upload writer before backing up the database and uploads. If you plan to switch from your existing setup to the production kit, follow [First adoption of the production kit](#first-adoption-of-the-production-kit).
+3. Set the package constraint in the site's `composer.json` to the target minor version. For 0.3.x → 0.4.0, replace `"itk/cms": "~0.3.0"` with `"itk/cms": "~0.4.0"`. The minimum versions are the same as in 0.3.0: PHP 8.3, Symfony 7.4.23 or newer (or 8.1.11 and newer), Doctrine ORM 3.8 and DBAL 4.6. Update the dependencies together with the bundle. A site on Symfony 8.0 moves to 8.1 first: replace `8.0.*` with `8.1.*` in `require` and in `extra.symfony.require` of `composer.json`. In the development kit, run `docker compose exec php composer update itk/cms --with-all-dependencies` and verify the version with `docker compose exec php composer show itk/cms`. For production, update the site's `composer.lock` in the release checkout. If you use the production kit, build both the application and nginx images from that release. The nginx image contains the admin assets. Verify the installed version in the new application image and follow the update sequence in [DEPLOY](docs/DEPLOY.md#update).
+4. Run the migrations: `bin/console doctrine:migrations:migrate`. Version 0.4.0 adds none, so for 0.3.x → 0.4.0 the command changes nothing. The bundle migrations (`Itk\Cms\Migrations`) run together with the site migrations, ordered by the date in their class names.
 5. In a development checkout, publish the built admin panel with `bin/console assets:install` and clear the cache with `bin/console cache:clear`. Symfony Flex publishes the assets during `composer install` and `composer update`. In the production kit, use the assets packaged in the new nginx image.
 6. Start the queue worker service with the new release. `bin/console messenger:stop-workers` asks running workers to exit; it does not start the workers stopped before backup.
 7. Check the site: run `bin/console itk:doctor` and `bin/console itk:schema:lint`, then open the admin panel and a few pages. Lift maintenance and unblock form intake only after these checks pass.
@@ -24,7 +24,7 @@ ITK CMS follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html):
 - A minor release (0.2.0) adds features. From 1.0.0 on, it does not break the public API.
 - A major release (2.0.0) may break the public API.
 
-Before 1.0.0 a minor release may break the public API. Each such change is listed in [CHANGELOG.md](CHANGELOG.md) and in the version notes below. A patch release never breaks it. To get fixes without surprises, pin the minor version in the site: `"itk/cms": "~0.3.0"`.
+Before 1.0.0 a minor release may break the public API. Each such change is listed in [CHANGELOG.md](CHANGELOG.md) and in the version notes below. A patch release never breaks it. To get fixes without surprises, pin the minor version in the site: `"itk/cms": "~0.4.0"`.
 
 Database changes come as bundle migrations. The bundle does not change the site's own tables.
 
@@ -36,11 +36,13 @@ See the [ITK CMS public API](packages/cms/API.md) for the supported types, metho
 
 This section lists the manual steps a release needs, newest first.
 
-### Unreleased
+### 0.4.0
+
+This version has no database migrations. A rollback to 0.3.x means installing the previous release again, with no database restore.
 
 #### Admin plugin contract 2.0
 
-`window.ITK` goes from 1.1.0 to **2.0.0** (this will be in 0.4.0, on the way from 0.3.x). The admin draws with PrimeVue, and `ITK.ui` hands the same PrimeVue components to plugins. A plugin that only registers `fields`, `panels`, `actions`, `previews`, `widgets` and `editorActions` and draws with plain `h('div')` keeps working. A plugin that used the removed parts needs the changes below.
+`window.ITK` goes from 1.1.0 to **2.0.0** (on the way from 0.3.x). The admin draws with PrimeVue, and `ITK.ui` hands the same PrimeVue components to plugins. A plugin that only registers `fields`, `panels`, `actions`, `previews`, `widgets` and `editorActions` and draws with plain `h('div')` keeps working. A plugin that used the removed parts needs the changes below.
 
 | Was (contract 1.1.0) | Is (2.0.0) |
 |---|---|
@@ -82,7 +84,7 @@ Sites on 0.2.2 called classes that 0.3.0 made internal. Replace the calls:
 
 ### 0.3.0
 
-`RedirectService`, `MediaService`, the `Redirect` and `MediaFile` entities and `PageService::find()` became internal in this version. See [Unreleased](#unreleased) for the public replacements.
+`RedirectService`, `MediaService`, the `Redirect` and `MediaFile` entities and `PageService::find()` became internal in this version. See [0.4.0](#040) for the public replacements.
 
 #### First adoption of the production kit
 
