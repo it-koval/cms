@@ -4,6 +4,14 @@ English | [Русский](CHANGELOG.ru.md)
 
 All notable changes to ITK CMS are recorded in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The [public API reference](packages/cms/API.md) defines the supported integration points.
 
+## [Unreleased]
+
+### Added
+
+- `ContentReader::redirect(string $path, ?string $query = null)` returns the redirect of the admin list for a request address as `{from, to, code}`, or `null`.
+- `Itk\Cms\Media\MediaLibrary` is a public service with `import()` (a local file into the media library, the source file stays in place) and `list()`.
+- The publish events of a page (`RecordPublishing`, `RecordPublished`) carry `previousUrl`: the address of the version's last saved publication before this one.
+
 ## [0.3.0] - 2026-11-25
 
 ### Breaking changes

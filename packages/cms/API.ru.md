@@ -93,6 +93,8 @@
 - `Itk\Cms\Event\RequestDelivery`
 - `Itk\Cms\Entity\Request`
 
+События публикации страницы (`RecordPublishing`, `RecordPublished`) несут в `data` ключ `previousUrl`: адрес последней сохранённой публикации этой языковой версии до текущей (живой или снятой), как он хранится, или `null` при первой публикации. У событий записей коллекций такого ключа нет.
+
 `Entity\Request` передаётся в событии результата доставки. Это не делает таблицы базы и репозитории поддерживаемым API интеграции.
 
 ### Контент и сервисы сайта
@@ -112,8 +114,9 @@
 - `Itk\Cms\Support\Url`
 - `Itk\Cms\Admin\AdminPath`
 - `Itk\Cms\Rendering\PageCache`
+- `Itk\Cms\Media\MediaLibrary`
 
-Опубликованный контент для посетителей читайте через `ContentReader` и Twig-функции. `SiteAddress` разбирает и нормализует адрес сайта. `ItemTemplate::render()` и `first()` строят подписи элементов повторителя. Для ручной очистки кэша используйте `PageCache::clear(): bool`.
+Опубликованный контент для посетителей читайте через `ContentReader` и Twig-функции. `SiteAddress` разбирает и нормализует адрес сайта. `ItemTemplate::render()` и `first()` строят подписи элементов повторителя. Для ручной очистки кэша используйте `PageCache::clear(): bool`. `ContentReader::redirect(string $path, ?string $query = null): ?array` возвращает переадресацию из списка админки для адреса запроса как `{from, to, code}` или `null`; `to` отдаётся как сохранён, поэтому проверяйте его перед использованием. `MediaLibrary::import(string $path, ?string $name = null, ?string $folderId = null): array` кладёт локальный файл в медиатеку и оставляет исходный файл на месте. `MediaLibrary::list(): array` возвращает все файлы, новые первыми. Оба метода возвращают строки `{id, src, name, originalName, mime, size, width, height}`. `import()` бросает `ContentException`: 404 для неизвестной папки, 422 для отсутствующего или нечитаемого файла, 415 для недопустимого типа, 413 при превышении `itk_cms.max_upload_mb`.
 
 `Slug::slugify(string $text, int $max = 64): string` транслитерирует русский и казахский текст в строчную латиницу, заменяет разделители дефисами и ограничивает длину значением `$max`. В README есть примеры использования в хуках ресурсов. `Slug::areaKey(string $name, array $taken = []): string` строит ключ области меню с подчёркиваниями и начальной буквой. Передайте существующие ключи в `$taken`, чтобы при совпадении добавить числовой суффикс.
 

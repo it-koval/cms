@@ -472,6 +472,39 @@ The `Itk\Cms\Support\Url` class gives these checks to site code: `safeLocalPath(
 return new RedirectResponse(Url::safeLocalPath($request->getPathInfo()) . '?' . $query, 301);
 ```
 
+### Recipes for site code
+
+Redirect from the admin list in your own controller. `ContentReader::redirect()` returns `{from, to, code}` or `null`; check the target yourself. Do not build `Location` from the request `Host` header: without `framework.trusted_hosts` the client sets it, which gives an open redirect. Use the configured `itk_cms.public_url` (injected as `$publicUrl`, for example with `#[Autowire('%itk_cms.public_url%')]`), or the relative path when it is not set:
+
+```php
+$found = $reader->redirect($request->getPathInfo(), $request->getQueryString());
+if (null !== $found && Url::isLocalPath($found['to'])) {
+    $base = null !== $publicUrl ? rtrim($publicUrl, '/') : '';
+    return new RedirectResponse($base . $found['to'], $found['code']);
+}
+```
+
+Put a file of the server into the media library. The source file stays where it is:
+
+```php
+$file = $mediaLibrary->import('/var/data/cover.jpg', 'Cover'); // ['id' => …, 'src' => '/uploads/media/2026/11/cover-a1b2c3.jpg', …]
+$all = $mediaLibrary->list();                                   // newest first
+```
+
+Repoint your own links when a page changes its address. `previousUrl` in `RecordPublished` is the address before this publication:
+
+```php
+#[AsEventListener]
+public function onPublished(RecordPublished $event): void
+{
+    $old = $event->data['previousUrl'] ?? null;
+    $new = $event->record?->meta['url'] ?? null;
+    if ('page' === $event->kind && null !== $old && $old !== $new) {
+        // replace $old with $new in your own menus, links or caches
+    }
+}
+```
+
 ## Fields
 
 A field is an object from `Itk\Cms\Field\` with chained methods. The label comes first and the key second: `Text::make('Title', 'title')`. Every field that holds data needs a key. Only `Note` has no key. In `schema.php`, the short form `Itk\Cms\Schema\Field` creates the same field with the key first: `Field::text('title', 'Title')`. It returns the same object.
@@ -616,6 +649,7 @@ Each object lifecycle operation on a collection record or a page goes like this:
 - The core removes `readonly()` fields and fields hidden by `canSee()` from the person's data before the events. Values added by a hook are saved.
 - Page data in `beforeCreating` and `beforeUpdating` is nested: `{title, url, seo, parentId, template, sections, fields: {...}}`. An update brings only the changing keys. An unknown top-level key is ignored.
 - A move in the tree goes through `beforeUpdating` with the data `{parentId}`. A hook can cancel the move with an exception, but cannot change it. **Discard edits** does not call the update hooks.
+- The publish events of a page carry `data['previousUrl']`: the address of the language version's last saved publication before this one (live or unpublished), as stored, or `null` on the first publication. Records of collections do not have the key.
 - Returning an unpublished page to the site calls `RecordPublished` and `afterPublished` without `before…`.
 
 ```php

@@ -817,7 +817,8 @@ final class PageService
                 throw ContentException::conflict(I18n::t('content.page_url_taken_published'));
             }
         }
-        $this->hooks->publishing($this->record($p, $t));
+        $previousUrl = self::storedUrl($t);
+        $this->hooks->publishing($this->record($p, $t), ['previousUrl' => $previousUrl]);
         $previous = $this->liveAddress($t);
         $was = $this->history->pageState($p, $t);
         $before = $t->isLive() ? (string) ($t->published['url'] ?? '') : null;
@@ -833,7 +834,7 @@ final class PageService
         }
         $this->history->page($p, $t, Revision::PUBLISH, $was);
         $this->em->flush();
-        $this->hooks->published($this->record($p, $t), ['liveVersions' => \array_values(\array_filter([$previous, $this->liveAddress($t)]))]);
+        $this->hooks->published($this->record($p, $t), ['liveVersions' => \array_values(\array_filter([$previous, $this->liveAddress($t)])), 'previousUrl' => $previousUrl]);
 
         return $this->flat($p, $t);
     }
@@ -995,7 +996,8 @@ final class PageService
         }
         $live = clone $t;
         $live->draft = $t->published;
-        $this->hooks->publishing($this->record($p, $live));
+        $previousUrl = self::storedUrl($t);
+        $this->hooks->publishing($this->record($p, $live), ['previousUrl' => $previousUrl]);
         $was = $this->history->pageState($p, $t);
         $t->status = PageTranslation::PUBLISHED;
         $t->publishedUrl = $url;
@@ -1003,9 +1005,17 @@ final class PageService
         $this->em->flush();
         $live->status = PageTranslation::PUBLISHED;
         $record = $this->record($p, $live); // hooks see the restored live snapshot, not unpublished edits
-        $this->hooks->published($record, ['liveVersions' => [$this->liveAddress($t)]] + $record->snapshot());
+        $this->hooks->published($record, ['liveVersions' => [$this->liveAddress($t)], 'previousUrl' => $previousUrl] + $record->snapshot());
 
         return $this->flat($p, $t);
+    }
+
+    /** The address of the last saved publication (live or unpublished) as stored, or null when there is none. */
+    private static function storedUrl(PageTranslation $t): ?string
+    {
+        $url = null !== $t->published ? (string) ($t->published['url'] ?? '') : '';
+
+        return '' === $url ? null : $url;
     }
 
     /* ---------- shapes ---------- */

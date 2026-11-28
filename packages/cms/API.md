@@ -93,6 +93,8 @@ Each bullet lists one fully qualified public type.
 - `Itk\Cms\Event\RequestDelivery`
 - `Itk\Cms\Entity\Request`
 
+Page publish events (`RecordPublishing`, `RecordPublished`) carry `previousUrl` in `data`: the address of the language version's last saved publication before this one (live or unpublished), as stored, or `null` on the first publication. Collection record events do not have the key.
+
 `Entity\Request` is the delivery event's payload. This does not expose the database tables or repositories as a supported integration API.
 
 ### Content and site services
@@ -112,8 +114,9 @@ Each bullet lists one fully qualified public type.
 - `Itk\Cms\Support\Url`
 - `Itk\Cms\Admin\AdminPath`
 - `Itk\Cms\Rendering\PageCache`
+- `Itk\Cms\Media\MediaLibrary`
 
-Use `ContentReader` and Twig functions to read visitor-facing published content. `SiteAddress` parses and normalizes a site origin. `ItemTemplate::render()` and `first()` render repeater item labels. `PageCache` exposes `clear(): bool` for manual clearing.
+Use `ContentReader` and Twig functions to read visitor-facing published content. `SiteAddress` parses and normalizes a site origin. `ItemTemplate::render()` and `first()` render repeater item labels. `PageCache` exposes `clear(): bool` for manual clearing. `ContentReader::redirect(string $path, ?string $query = null): ?array` returns the redirect of the admin list for a request address as `{from, to, code}`, or `null`; `to` is returned as stored, so check it before use. `MediaLibrary::import(string $path, ?string $name = null, ?string $folderId = null): array` puts a local file into the media library and leaves the source file in place. `MediaLibrary::list(): array` returns every file, newest first. Both return rows `{id, src, name, originalName, mime, size, width, height}`. `import()` throws `ContentException`: 404 for an unknown folder, 422 for a missing or unreadable file, 415 for a type that is not allowed, 413 above `itk_cms.max_upload_mb`.
 
 `Slug::slugify(string $text, int $max = 64): string` transliterates Russian and Kazakh text into a lowercase Latin slug, replaces separators with hyphens and limits its length to `$max`. Use it in resource hooks as shown in the README. `Slug::areaKey(string $name, array $taken = []): string` builds a menu area key using underscores and starting with a letter. Pass existing keys in `$taken` to add a numeric suffix on collision.
 

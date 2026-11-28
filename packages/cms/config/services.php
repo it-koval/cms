@@ -16,6 +16,7 @@ use Itk\Cms\KnowledgeBase\Embedding\Embedder;
 use Itk\Cms\KnowledgeBase\Embedding\OpenAiEmbedder;
 use Itk\Cms\KnowledgeBase\KnowledgeSearch;
 use Itk\Cms\Logging\SecretScrubProcessor;
+use Itk\Cms\Media\MediaLibrary;
 use Itk\Cms\Rendering\PageCache;
 use Itk\Cms\Request\Max\MaxApiSender;
 use Itk\Cms\Request\Max\MaxSender;
@@ -81,6 +82,9 @@ return static function (ContainerConfigurator $container): void {
 
     // the one class of the page cache that site code calls (clear() after its own import); public so that a site can also take it from a service locator
     $services->get(PageCache::class)->public();
+
+    // the one class of the media library that site code calls (a file from the site's own code); public so that a site can also take it from a service locator
+    $services->get(MediaLibrary::class)->public();
 
     // the bundle hands it to the facade Itk\Cms\I18n\I18n when it boots; a site with framework.translator off has no switcher (the facade then reads the files of the bundle)
     $services->get(AdminLocale::class)->public();

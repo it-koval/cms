@@ -116,6 +116,8 @@
 'http.media_too_big': 'Файл {max} МБ-тан үлкен'
 'http.media_bad_type': 'Мұндай файлды жүктеп салуға болмайды: фотолар (JPG, PNG, WebP, GIF, AVIF) мен PDF жарайды'
 'http.media_no_dir': 'Файлдарға арналған қалтаны жасау мүмкін болмады'
+'http.media_unreadable': 'Файл табылмады немесе оны оқу мүмкін емес'
+'http.media_not_saved': 'Файлды медиатекаға сақтау мүмкін болмады'
 'http.media_focus_photo_only': 'Фокус нүктесі мен кадрды тек фото үшін белгілеуге болады'
 'http.media_used_page': '«{title}» беті'
 'http.media_used_settings': 'Сайт баптаулары'

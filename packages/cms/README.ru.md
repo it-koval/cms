@@ -472,6 +472,39 @@ $settings->all();                         // все настройки язык�
 return new RedirectResponse(Url::safeLocalPath($request->getPathInfo()) . '?' . $query, 301);
 ```
 
+### Рецепты для кода сайта
+
+Переадресация из списка админки в своём контроллере. `ContentReader::redirect()` возвращает `{from, to, code}` или `null`; цель проверьте сами. Не собирайте `Location` из заголовка `Host` запроса: без `framework.trusted_hosts` его задаёт клиент, и получится открытая переадресация. Берите настроенный `itk_cms.public_url` (внедрите как `$publicUrl`, например через `#[Autowire('%itk_cms.public_url%')]`), а если он не задан, отдавайте относительный путь:
+
+```php
+$found = $reader->redirect($request->getPathInfo(), $request->getQueryString());
+if (null !== $found && Url::isLocalPath($found['to'])) {
+    $base = null !== $publicUrl ? rtrim($publicUrl, '/') : '';
+    return new RedirectResponse($base . $found['to'], $found['code']);
+}
+```
+
+Файл с сервера в медиатеку. Исходный файл остаётся на месте:
+
+```php
+$file = $mediaLibrary->import('/var/data/cover.jpg', 'Обложка'); // ['id' => …, 'src' => '/uploads/media/2026/11/cover-a1b2c3.jpg', …]
+$all = $mediaLibrary->list();                                     // новые первыми
+```
+
+Перенацелить свои ссылки, когда страница сменила адрес. `previousUrl` в `RecordPublished` это адрес до этой публикации:
+
+```php
+#[AsEventListener]
+public function onPublished(RecordPublished $event): void
+{
+    $old = $event->data['previousUrl'] ?? null;
+    $new = $event->record?->meta['url'] ?? null;
+    if ('page' === $event->kind && null !== $old && $old !== $new) {
+        // замените $old на $new в своих меню, ссылках или кэшах
+    }
+}
+```
+
 ## Поля
 
 Поле это объект из `Itk\Cms\Field\` с цепочкой методов. Подпись идёт первой, ключ вторым: `Text::make('Title', 'title')`. Ключ обязателен у любого поля с данными, без ключа бывает только `Note`. В `schema.php` то же поле создаёт короткая запись `Itk\Cms\Schema\Field` с ключом первым: `Field::text('title', 'Title')`. Она возвращает тот же объект.
@@ -616,6 +649,7 @@ final class ToursCollection extends CollectionResource
 - Поля `readonly()` и закрытые `canSee()` ядро убирает из данных человека до событий. Значения, которые добавил хук, сохраняются.
 - Данные страницы в `beforeCreating` и `beforeUpdating` вложенные: `{title, url, seo, parentId, template, sections, fields: {...}}`. При изменении приходят только меняющиеся ключи. Неизвестный ключ верхнего уровня игнорируется.
 - Перенос по дереву проходит через `beforeUpdating` с данными `{parentId}`. Хук может отменить перенос исключением, но не изменить его. «Отменить правки» хуков изменения не вызывает.
+- События публикации страницы несут `data['previousUrl']`: адрес последней сохранённой публикации этой языковой версии до текущей (живой или снятой), как он хранится, или `null` при первой публикации. У записей коллекций такого ключа нет.
 - Возврат снятой страницы на сайт вызывает `RecordPublished` и `afterPublished` без `before…`.
 
 ```php

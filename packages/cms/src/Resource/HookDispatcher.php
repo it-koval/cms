@@ -169,9 +169,10 @@ final class HookDispatcher implements ResetInterface
         });
     }
 
-    public function publishing(Record $record): void
+    /** @param array<string, mixed> $data */
+    public function publishing(Record $record, array $data = []): void
     {
-        $this->events->dispatch(new RecordPublishing($record->resourceKey, $record->kind, $record, [], $this->access->viewer()));
+        $this->events->dispatch(new RecordPublishing($record->resourceKey, $record->kind, $record, $data, $this->access->viewer()));
         $this->resource($record->kind, $record->resourceKey)?->beforePublishing($record, $this->contextOf($record));
     }
 

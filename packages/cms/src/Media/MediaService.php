@@ -17,6 +17,7 @@ use Itk\Cms\Schema\Schema;
 use Itk\Cms\Security\Viewer;
 use Itk\Cms\Support\Slug;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\HttpFoundation\File\File;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\Messenger\MessageBusInterface;
 
@@ -81,6 +82,31 @@ final class MediaService
         if (null === $file || !$file->isValid()) {
             throw ContentException::invalid(I18n::t('http.media_no_upload'));
         }
+
+        return $this->store($file, $file->getClientOriginalName() ?: '', $folder, false);
+    }
+
+    /**
+     * Puts a file of the server into the library; the source file stays where it is.
+     *
+     * @internal use Itk\Cms\Media\MediaLibrary::import()
+     */
+    public function importFile(string $path, ?string $name, ?string $folderId): MediaFile
+    {
+        $folder = $this->folderOrRoot($folderId);
+        if (!\is_file($path) || !\is_readable($path)) {
+            throw ContentException::invalid(I18n::t('http.media_unreadable'));
+        }
+        $original = \trim($name ?? '');
+        if ('' === $original) {
+            $original = \basename($path);
+        }
+
+        return $this->store(new File($path), $original, $folder, true);
+    }
+
+    private function store(File $file, string $original, ?MediaFolder $folder, bool $keepSource): MediaFile
+    {
         if ($file->getSize() > $this->maxMb * 1024 * 1024) {
             throw new ContentException(I18n::t('http.media_too_big', ['max' => $this->maxMb]), 413);
         }
@@ -89,7 +115,8 @@ final class MediaService
         if (null === $ext) {
             throw new ContentException(I18n::t('http.media_bad_type'), 415);
         }
-        $original = $file->getClientOriginalName() ?: ('file.' . $ext);
+        // the columns original_name and title hold 255 characters
+        $original = \mb_substr('' !== $original ? $original : 'file.' . $ext, 0, 255);
         $dir = \date('Y') . '/' . \date('m');
         $name = (Slug::slugify(\pathinfo($original, \PATHINFO_FILENAME), 60) ?: 'file') . '-' . \bin2hex(\random_bytes(3)) . '.' . $ext;
         $target = \rtrim($this->uploadDir, '/') . '/' . $dir;
@@ -97,7 +124,15 @@ final class MediaService
             throw new ContentException(I18n::t('http.media_no_dir'), 500);
         }
         $size = (int) $file->getSize();
-        $file->move($target, $name);
+        if ($keepSource) {
+            if (!@\copy($file->getPathname(), $target . '/' . $name)) {
+                @\unlink($target . '/' . $name);
+                throw new ContentException(I18n::t('http.media_not_saved'), 500);
+            }
+            @\chmod($target . '/' . $name, 0666 & ~\umask()); // as File::move() does
+        } else {
+            $file->move($target, $name);
+        }
 
         $m = new MediaFile(\rtrim($this->uploadUrl, '/') . '/' . $dir . '/' . $name, $original, $mime);
         $m->size = $size;
