@@ -41,8 +41,6 @@
   "forms.relation_gone": "Record deleted",
   "forms.repeater_removed": "Item removed",
   "forms.repeater_undo": "undo",
-  "forms.repeater_up": "Move up",
-  "forms.repeater_down": "Move down",
   "forms.repeater_empty": "Nothing here yet. Add the first item.",
   "forms.repeater_add": "Add",
   "forms.picker_uploaded": "Photo uploaded to the media library",
