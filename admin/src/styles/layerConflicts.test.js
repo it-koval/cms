@@ -14,9 +14,9 @@ const HARMLESS = {
   'src/styles/editor.css: #editor[data-dev=phone] .pv-wrap  <>  src/components/editor/FullPreview.vue: .fp-st :deep(.pv-wrap)': 'FullPreview teleports itself to <body>, so its .pv-wrap is never inside #editor',
   'src/styles/responsive.css: @media (max-width:767px) .page-h .actions .btn.icon  <>  src/components/collections/CollectionList.vue: @media (max-width: 767px) .cl-sel .btn': '.cl-sel is a sibling of .page-h in the template, not inside .page-h .actions',
   'src/styles/responsive.css: @media (max-width:767px) .page-h .actions .btn.icon  <>  src/components/collections/CollectionList.vue: @media (max-width: 767px) .cl-rbar .btn': '.cl-rbar is a sibling of .page-h in the template, not inside .page-h .actions',
-  'src/styles/responsive.css: @media (max-width:767px) .page-h .actions .btn.icon  <>  src/components/media/ImageEditorDialog.vue: @media (max-width:767px) .ie-seg .btn': '.ie-seg lives in a dialog, which is not inside a page head',
-  'src/styles/responsive.css: @media (max-width:767px) .page-h .actions .btn.icon  <>  src/views/MediaView.vue: @media (max-width:767px) .ml-bulk .btn': '.ml-bulk is a sibling of .page-h in MediaView, not inside .page-h .actions',
   'src/styles/views.css: .snav a .cnt  <>  src/components/ui/FilterSheet.vue: .fs-btn .cnt': '.snav is the settings navigation, .fs-btn the filter button of a list: a counter is never in both',
+  'src/styles/prime.css: .mdi .pic .pdf.p-tag  <>  src/components/media/MediaDrawer.vue: .md-pdf.p-tag': '.mdi is a tile of the grid, .md-pdf the preview in the card of a file: the card is not inside a tile',
+  'src/styles/prime.css: .mdi .pic .pdf.p-tag  <>  src/components/ui/LangChip.vue: .lc :deep(.p-tag)': 'a language chip is never inside a media tile',
 }
 
 describe('CSS layers: the winner of a pair of rules did not change (SPEC 3.3)', () => {

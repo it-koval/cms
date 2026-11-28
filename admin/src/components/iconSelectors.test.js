@@ -44,10 +44,10 @@ describe('CSS selectors that used to find the icon by its <svg> tag', () => {
     expect(el.querySelector('.ic')).not.toBeNull()
   })
 
-  it('FolderTree: the chevron of the toggle is found by .ft-tg .ic', async () => {
-    expect(folderTree).toContain('.ft-tg .ic{transition:transform var(--dur)}')
-    expect(folderTree).not.toMatch(/\.ft-tg svg/)
-    const { el } = await draw(() => h('button', { class: 'ft-tg' }, [h(Icon, { name: 'chevR', size: 's14' })]))
+  it('FolderTree: the icons of the handle and the menu button are found by .ic (the chevron of the toggle is now the one of Tree)', async () => {
+    expect(folderTree).not.toMatch(/\.ft-[\w-]+ svg/)
+    expect(folderTree).not.toContain('.ft-tg')
+    const { el } = await draw(() => h('button', { class: 'ft-grip' }, [h(Icon, { name: 'grip', size: 's16' })]))
     expect(el.querySelector('.ic')).not.toBeNull()
   })
 })

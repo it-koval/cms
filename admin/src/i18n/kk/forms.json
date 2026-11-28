@@ -239,11 +239,8 @@
   "forms.tree_renamed_name": "Қалтаның жаңа атауы",
   "forms.tree_expand": "Жаю",
   "forms.tree_collapse": "Жию",
-  "forms.tree_new_inside": "«{name}» ішінде жаңа қалта",
   "forms.tree_new_nested": "Жаңа ішкі қалта",
-  "forms.tree_rename_aria": "«{name}» атауын өзгерту",
   "forms.tree_rename": "Атауын өзгерту",
-  "forms.tree_delete_aria": "«{name}» қалтасын жою",
   "forms.tree_empty": "Қалталар әзірге жоқ.",
   "forms.tree_empty_edit": "Қалталар әзірге жоқ. Файлдарды тақырыптар бойынша реттеу үшін бірінші қалтаны «+» түймесімен жасаңыз.",
   "forms.tree_remove_title": "Қалтаны жою",
@@ -309,5 +306,12 @@
   "forms.media_empty_read": "Файлдар әзірге жоқ.",
   "forms.media_pick_file": "«{name}» файлын таңдау",
   "forms.repeater_duplicate": "Көшірме жасау",
-  "forms.repeater_duplicated": "Көшірме төменге қосылды"
+  "forms.repeater_duplicated": "Көшірме төменге қосылды",
+  "forms.tree_actions": "«{name}» қалтасымен әрекеттер",
+  "forms.tree_menu": "Қалта әрекеттері",
+  "forms.tree_move_in": "Жылжыту…",
+  "forms.tree_move_title": "Қалтаны жылжыту",
+  "forms.tree_move_text": "«{name}» қалтасын қайда жылжытамыз? Ішіндегінің бәрі онымен бірге көшеді.",
+  "forms.tree_move_ok": "Жылжыту",
+  "forms.tree_moved": "«{name}» қалтасы жылжытылды"
 }
