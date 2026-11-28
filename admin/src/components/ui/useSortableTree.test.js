@@ -4,7 +4,7 @@
 // jsdom has no layout, so getBoundingClientRect is stubbed: rows in display order 40 px apart (height 36).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick, ref } from 'vue'
-import { flattenTree, isDescendant, moveNode, useSortableTree } from './useSortableTree.js'
+import { flattenTree, isDescendant, moveNode, placeNode, useSortableTree } from './useSortableTree.js'
 import { t } from '@/i18n/index.js'
 import { mountWithPrimeVue } from '@/test/mountWithPrimeVue.js'
 import { pressEscape, resetAll } from '@/test/overlayKit.js'
@@ -36,12 +36,13 @@ const initial = () => [
 
 /** Rows in display order with a handle each; rowProps on the row for the Alt + arrows. `rowKeys: true` makes the handle a non-tab-stop, as in a Tree row. */
 const SortTree = defineComponent({
-  props: { onChange: { type: Function, default: () => {} }, onRestore: { type: Function, default: () => {} }, canNest: { type: Function, default: undefined }, messages: { type: Object, default: undefined } },
+  props: { onChange: { type: Function, default: () => {} }, onRestore: { type: Function, default: () => {} }, canNest: { type: Function, default: undefined }, resolveDrop: { type: Function, default: undefined }, messages: { type: Object, default: undefined } },
   setup(props) {
     const tree = ref(initial())
     const sort = useSortableTree({
       tree,
       canNest: props.canNest,
+      resolveDrop: props.resolveDrop,
       messages: props.messages,
       onChange(next, move) {
         tree.value = next
@@ -98,6 +99,76 @@ describe('the pure helpers', () => {
     expect(moveNode(tree, 'nope', 'f1', 'after')).toBeNull()
     expect(isDescendant(tree, 'f1', 'f3')).toBe(true)
     expect(isDescendant(tree, 'f4', 'f1')).toBe(false)
+  })
+})
+
+describe('placeNode', () => {
+  it('puts a node at a final index under a parent or at the top level, returns a copy, refuses its own branch and an unknown parent', () => {
+    const tree = initial()
+    expect(placeNode(tree, 'f4', 'f1', 0)).toMatchObject({ parentId: 'f1', position: 0 })
+    expect(flattenTree(placeNode(tree, 'f4', 'f1', 0).tree).map((r) => r.node.id)).toEqual(['f1', 'f4', 'f2', 'f3', 'f5'])
+    expect(placeNode(tree, 'f3', 'f1', 0)).toMatchObject({ parentId: 'f1', position: 0 }) // the index is the final one: among its own brothers too
+    expect(flattenTree(placeNode(tree, 'f3', 'f1', 0).tree).map((r) => r.node.id)).toEqual(['f1', 'f3', 'f2', 'f4', 'f5'])
+    expect(placeNode(tree, 'f2', null, 9)).toMatchObject({ parentId: null, position: 3 }) // past the end: the last place
+    expect(tree).toHaveLength(3)
+    expect(placeNode(tree, 'f1', 'f2', 0)).toBeNull()
+    expect(placeNode(tree, 'f1', 'f1', 0)).toBeNull()
+    expect(placeNode(tree, 'f4', 'nope', 0)).toBeNull()
+  })
+})
+
+describe('resolveDrop: the owner names the place a drop lands on', () => {
+  // as SortableTree does for an open branch: the bottom quarter of f1 (it has children) is its first child, not the place after it
+  const firstChild = (drop) => (drop.zone === 'after' && drop.id === 'f1' ? { parentId: 'f1', position: 0 } : null)
+
+  it('a drop whose plain zone is the place the node already stands on goes to the resolved place (the next brother onto the bottom of an open branch)', async () => {
+    const { el, onChange } = await mountTree({ resolveDrop: firstChild })
+    ptr(handle(el, 'f4'), 'pointerdown', { x: 5, y: 125 })
+    ptr(window, 'pointermove', { x: 50, y: 34 }) // the bottom of f1: plainly «after f1», where f4 already is
+    await nextTick()
+    expect(row(el, 'f1').classList.contains('mark-after')).toBe(true)
+    ptr(window, 'pointerup')
+    await nextTick()
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(onChange).toHaveBeenCalledWith({ id: 'f4', parentId: 'f1', position: 0 })
+    expect(order(el)).toEqual(['f1', 'f4', 'f2', 'f3', 'f5'])
+    expect(live(el)).toBe(t('ui.tree_at_parent', { name: 'Press', parent: 'Events', place: 1, total: 3 }))
+  })
+
+  it('a node from further away lands on the resolved place too; landing(id, drop) answers the same place while dragging', async () => {
+    let sortLanding = null
+    const { el, onChange } = await mountTree({ resolveDrop: (drop, place) => { sortLanding = place; return firstChild(drop) } })
+    ptr(handle(el, 'f5'), 'pointerdown', { x: 5, y: 165 })
+    ptr(window, 'pointermove', { x: 50, y: 34 })
+    await nextTick()
+    ptr(window, 'pointerup')
+    await nextTick()
+    expect(sortLanding).toEqual({ parentId: null, position: 1 }) // the plain place is handed in
+    expect(onChange).toHaveBeenCalledWith({ id: 'f5', parentId: 'f1', position: 0 })
+  })
+
+  it('the resolved place where the node already stands sends nothing; no answer keeps the plain zone', async () => {
+    const { el, onChange } = await mountTree({ resolveDrop: firstChild })
+    ptr(handle(el, 'f2'), 'pointerdown', { x: 5, y: 45 })
+    ptr(window, 'pointermove', { x: 50, y: 34 }) // the bottom of f1 = the first child of f1, where f2 already is
+    ptr(window, 'pointerup')
+    await nextTick()
+    expect(onChange).not.toHaveBeenCalled()
+    ptr(handle(el, 'f2'), 'pointerdown', { x: 5, y: 45 })
+    ptr(window, 'pointermove', { x: 50, y: 40 * 4 + 34 }) // the bottom of f5: the resolver says nothing
+    ptr(window, 'pointerup')
+    await nextTick()
+    expect(onChange).toHaveBeenCalledWith({ id: 'f2', parentId: null, position: 3 })
+  })
+
+  it('the keyboard is not asked: ArrowDown still swaps with the next brother', async () => {
+    const resolveDrop = vi.fn(firstChild)
+    const { el, onChange } = await mountTree({ resolveDrop })
+    key(handle(el, 'f1'), 'ArrowDown')
+    await nextTick()
+    expect(onChange).toHaveBeenLastCalledWith({ id: 'f1', parentId: null, position: 1 })
+    expect(order(el)).toEqual(['f4', 'f1', 'f2', 'f3', 'f5'])
+    expect(resolveDrop).not.toHaveBeenCalled()
   })
 })
 

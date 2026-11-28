@@ -4,9 +4,15 @@
 // `template` preselects a card («Добавить статью» in the list of articles); `parentId` = «Добавить дочернюю страницу»: the cards are then judged for that parent. The created page opens in the editor.
 import { computed, nextTick, ref, watch } from 'vue'
 import { t } from '@/i18n/index.js'
-import Modal from '@/components/ui/Modal.vue'
+import Dialog from 'primevue/dialog'
+import Button from 'primevue/button'
+import InputText from 'primevue/inputtext'
+import RadioButton from 'primevue/radiobutton'
+import Message from 'primevue/message'
 import FieldShell from '@/components/form/FieldShell.vue'
 import Icon from '@/components/ui/Icon.vue'
+import PageSelect from './PageSelect.vue'
+import { useLayer } from '@/components/ui/overlayStack.js'
 import { api } from '@/api/index.js'
 import { useToast } from '@/components/ui/useToast.js'
 import { app, can } from '@/stores/app.js'
@@ -18,7 +24,7 @@ import { PAGE_FIELDS } from '@/schema/pages.js'
 import { canPlace } from '@/schema/templates.js'
 import { firstTemplate, flatWords, isRootPage, newPageChoices, parentsFor, pickParent, placementOf, topLevelOk } from './pageTemplateRules.js'
 import { autoUrl, normalizeUrl, urlError } from './slug.js'
-import { flatOptions, indent } from './tree.js'
+import { flatOptions } from './tree.js'
 
 const props = defineProps({ open: { type: Boolean, default: false }, pages: { type: Array, required: true }, parentId: { type: String, default: null }, template: { type: String, default: '' } })
 const emit = defineEmits(['update:open', 'created'])
@@ -82,6 +88,16 @@ const multi = computed(() => isMulti())
 const mainOn = computed(() => onLang(app.languages.main))
 const siteUrl = computed(() => `${app.siteInfo.domain}${url.value || '/…'}`)
 const close = () => emit('update:open', false)
+// Escape closes the dialog through the coordinator (SPEC 7.1); a request that is on its way is not abandoned. The Dialog itself returns the focus to the button that opened it.
+const layer = useLayer({ close: () => { if (!busy.value) close() }, initial: '#np-title', restoreFocus: false })
+const parentChoices = computed(() => [
+  topOk.value ? { value: '', label: t('pages.parent_none') } : { value: '', label: t('pages.choose_page'), disabled: true },
+  ...parentOptions.value.map((o) => ({ value: o.p.id, label: o.p.title, lvl: o.lvl })),
+])
+const sourceChoices = computed(() => [
+  { value: '', label: t('pages.choose_page'), disabled: true },
+  ...sourceOptions.value.map((o) => ({ value: o.p.id, label: `${o.p.title} — ${o.p.url}`, lvl: o.lvl })),
+])
 
 async function create() {
   submitted.value = true
@@ -115,12 +131,15 @@ async function create() {
 </script>
 
 <template>
-  <Modal :open="open" :title="words.title" :width="640" initial-focus="#np-title" :close-on-scrim="!title" @update:open="emit('update:open', $event)">
-    <form class="np-dialog" novalidate @submit.prevent="create">
+  <Dialog
+    :visible="open" modal :header="words.title" :style="{ width: '640px' }" :dismissable-mask="!title" :draggable="false" :close-on-escape="false" v-bind="layer.bind"
+    @update:visible="emit('update:open', $event)"
+  >
+    <form id="np-form" class="np-dialog" novalidate @submit.prevent="create">
       <FieldShell :label="t('pages.template_label')" label-id="np-tpl-l">
         <div class="tpls" role="radiogroup" aria-labelledby="np-tpl-l">
-          <label v-for="c in cards" :key="c.template.key" :class="['tp', { on: template === c.template.key, off: !c.ok }]">
-            <input v-model="template" type="radio" name="np-tpl" :value="c.template.key" :disabled="!c.ok">
+          <label v-for="c in cards" :key="c.template.key" :for="'np-tpl-' + c.template.key" :class="['tp', { on: template === c.template.key, off: !c.ok }]">
+            <RadioButton v-model="template" :input-id="'np-tpl-' + c.template.key" name="np-tpl" :value="c.template.key" :disabled="!c.ok" />
             <b>{{ c.template.name }}</b>
             <small v-if="c.ok">{{ c.template.about }}</small>
             <small v-else class="why"><Icon name="lock" size="s14" /><span>{{ c.reason }}</span></small>
@@ -129,59 +148,51 @@ async function create() {
       </FieldShell>
 
       <FieldShell :label="F.title.label" for-id="np-title" :budget="titleBudget" :error="titleError" required>
-        <input id="np-title" v-model="title" type="text" autocomplete="off" :placeholder="words.ph" :aria-invalid="titleError ? 'true' : undefined">
+        <InputText id="np-title" v-model="title" fluid autocomplete="off" :placeholder="words.ph" :invalid="!!titleError" />
       </FieldShell>
 
-      <FieldShell :label="t('pages.parent_label')" for-id="np-parent" :help="placementOf(template)">
-        <select id="np-parent" v-model="parent">
-          <option v-if="topOk" value="">{{ t('pages.parent_none') }}</option>
-          <option v-else value="" disabled>{{ t('pages.choose_page') }}</option>
-          <option v-for="o in parentOptions" :key="o.p.id" :value="o.p.id">{{ indent(o.lvl) }}{{ o.p.title }}</option>
-        </select>
+      <FieldShell :label="t('pages.parent_label')" for-id="np-parent" label-id="np-parent_l" help-id="np-parent_h" :help="placementOf(template)">
+        <PageSelect id="np-parent" labelledby="np-parent_l" describedby="np-parent_h" :model-value="parent" :options="parentChoices" @update:model-value="parent = $event" />
       </FieldShell>
 
       <FieldShell :label="F.url.label" for-id="np-url" :budget="urlBudget" :error="urlErr" required>
-        <input id="np-url" v-model="url" type="text" autocomplete="off" spellcheck="false" :placeholder="words.phUrl" :aria-invalid="urlErr ? 'true' : undefined" @input="onUrlInput" @blur="onUrlBlur">
+        <InputText id="np-url" v-model="url" fluid autocomplete="off" spellcheck="false" :placeholder="words.phUrl" :invalid="!!urlErr" @input="onUrlInput" @blur="onUrlBlur" />
         <div class="hint">
           <span>{{ t('pages.on_site') }} <b>{{ siteUrl }}</b></span>
           <span v-if="!urlManual" class="muted">{{ t('pages.url_auto_note') }}</span>
-          <button v-else-if="title" type="button" class="lnk" @click="useAuto">{{ t('pages.url_auto_button') }}</button>
+          <Button v-else-if="title" type="button" variant="link" size="small" :label="t('pages.url_auto_button')" @click="useAuto" />
         </div>
       </FieldShell>
 
       <FieldShell :label="t('pages.start_label')" label-id="np-start-l">
         <div class="starts" role="radiogroup" aria-labelledby="np-start-l">
-          <label :class="['st', { on: start === 'empty' }]">
-            <input v-model="start" type="radio" name="np-start" value="empty">
+          <label for="np-start-empty" :class="['st', { on: start === 'empty' }]">
+            <RadioButton v-model="start" input-id="np-start-empty" name="np-start" value="empty" />
             <span class="ico"><Icon name="doc" size="s20" /></span>
             <span class="tx"><b>{{ t('pages.start_empty') }}</b><small>{{ t('pages.start_empty_about') }}</small></span>
           </label>
-          <label :class="['st', { on: start === 'copy' }]">
-            <input v-model="start" type="radio" name="np-start" value="copy">
+          <label for="np-start-copy" :class="['st', { on: start === 'copy' }]">
+            <RadioButton v-model="start" input-id="np-start-copy" name="np-start" value="copy" />
             <span class="ico"><Icon name="copy" size="s20" /></span>
             <span class="tx"><b>{{ t('pages.start_copy') }}</b><small>{{ t('pages.start_copy_about') }}</small></span>
           </label>
         </div>
         <div v-if="start === 'copy'" class="src">
           <label class="sr" for="np-src">{{ t('pages.copy_source_label') }}</label>
-          <select id="np-src" v-model="source" :aria-invalid="sourceError ? 'true' : undefined">
-            <option value="" disabled>{{ t('pages.choose_page') }}</option>
-            <option v-for="o in sourceOptions" :key="o.p.id" :value="o.p.id">{{ indent(o.lvl) }}{{ o.p.title }} — {{ o.p.url }}</option>
-          </select>
-          <div v-if="sourceError" class="err" role="alert"><Icon name="alert" size="s16" /><span>{{ sourceError }}</span></div>
+          <PageSelect id="np-src" :model-value="source" :options="sourceChoices" :invalid="!!sourceError" filter @update:model-value="source = $event" />
+          <Message v-if="sourceError" severity="error" variant="simple" size="small"><template #icon><Icon name="alert" size="s16" /></template>{{ sourceError }}</Message>
         </div>
       </FieldShell>
 
       <p class="note"><Icon name="info" size="s16" />{{ t('pages.new_draft_note') }}</p>
       <p v-if="multi" class="note"><Icon name="globe" size="s16" />{{ t('pages.new_main_note', { language: mainOn }) }}</p>
-      <button type="submit" class="sr" tabindex="-1">{{ t('pages.create') }}</button>
     </form>
 
     <template #footer>
-      <button class="btn" type="button" @click="close">{{ t('pages.cancel') }}</button>
-      <button :class="['btn primary', { loading: busy }]" type="button" @click="create">{{ t('pages.create_open') }}</button>
+      <Button type="button" severity="secondary" variant="outlined" :label="t('pages.cancel')" @click="close" />
+      <Button type="submit" form="np-form" :loading="busy" :label="t('pages.create_open')" />
     </template>
-  </Modal>
+  </Dialog>
 </template>
 
 <style scoped>
@@ -189,9 +200,11 @@ async function create() {
 .tpls{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .tp{position:relative;display:flex;flex-direction:column;gap:2px;padding:9px 12px 10px;border:1px solid var(--ctl);border-radius:var(--r);background:#fff;cursor:pointer;transition:border-color var(--dur),background var(--dur),box-shadow var(--dur)}
 .tp:hover:not(.off){border-color:var(--ink-3)}
-.tp input{position:absolute;opacity:0;width:1px;height:1px}
 .tp.on{border-color:var(--cy);background:var(--cy-50);box-shadow:0 0 0 3px var(--cy-100)}
 .tp:has(input:focus-visible){outline:2px solid var(--cy);outline-offset:2px}
+.tp .p-radiobutton,.st .p-radiobutton{position:absolute;top:10px;right:10px}
+.tp{padding-right:36px}
+.st{padding-right:36px}
 .tp b{font-weight:620;line-height:1.25}
 .tp small{font-size:var(--t-xs);color:var(--ink-2);line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .tp.off{background:var(--sheet-2);cursor:not-allowed}
@@ -200,12 +213,9 @@ async function create() {
 .tp small.why .ic{flex:none;margin-top:1px;color:var(--ink-3)}
 .hint{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:var(--t-sm);color:var(--ink-2);align-items:baseline}
 .hint b{font-weight:600;color:var(--ink);overflow-wrap:anywhere}
-.lnk{background:none;border:0;padding:0;color:var(--brand-text);font-weight:600;font-size:var(--t-sm);text-decoration:underline;text-underline-offset:.2em}
-.lnk:hover{color:var(--brand-text-d)}
 .starts{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .st{position:relative;display:flex;gap:10px;align-items:flex-start;padding:12px;border:1px solid var(--ctl);border-radius:var(--r);background:#fff;cursor:pointer;transition:border-color var(--dur),background var(--dur),box-shadow var(--dur)}
 .st:hover{border-color:var(--ink-3)}
-.st input{position:absolute;opacity:0;width:1px;height:1px}
 .st.on{border-color:var(--cy);background:var(--cy-50);box-shadow:0 0 0 3px var(--cy-100)}
 .st:has(input:focus-visible){outline:2px solid var(--cy);outline-offset:2px}
 .st .ico{width:32px;height:32px;border-radius:var(--r);display:grid;place-items:center;background:var(--hair-2);color:var(--ink-2);flex:none}

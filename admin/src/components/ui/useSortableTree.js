@@ -1,7 +1,7 @@
 // The shared "drag by the handle" composable for trees (SPEC 13.3 I15, 13.4 В3, 13.6): the structure of the editor (SortableTree) and the media folders (FolderTree).
 // The same pointer session as useSortableList.js: mouse, finger and pen, no HTML5 drag-and-drop; drop zones before / inside / after by the position over a row; Escape cancels.
 //
-//   const sort = useSortableTree({ tree, onChange(next, move) { ... }, scrollEl, labelOf, canNest })
+//   const sort = useSortableTree({ tree, onChange(next, move) { ... }, scrollEl, labelOf, canNest, resolveDrop })
 //   rows: sort.rows.value = [{ node, parentId, index, depth }]; on each row :ref="sort.setItemRef(node.id)", the handle v-bind="sort.handleProps(node)",
 //   the line of the zone from sort.drop.value = { id, zone } (zone: before | inside | after) while a drag is over a row.
 //
@@ -9,6 +9,9 @@
 // and the tree as it was. `tree` is an array of { id, name, children: [] }. A node is never put into itself or its own branch (moveNode answers null).
 // Keyboard: on the handle the arrows move the node among its brothers (Up/Down, Home/End), Right nests it into the brother above, Left takes it out after the parent.
 // A row that has the focus (the handle is tabindex -1 in a Tree row) does the same with Alt held: v-bind="sort.rowProps(node)" gives its keydown and blur.
+// resolveDrop(drop, place) (optional): the owner names the place a drop really lands on when it is not the plain zone (SortableTree: the bottom quarter of an open branch =
+// its first child). It gets the drop { id, zone } and the plain place { parentId, position }, answers { parentId, position } (the final index) or nothing to keep the plain one.
+// The same answer decides «dropped where it already stood» and is what onChange gets; sort.landing(id, drop) gives it to the owner for its own checks while dragging.
 // Escape rule: see useSortableList.js (preventDefault on window, capture phase, so one Escape undoes the move and does not close the layer).
 import { computed, onBeforeUnmount, ref, toValue } from 'vue'
 import { t } from '@/i18n/index.js'
@@ -72,6 +75,25 @@ export function moveNode(tree, id, targetId, zone) {
   return result ? { tree: next, ...result } : null
 }
 
+/** Puts node `id` at `position` (the final index) among the children of `parentId` (null = the top level). Returns { tree, parentId, position } or null when that is not allowed. */
+export function placeNode(tree, id, parentId, position) {
+  if (parentId != null && (parentId === id || isDescendant(tree, id, parentId))) return null
+  const next = cloneTree(tree)
+  let moved = null
+  const detach = (list) => {
+    const i = list.findIndex((n) => n.id === id)
+    if (i >= 0) { moved = list.splice(i, 1)[0]; return true }
+    return list.some((n) => detach(n.children || []))
+  }
+  detach(next)
+  if (!moved) return null
+  const list = parentId == null ? next : flattenTree(next).find((r) => r.node.id === parentId)?.node.children
+  if (!list) return null
+  const at = Math.max(0, Math.min(position, list.length))
+  list.splice(at, 0, moved)
+  return { tree: next, parentId: parentId ?? null, position: at }
+}
+
 function siblingsOf(tree, id) {
   const flat = flattenTree(tree)
   const row = flat.find((r) => r.node.id === id)
@@ -81,12 +103,12 @@ function siblingsOf(tree, id) {
 }
 
 /**
- * options: tree (ref or getter of the nodes), onChange(newTree, move), scrollEl, labelOf (default node.name), canNest(node) (default: always),
+ * options: tree (ref or getter of the nodes), onChange(newTree, move), scrollEl, labelOf (default node.name), canNest(node) (default: always), resolveDrop(drop, place) (default: none),
  * messages: { grabbed(name, place, total), moved(name, parentName | null, place, total), cancelled() } (default: the texts of ui.sort_* and ui.tree_at_*).
- * Returns { rows, dragId, drop, liveMessage, setItemRef(id), handleProps(node), rowProps(node) }.
+ * Returns { rows, dragId, drop, liveMessage, setItemRef(id), handleProps(node), rowProps(node), landing(id, drop) }.
  */
 export function useSortableTree(options) {
-  const { tree, onChange, scrollEl, labelOf = (n) => n.name, canNest = () => true } = options
+  const { tree, onChange, scrollEl, labelOf = (n) => n.name, canNest = () => true, resolveDrop = null } = options
   const msg = {
     grabbed: (name, place, total) => t('ui.sort_grabbed', { name, place, total }),
     moved: (name, parent, place, total) => (parent === null ? t('ui.tree_at_top', { name, place, total }) : t('ui.tree_at_parent', { name, parent, place, total })),
@@ -127,6 +149,15 @@ export function useSortableTree(options) {
     drop.value = { id: target, zone: zoneOf(els.get(target).getBoundingClientRect(), y, canNest(node)) }
   }
 
+  /** Where a drop of node `id` on `d` ({ id, zone }) lands: { tree, parentId, position } or null. The plain zone, unless resolveDrop names another place. */
+  function landing(id, d) {
+    const cur = toValue(tree)
+    const res = moveNode(cur, id, d.id, d.zone)
+    if (!res || !resolveDrop) return res
+    const to = resolveDrop(d, { parentId: res.parentId, position: res.position })
+    return to ? placeNode(cur, id, to.parentId, to.position) : res
+  }
+
   function end(commit) {
     const id = dragId.value
     const d = drop.value
@@ -134,7 +165,7 @@ export function useSortableTree(options) {
     drop.value = null
     session = null
     if (commit && d) {
-      const res = moveNode(toValue(tree), id, d.id, d.zone)
+      const res = landing(id, d)
       const before = rows.value.find((r) => r.node.id === id)
       // dropped where it already stood (after the brother above, before the brother below): nothing to send
       if (res && !(before && before.parentId === res.parentId && before.index === res.position)) {
@@ -223,5 +254,5 @@ export function useSortableTree(options) {
 
   onBeforeUnmount(() => { session?.abort(); clearKb() })
 
-  return { rows, dragId, drop, liveMessage, setItemRef, handleProps, rowProps }
+  return { rows, dragId, drop, liveMessage, setItemRef, handleProps, rowProps, landing }
 }

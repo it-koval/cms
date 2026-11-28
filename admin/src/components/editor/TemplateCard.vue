@@ -2,6 +2,7 @@
 // How a page looks in a list (an article in a blog, a product in a catalogue): a small card made from the template's `card` fields, live with the form.
 // Client content is set in the site's face (Manrope), never in the admin's (Golos Text).
 import { computed } from 'vue'
+import Message from 'primevue/message'
 import Icon from '@/components/ui/Icon.vue'
 import { t } from '@/i18n/index.js'
 import { fmtD } from '@/utils/format.js'
@@ -39,7 +40,7 @@ const hidden = computed(() => !!listSwitch.value && listSwitch.value.key in f.va
         <span v-if="f.btn" class="tc-btn">{{ f.btn }}</span>
       </div>
     </div>
-    <div v-if="hidden" class="alert warn-a"><Icon name="eyeOff" size="s16" /><span>{{ t('editor.card_hidden', { label: listSwitch.label }) }}</span></div>
+    <Message v-if="hidden" severity="warn" size="small" :pt="{ root: { role: 'status', 'aria-live': 'polite' } }"><template #icon><Icon name="eyeOff" size="s16" /></template>{{ t('editor.card_hidden', { label: listSwitch.label }) }}</Message>
   </div>
 </template>
 
