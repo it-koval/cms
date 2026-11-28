@@ -242,11 +242,8 @@
   "forms.tree_renamed_name": "New folder name",
   "forms.tree_expand": "Expand",
   "forms.tree_collapse": "Collapse",
-  "forms.tree_new_inside": "New folder inside “{name}”",
   "forms.tree_new_nested": "New nested folder",
-  "forms.tree_rename_aria": "Rename “{name}”",
   "forms.tree_rename": "Rename",
-  "forms.tree_delete_aria": "Delete “{name}”",
   "forms.tree_empty": "No folders yet.",
   "forms.tree_empty_edit": "No folders yet. Create the first one with the “+” button to sort files by topic.",
   "forms.tree_remove_title": "Delete folder",
@@ -314,5 +311,12 @@
   "forms.media_empty_read": "There are no files yet.",
   "forms.media_pick_file": "Select “{name}”",
   "forms.repeater_duplicate": "Duplicate",
-  "forms.repeater_duplicated": "Copy added below"
+  "forms.repeater_duplicated": "Copy added below",
+  "forms.tree_actions": "Actions for folder “{name}”",
+  "forms.tree_menu": "Folder actions",
+  "forms.tree_move_in": "Move to…",
+  "forms.tree_move_title": "Move folder",
+  "forms.tree_move_text": "Where should folder “{name}” go? Everything inside it moves along.",
+  "forms.tree_move_ok": "Move",
+  "forms.tree_moved": "Folder “{name}” moved"
 }

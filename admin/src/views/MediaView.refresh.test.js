@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-import { createApp, h, nextTick, ssrContextKey } from 'vue'
+import { h, nextTick } from 'vue'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import MediaView from './MediaView.vue'
-import source from './MediaView.vue?raw'
-import { clientComponent } from '@/test/clientComponent.js'
+import { mountWithPrimeVue } from '@/test/mountWithPrimeVue.js'
+import { resetAll, settle } from '@/test/overlayKit.js'
 
 const mocks = vi.hoisted(() => ({ list: vi.fn(), move: vi.fn(), updated: null }))
 vi.mock('@/stores/app.js', () => ({ can: () => true }))
@@ -18,23 +18,35 @@ vi.mock('@/components/media/FolderTree.vue', () => ({ default: { render: () => n
 vi.mock('@/components/media/MediaDrawer.vue', () => ({
   default: { emits: ['changed'], render() { return h('button', { 'data-changed': '', onClick: () => this.$emit('changed', mocks.updated) }) } },
 }))
-clientComponent(MediaView, source)
+// the list of the bulk move is a PrimeVue Select, an overlay: jsdom does not open it. The test swaps it for a native <select> that sends what Select sends (the flow is under test, not the widget)
+vi.mock('primevue/select', () => ({
+  default: {
+    props: ['modelValue', 'options', 'optionLabel', 'optionValue'],
+    emits: ['update:modelValue', 'change'],
+    render() {
+      return h('select', {
+        value: this.modelValue ?? '',
+        onChange: (e) => { this.$emit('update:modelValue', e.target.value); this.$emit('change', { value: e.target.value }) },
+      }, [h('option', { value: '' }, '-'), ...(this.options || []).map((o) => h('option', { value: o[this.optionValue] }, o[this.optionLabel]))])
+    },
+  },
+}))
 
 const a = { id: 'a', name: 'A.pdf', type: 'pdf', kb: 1, folderId: 'current' }
 const b = { ...a, id: 'b', name: 'B.pdf' }
 const page = (...items) => ({ items, total: items.length, page: 1, perPage: 50 })
-const tick = async () => { for (let i = 0; i < 6; i++) { await Promise.resolve(); await nextTick() } }
-let app, host
+const tick = async () => { for (let i = 0; i < 6; i++) { await Promise.resolve(); await nextTick() } await settle() }
+let mounted, host
 beforeEach(() => {
   vi.clearAllMocks()
   mocks.list.mockResolvedValue(page(a, b))
   mocks.move.mockResolvedValue({ moved: 1 })
   mocks.updated = a
 })
-afterEach(() => { app?.unmount(); document.body.innerHTML = '' })
+afterEach(async () => { mounted?.unmount(); mounted = null; await resetAll() })
 async function mount() {
-  host = document.createElement('div'); document.body.append(host)
-  app = createApp(MediaView); app.provide(ssrContextKey, { modules: new Set() }); app.mount(host)
+  mounted = await mountWithPrimeVue(MediaView)
+  host = mounted.root
   await tick()
 }
 
@@ -54,12 +66,12 @@ it('keeps tiles and keyboard focus while a card update refreshes the current pag
 
 it('excludes a checked file that was moved out through its card from the next bulk move', async () => {
   await mount()
-  host.querySelector('.mpick').click()
+  host.querySelector('.mpick input').click()
   host.querySelector('.mdi').click(); await tick()
   mocks.updated = { ...a, folderId: 'elsewhere' }
   mocks.list.mockResolvedValue(page(b))
   host.querySelector('[data-changed]').click(); await tick()
-  host.querySelector('.mpick').click(); await tick()
+  host.querySelector('.mpick input').click(); await tick()
   const target = host.querySelector('.ml-bulk select')
   target.value = 'none'; target.dispatchEvent(new Event('change', { bubbles: true })); await tick()
   expect(mocks.move).toHaveBeenCalledWith(['b'], null)

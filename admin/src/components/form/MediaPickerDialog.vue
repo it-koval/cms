@@ -1,9 +1,17 @@
 <script setup>
 // Dialog to choose a photo from the media library (api.media), with search and upload.
 //   <MediaPickerDialog v-model:open="o" @pick="({ src, alt, name }) => ..." />
-import { onBeforeUnmount, ref, watch } from 'vue'
-import Modal from '@/components/ui/Modal.vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, ref, watch } from 'vue'
+import Button from 'primevue/button'
+import Dialog from 'primevue/dialog'
+import IconField from 'primevue/iconfield'
+import InputIcon from 'primevue/inputicon'
+import InputText from 'primevue/inputtext'
+import Message from 'primevue/message'
+import Skeleton from 'primevue/skeleton'
 import Icon from '@/components/ui/Icon.vue'
+import { useLayer } from '@/components/ui/overlayStack.js'
+import { vp } from '@/utils/viewport.js'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import ListPager from '@/components/collections/list/ListPager.vue'
 import { useListCursor } from '@/composables/useListCursor.js'
@@ -24,7 +32,9 @@ const q = ref('')
 const loading = ref(false)
 const loadError = ref('')
 const uploading = ref(false)
-const file = ref(null)
+// FileUpload is loaded when the dialog opens, not with the first screen (SPEC 2.6): the picker is imported by fields that sit in the start chunk
+const FileUpload = defineAsyncComponent(() => import('primevue/fileupload'))
+const up = ref(null) // the FileUpload of «Загрузить новое фото»
 
 let seq = 0
 let timer = null
@@ -76,14 +86,20 @@ watch(() => props.open, (open) => {
   go(1, true)
 }, { immediate: true })
 onBeforeUnmount(cancelLoad)
+// Escape closes this dialog only when it is the topmost layer (SPEC 7.1); Dialog gives the focus back itself. The search is empty at the start, and the touch rule only replaces a FILLED field,
+// so on a finger the target is the button «Отмена»: the keyboard does not come up over the dialog.
+const layer = useLayer({ close: () => emit('update:open', false), initial: () => (vp.touch || vp.phone ? '[data-initial]' : '#mp-q'), restoreFocus: false })
 
 function pick(m) {
   emit('pick', { src: m.src, alt: m.alt || '', name: m.name })
   emit('update:open', false)
 }
-async function onFile(e) {
-  const f = e.target.files && e.target.files[0]
-  e.target.value = ''
+// the button of a basic FileUpload listens to Enter only: Space opens the chooser too
+const onChooseKey = (e) => { if (e.code === 'Space') up.value?.choose() }
+const chooseButton = computed(() => ({ severity: 'secondary', variant: 'outlined', loading: uploading.value, onKeyup: onChooseKey }))
+async function onUpload(event) {
+  const f = event.files && event.files[0]
+  up.value?.clear() // forget the file at once: the same one can be chosen again
   if (!f) return
   uploading.value = true
   try {
@@ -99,29 +115,45 @@ async function onFile(e) {
 </script>
 
 <template>
-  <Modal :open="open" :title="t('forms.picker_title')" :width="760" @update:open="emit('update:open', $event)">
-    <div class="toolbar" style="padding:0 0 12px;border:0">
-      <div class="search">
-        <label class="sr" for="mp-q">{{ t('forms.picker_search') }}</label>
-        <Icon name="search" size="s16" />
-        <input id="mp-q" v-model="q" type="search" :placeholder="t('forms.picker_search_placeholder')" autocomplete="off">
-      </div>
-      <span class="grow" />
-      <input ref="file" type="file" accept="image/*" class="sr" tabindex="-1" @change="onFile">
-      <button type="button" class="btn" :class="{ loading: uploading }" @click="file.click()"><Icon name="upload" size="s16" />{{ t('forms.picker_upload') }}</button>
+  <Dialog :visible="open" v-bind="layer.bind" :header="t('forms.picker_title')" modal dismissable-mask :close-on-escape="false" class="picker-dlg" :style="{ width: '760px' }" @update:visible="emit('update:open', $event)">
+    <div class="mp-bar">
+      <IconField class="mp-find">
+        <InputIcon><Icon name="search" size="s16" /></InputIcon>
+        <InputText id="mp-q" v-model="q" type="search" :placeholder="t('forms.picker_search_placeholder')" :aria-label="t('forms.picker_search')" autocomplete="off" fluid />
+      </IconField>
+      <FileUpload
+        ref="up" mode="basic" auto custom-upload :disabled="uploading" :choose-label="t('forms.picker_upload')" :pt="{ input: { accept: 'image/*', tabindex: -1 } }"
+        :choose-button-props="chooseButton" @uploader="onUpload"
+      >
+        <template #chooseicon><Icon name="upload" size="s16" /></template>
+      </FileUpload>
     </div>
-    <div v-if="loading" class="sk-wrap"><div class="sk" style="height:90px" /></div>
-    <div v-else-if="loadError" class="alert err-a" role="alert"><Icon name="alert" size="s16" /><span>{{ loadError }}</span><button type="button" class="btn sm" @click="load">{{ t('forms.retry') }}</button></div>
-    <div v-else-if="items.length" class="mgrid" style="padding:0;max-height:min(52vh,460px);overflow:auto">
-      <button v-for="m in items" :key="m.id" type="button" class="mdi" @click="pick(m)">
-        <span class="pic"><img :src="m.thumb || thumbUrl(m.src)" alt="" loading="lazy"></span>
+    <Skeleton v-if="loading" height="90px" />
+    <Message v-else-if="loadError" severity="error" :closable="false">
+      <template #icon><Icon name="alert" size="s16" /></template>
+      <span>{{ loadError }}</span>
+      <Button size="small" severity="secondary" variant="outlined" :label="t('forms.retry')" @click="load" />
+    </Message>
+    <div v-else-if="items.length" class="mgrid mp-grid">
+      <Button v-for="m in items" :key="m.id" class="mdi" type="button" variant="text" severity="secondary" @click="pick(m)">
+        <span class="pic"><img class="mdi-img" :src="m.thumb || thumbUrl(m.src)" alt="" loading="lazy"></span>
         <span class="nm">{{ m.name }}<small class="num">{{ t('forms.size_kb', { size: m.kb }) }}</small></span>
-      </button>
+      </Button>
     </div>
     <EmptyState v-else icon="image" :title="t('forms.picker_empty_title')" :text="t('forms.picker_empty_text')" />
     <ListPager v-if="total && !loadError" :page="page" :per-page="perPage" :sizes="[25, 50, 100]" :total="total" :cursors="cursors" :busy="loading" @update:page="go" @update:per-page="setPerPage" />
     <template #footer>
-      <button type="button" class="btn" @click="emit('update:open', false)">{{ t('forms.cancel') }}</button>
+      <Button severity="secondary" variant="outlined" data-initial :label="t('forms.cancel')" @click="emit('update:open', false)" />
     </template>
-  </Modal>
+  </Dialog>
 </template>
+
+<style scoped>
+.mp-bar{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding-bottom:12px}
+.mp-find{flex:1 1 220px;min-width:0;max-width:360px}
+.mp-grid{padding:0;max-height:min(52vh,460px);overflow:auto}
+@media (max-width:767px){
+  .mp-bar>*{flex:1 1 100%;max-width:none}
+  .mp-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+}
+</style>

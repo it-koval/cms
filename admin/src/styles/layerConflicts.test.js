@@ -12,8 +12,6 @@ const HARMLESS = {
   'src/styles/responsive.css: @media (max-width:767px) .ol-mv .btn.icon.sm  <>  src/components/settings/ChatRoutesTable.vue: .set-sec .tn-btn .btn': 'same: the outline of the editor is never inside the settings table',
   'src/styles/responsive.css: @media (max-width:767px) .ol-mv .btn.icon.sm  <>  src/components/settings/ChatRoutesTable.vue: @media (max-width:767px) .set-sec .tn-btn .btn': 'same: the outline of the editor is never inside the settings table',
   'src/styles/editor.css: #editor[data-dev=phone] .pv-wrap  <>  src/components/editor/FullPreview.vue: .fp-st :deep(.pv-wrap)': 'FullPreview teleports itself to <body>, so its .pv-wrap is never inside #editor',
-  'src/styles/responsive.css: @media (max-width:767px) .page-h .actions .btn.icon  <>  src/components/media/ImageEditorDialog.vue: @media (max-width:767px) .ie-seg .btn': '.ie-seg lives in a dialog, which is not inside a page head',
-  'src/styles/responsive.css: @media (max-width:767px) .page-h .actions .btn.icon  <>  src/views/MediaView.vue: @media (max-width:767px) .ml-bulk .btn': '.ml-bulk is a sibling of .page-h in MediaView, not inside .page-h .actions',
   'src/components/ui/readOnly.css: .ro-zone .p-button:not(.keep)  <>  src/components/notifications/NotificationBell.vue: .nt-row.p-button': 'the rows of the notification panel are in a Drawer in <body>, never inside a read-only zone (.ro-zone is a form of a screen)',
   'src/styles/editor.css: .imgf .btns .p-select  <>  src/components/ui/FilterSheet.vue: .fs-body .p-select': '.imgf is the image field of a form, .fs-body the filter sheet of a list: no select is in both',
   'src/styles/prime.css: .bell.p-button:focus-visible  <>  src/components/notifications/NotificationBell.vue: .nt-row.p-button': 'the bell and a row of the panel are two different buttons (the row is in the Drawer in <body>)',
@@ -29,6 +27,11 @@ const HARMLESS = {
   'src/styles/prime.css: .itk-ed-sb .sb-back.p-button  <>  src/components/notifications/NotificationBell.vue: .nt-row.p-button': 'sb-back sits only in the editor sidebar, nt-row only in the notifications popover: no button has both classes',
   'src/styles/prime.css: .itk-ed-sb .sb-tool.p-button  <>  src/components/notifications/NotificationBell.vue: .nt-row.p-button': 'same: editor sidebar tools and notification rows are different buttons',
   'src/styles/prime.css: .ol-row .ol-go.p-button  <>  src/components/notifications/NotificationBell.vue: .nt-row.p-button': 'same: the outline row button of the editor is never a notification row',
+  'src/styles/prime.css: .mdi .pic .pdf.p-tag  <>  src/components/media/MediaDrawer.vue: .md-pdf.p-tag': '.mdi is a tile of the grid, .md-pdf the preview in the card of a file: the card is not inside a tile',
+  'src/styles/prime.css: .mdi .pic .pdf.p-tag  <>  src/components/ui/LangChip.vue: .lc :deep(.p-tag)': 'a language chip is never inside a media tile',
+  'src/styles/prime.css: .p-button.mdi:not(:disabled):hover  <>  src/components/collections/CollectionList.vue: .cl-cmore.p-button': '.mdi is a media tile button (MediaView, picker), .cl-cmore the more button of a collection card: never one button',
+  'src/styles/prime.css: .p-button.mdi:not(:disabled):hover  <>  src/views/TodayView.vue: .all.p-button': 'same: the «all requests» link button of Today is never a media tile',
+  'src/styles/prime.css: .mdi .pic .pdf.p-tag  <>  src/components/collections/CollectionList.vue: .cl-pos.p-tag': 'the PDF tag sits inside a media tile, the position tag inside a collection card: never the same Tag',
 }
 
 describe('CSS layers: the winner of a pair of rules did not change (SPEC 3.3)', () => {

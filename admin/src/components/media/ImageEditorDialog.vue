@@ -6,8 +6,12 @@
 // Frames are fractions of the picture ({ x, y, w, h }, 0..1), saved with PATCH media/:id { focal, crops }; «Своя рамка» is saved under the nearest simple ratio.
 import { vp } from '@/utils/viewport.js'
 import { computed, ref, watch } from 'vue'
-import Modal from '@/components/ui/Modal.vue'
+import Button from 'primevue/button'
+import Card from 'primevue/card'
+import Dialog from 'primevue/dialog'
+import SelectButton from 'primevue/selectbutton'
 import Icon from '@/components/ui/Icon.vue'
+import { useLayer } from '@/components/ui/overlayStack.js'
 import { api } from '@/api/index.js'
 import { thumbUrl } from '@/utils/media.js'
 import { useToast } from '@/components/ui/useToast.js'
@@ -32,7 +36,6 @@ const frame = ref(null) // the frame on the picture now: { x, y, w, h }
 const freeFrame = ref(null)
 const saving = ref(false)
 const stage = ref(null)
-const viewport = ref(typeof window !== 'undefined' ? window.innerWidth : 1200)
 
 const keys = computed(() => {
   const own = Object.keys(crops.value).filter((k) => !props.ratios.includes(k))
@@ -44,13 +47,11 @@ const dirty = computed(() => {
   if (!it) return false
   return JSON.stringify(focal.value) !== JSON.stringify(it.focal || null) || JSON.stringify(crops.value) !== JSON.stringify(it.crops || {})
 })
-const dialogWidth = computed(() => Math.min(920, viewport.value - 24))
 const stageStyle = computed(() => ({ aspectRatio: `${W.value} / ${H.value}`, width: `min(100%, calc(52vh * ${W.value / H.value}))` }))
 const src = computed(() => (props.item ? thumbUrl(props.item.src, 1280) : ''))
 
 watch(() => [props.open, props.item && props.item.id], () => {
   if (!props.open || !props.item) return
-  viewport.value = window.innerWidth
   focal.value = props.item.focal ? { ...props.item.focal } : null
   crops.value = JSON.parse(JSON.stringify(props.item.crops || {}))
   mode.value = 'frame'
@@ -166,7 +167,9 @@ function clearFocal() {
   focal.value = null
   if (!isFree.value && !crops.value[active.value]) select(active.value)
 }
-const setMode = (m) => { mode.value = m }
+const modeOptions = computed(() => [{ value: 'frame', label: t('forms.editor_frame'), icon: 'crop' }, { value: 'focal', label: t('forms.editor_focal'), icon: 'star' }])
+// SelectButton clears itself on a second click (null): the mode never goes empty
+const setMode = (m) => { if (m === 'frame' || m === 'focal') mode.value = m }
 
 // ---- the small preview of the frame
 const previewStyle = computed(() => {
@@ -207,30 +210,31 @@ async function save() {
   }
 }
 const close = () => emit('update:open', false)
+// Escape closes the topmost layer only (SPEC 7.1); an unsaved frame is dropped without a question, as before. Dialog gives the focus back itself.
+const layer = useLayer({ close, restoreFocus: false })
 </script>
 
 <template>
-  <Modal :open="open" :title="t('forms.editor_title')" :width="dialogWidth" :cls="vp.phone ? 'modal-full' : ''" @update:open="(v) => !v && close()">
+  <Dialog :visible="open" v-bind="layer.bind" :header="t('forms.editor_title')" modal :close-on-escape="false" class="itk-dialog-full" :style="{ width: '920px' }" @update:visible="(v) => !v && close()">
     <template v-if="item">
       <p class="ie-help">
         {{ t('forms.editor_help') }}
       </p>
 
       <div class="ie-bar">
-        <div class="ie-seg" role="group" :aria-label="t('forms.editor_what')">
-          <button type="button" :class="['btn sm', { primary: mode === 'frame' }]" :aria-pressed="mode === 'frame'" @click="setMode('frame')"><Icon name="crop" size="s14" />{{ t('forms.editor_frame') }}</button>
-          <button type="button" :class="['btn sm', { primary: mode === 'focal' }]" :aria-pressed="mode === 'focal'" @click="setMode('focal')"><Icon name="star" size="s14" />{{ t('forms.editor_focal') }}</button>
-        </div>
+        <SelectButton :model-value="mode" :options="modeOptions" option-label="label" option-value="value" :allow-empty="false" class="ie-mode" :aria-label="t('forms.editor_what')" @update:model-value="setMode">
+          <template #option="{ option }"><Icon :name="option.icon" size="s14" />{{ option.label }}</template>
+        </SelectButton>
         <span v-if="mode === 'focal'" class="muted ie-hint">{{ t('forms.editor_focal_hint') }}</span>
         <span v-else class="muted ie-hint">{{ vp.touch ? t('forms.editor_drag_touch') : t('forms.editor_drag') }}</span>
       </div>
 
       <div class="ie-ratios" role="group" :aria-label="t('forms.editor_ratio')">
-        <button
-          v-for="k in keys" :key="k" type="button" :class="['ie-chip', { on: active === k }]" :aria-pressed="active === k"
+        <Button
+          v-for="k in keys" :key="k" type="button" severity="secondary" variant="outlined" :class="['ie-ratio', { on: active === k }]" :aria-pressed="active === k"
           @click="select(k)"
-        >{{ k }}<i v-if="crops[k]" class="ie-dot" :title="t('forms.editor_manual')" /></button>
-        <button type="button" :class="['ie-chip', { on: isFree }]" :aria-pressed="isFree" @click="select('free')">{{ t('forms.editor_free') }}</button>
+        >{{ k }}<i v-if="crops[k]" class="ie-dot" aria-hidden="true" /><span v-if="crops[k]" class="sr">{{ t('forms.editor_manual') }}</span></Button>
+        <Button type="button" severity="secondary" variant="outlined" :class="['ie-ratio', { on: isFree }]" :aria-pressed="isFree" :label="t('forms.editor_free')" @click="select('free')" />
       </div>
 
       <div class="ie-main">
@@ -238,7 +242,7 @@ const close = () => emit('update:open', false)
           ref="stage" class="ie-stage" :style="stageStyle" tabindex="0" :aria-label="mode === 'focal' ? t('forms.editor_stage_focal') : t('forms.editor_stage')"
           @pointerdown="onStageDown" @pointermove="stageMove" @pointerup="stageUp" @pointercancel="stageUp" @keydown="nudge"
         >
-          <img :src="src" alt="" draggable="false">
+          <img class="ie-img" :src="src" alt="" draggable="false">
           <template v-if="frame && mode === 'frame'">
             <div class="ie-box" :style="boxStyle" @pointerdown="begin($event, 'move')">
               <span class="ie-h nw" @pointerdown="begin($event, 'nw')" />
@@ -251,38 +255,46 @@ const close = () => emit('update:open', false)
           <span v-if="focal" class="ie-focal" :style="{ left: focal.x * 100 + '%', top: focal.y * 100 + '%' }" aria-hidden="true" />
         </div>
 
-        <aside class="ie-side">
-          <div class="ie-pv-h">{{ t('forms.editor_result') }}</div>
-          <div class="ie-pv" :style="previewStyle" role="img" :aria-label="isFree ? t('forms.editor_preview_free') : t('forms.editor_preview_ratio', { ratio: active })" />
-          <div class="muted ie-meta num">{{ frameLabel }}</div>
-          <p v-if="!isFree && !hasFrame" class="muted ie-meta">{{ focal ? t('forms.editor_auto') : t('forms.editor_auto_center') }}</p>
-          <p v-else-if="isFree" class="muted ie-meta">{{ frame ? t('forms.editor_free_saved_as', { ratio: ratioKey(approxRatio(frame.w * W, frame.h * H)) }) : t('forms.editor_free_saved') }}</p>
-          <button v-if="hasFrame" type="button" class="btn sm" @click="resetFrame"><Icon name="undo" size="s14" />{{ t('forms.editor_reset') }}</button>
-          <button v-if="focal" type="button" class="btn sm" @click="clearFocal"><Icon name="x" size="s14" />{{ t('forms.editor_clear_focal') }}</button>
-        </aside>
+        <Card class="ie-side">
+          <template #content>
+            <div class="ie-side-in">
+              <div class="ie-pv-h">{{ t('forms.editor_result') }}</div>
+              <div class="ie-pv" :style="previewStyle" role="img" :aria-label="isFree ? t('forms.editor_preview_free') : t('forms.editor_preview_ratio', { ratio: active })" />
+              <div class="muted ie-meta num">{{ frameLabel }}</div>
+              <p v-if="!isFree && !hasFrame" class="muted ie-meta">{{ focal ? t('forms.editor_auto') : t('forms.editor_auto_center') }}</p>
+              <p v-else-if="isFree" class="muted ie-meta">{{ frame ? t('forms.editor_free_saved_as', { ratio: ratioKey(approxRatio(frame.w * W, frame.h * H)) }) : t('forms.editor_free_saved') }}</p>
+              <Button v-if="hasFrame" size="small" severity="secondary" variant="outlined" :label="t('forms.editor_reset')" @click="resetFrame">
+                <template #icon><Icon name="undo" size="s14" /></template>
+              </Button>
+              <Button v-if="focal" size="small" severity="secondary" variant="outlined" :label="t('forms.editor_clear_focal')" @click="clearFocal">
+                <template #icon><Icon name="x" size="s14" /></template>
+              </Button>
+            </div>
+          </template>
+        </Card>
       </div>
     </template>
     <template #footer>
-      <button type="button" class="btn" @click="close">{{ t('forms.cancel') }}</button>
-      <button type="button" class="btn primary" :disabled="saving || (!dirty && !freeFrame)" @click="save"><Icon name="save" size="s16" />{{ t('forms.save') }}</button>
+      <Button severity="secondary" variant="outlined" :label="t('forms.cancel')" @click="close" />
+      <Button :disabled="saving || (!dirty && !freeFrame)" :loading="saving" :label="t('forms.save')" @click="save">
+        <template #icon><Icon name="save" size="s16" /></template>
+      </Button>
     </template>
-  </Modal>
+  </Dialog>
 </template>
 
 <style scoped>
 .ie-help{margin:0 0 12px;color:var(--ink-2);line-height:1.45;max-width:66ch}
 .ie-bar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
-.ie-seg{display:flex;gap:6px}
 .ie-hint{font-size:var(--t-sm)}
 .ie-ratios{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
-.ie-chip{height:30px;padding:0 12px;border:1px solid var(--hair);border-radius:15px;background:#fff;font-size:var(--t-sm);font-weight:550;display:inline-flex;align-items:center;gap:6px}
-.ie-chip:hover{border-color:var(--ctl)}
-.ie-chip.on{background:var(--cy);border-color:var(--cy);color:var(--brand-ink)}
+.ie-ratio.p-button{min-height:var(--itk-btn-sm-h);border-radius:15px;font-size:var(--t-sm);font-weight:550;gap:6px}
+.ie-ratio.p-button.on{background:var(--cy);border-color:var(--cy);color:var(--brand-ink)}
 .ie-dot{width:7px;height:7px;border-radius:50%;background:var(--mag)}
-.ie-chip.on .ie-dot{background:#fff}
+.ie-ratio.on .ie-dot{background:#fff}
 .ie-main{display:grid;grid-template-columns:minmax(0,1fr) 210px;gap:16px;align-items:start}
 .ie-stage{position:relative;margin:0 auto;border-radius:var(--r);overflow:hidden;background:var(--hair-2);touch-action:none;user-select:none;max-width:100%;outline-offset:2px}
-.ie-stage img{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
+.ie-img{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
 .ie-box{position:absolute;box-shadow:0 0 0 9999px rgba(20,24,28,.5);border:2px solid #fff;cursor:move;touch-action:none}
 .ie-box.ghost{pointer-events:none;border-style:dashed}
 .ie-h{position:absolute;width:16px;height:16px;background:#fff;border:2px solid var(--cy);border-radius:3px}
@@ -292,7 +304,7 @@ const close = () => emit('update:open', false)
 .ie-h.se{right:-9px;bottom:-9px;cursor:nwse-resize}
 .ie-focal{position:absolute;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;border:3px solid var(--mag);background:rgba(255,255,255,.55);box-shadow:0 0 0 2px #fff;pointer-events:none}
 .ie-stage:focus-visible{outline:2px solid var(--cy)}
-.ie-side{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.ie-side-in{display:flex;flex-direction:column;gap:8px;align-items:flex-start;padding:12px}
 .ie-pv-h{font-weight:620}
 .ie-pv{width:100%;max-height:200px;border-radius:var(--r);border:1px solid var(--hair);background-color:var(--hair-2);background-repeat:no-repeat}
 .ie-meta{font-size:var(--t-sm);margin:0;line-height:1.4}
@@ -303,9 +315,8 @@ const close = () => emit('update:open', false)
   .ie-focal{width:30px;height:30px;margin:-15px 0 0 -15px}
 }
 @media (max-width:767px){
-  .ie-chip{height:44px;padding:0 16px}
-  .ie-seg{width:100%}.ie-seg .btn{flex:1}
+  .ie-mode{width:100%}
   .ie-stage{margin:6px auto 14px}
 }
-@media (max-width:767px){.ie-main{grid-template-columns:1fr}.ie-side{flex-direction:row;flex-wrap:wrap;align-items:center}.ie-pv{width:140px}}
+@media (max-width:767px){.ie-main{grid-template-columns:1fr}.ie-side-in{flex-direction:row;flex-wrap:wrap;align-items:center}.ie-pv{width:140px}}
 </style>

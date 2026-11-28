@@ -254,4 +254,20 @@
   .p-popover.cl-pubpop.cl-pubpop-lang{width:440px}
   .p-popover.cl-pubpop .p-popover-content{padding:0}
   .p-drawer.itk-sheet.cl-pubpop .p-drawer-content{padding:0 0 4px}
+  /* Э6: медиатека (MediaView, FolderTree, MediaDrawer, ImageEditorDialog, MediaPickerDialog) */
+  /* a tile of the grid (the library and the picker) is a Button with its own content: the column of the picture and the caption, none of the padding and height of a button */
+  .p-button.mdi{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:0;min-height:0;padding:0;font-weight:inherit;color:inherit;text-align:left;border-radius:var(--r)}
+  .p-button.mdi:not(:disabled):hover{background:#fff;border-color:var(--ctl)}
+  .p-button.mdi:focus-visible{outline-offset:2px}
+  .mdi .pic .pdf.p-tag{background:none;color:var(--red);flex-direction:column;gap:4px;padding:0;font-weight:650}
+  /* the mode switch of the image editor: the buttons are as high as the small ones, and on a phone the switch takes the whole width */
+  /* the card of the MediaDrawer (the Drawer is teleported to body, so the rule is global, by the class of its root): the content is a column with gaps, the footer a row pressed to the right */
+  .p-drawer.md-drawer .p-drawer-content{display:flex;flex-direction:column;gap:18px}
+  .p-drawer.md-drawer .p-drawer-footer{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;width:100%}
+  .ie-mode .p-togglebutton{min-height:var(--itk-btn-sm-h);gap:6px}
+  @media (max-width:767px){.ie-mode{display:flex}.ie-mode .p-togglebutton{flex:1}}
+  /* the image editor is a full-screen window on a phone (SPEC Т4, 7.5): the visible part of the screen, the footer stays above the keyboard */
+  @media (max-width:767px){
+    .p-dialog.itk-dialog-full{height:var(--vvh,100dvh);max-height:none;border-radius:0;padding-top:env(safe-area-inset-top)}
+  }
 }
