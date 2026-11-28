@@ -2,6 +2,6 @@
 /* A screen the role may look at but not change: the area is wrapped in .ro-zone + inert (nothing can be clicked or typed); the action buttons are not drawn. */
 .ro-note { margin-bottom: 14px; }
 .ro-note .ic { color: var(--ink-3); }
-.ro-zone .btn:not(.keep), .ro-zone .p-button:not(.keep), .ro-zone .ibtn, .ro-zone .rep-add, .ro-zone .mark, .ro-zone .rt-tb, .ro-zone .photo-strip button { display: none; }
+.ro-zone .p-button:not(.keep), .ro-zone .rep-add, .ro-zone .mark, .ro-zone .rt-tb { display: none; }
 .ro-zone :is(input:not([type=checkbox]):not([type=radio]), textarea, select, .p-inputtext, .p-textarea, .p-select, .p-inputnumber-input) { background: var(--sheet-2); color: var(--ink-2); }
 }

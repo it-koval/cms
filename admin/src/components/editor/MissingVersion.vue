@@ -54,7 +54,7 @@ async function make(from) {
 
 <template>
   <VersionChoice
-    class="stage-empty sheet" :title="cap(t('editor.missing_title', { ver: versionNone(ed.locale) }))" :sub="t('editor.missing_sub', { lang: onLang(ed.locale) })" :options="options" :busy="busy"
+    class="stage-empty mv-sheet" :title="cap(t('editor.missing_title', { ver: versionNone(ed.locale) }))" :sub="t('editor.missing_sub', { lang: onLang(ed.locale) })" :options="options" :busy="busy"
     :note="capParam('editor.missing_note', { ver: mainVer.nom, title: mainTitle }, 'ver')" @pick="pick"
   >
     <Button type="button" variant="text" size="small" class="mv-back" :label="t('editor.missing_back', { lang: onLang(main) })" @click="switchContentLocale(main)" />
@@ -63,4 +63,5 @@ async function make(from) {
 
 <style scoped>
 .mv-back { margin-top: 14px; }
+.mv-sheet { background: var(--sheet); border: 1px solid var(--hair); border-radius: var(--r-lg); box-shadow: var(--sh-1); }
 </style>
