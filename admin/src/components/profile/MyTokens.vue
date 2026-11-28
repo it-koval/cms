@@ -5,7 +5,18 @@
 // «Заявки» cannot share a key with «Менять черновики» / «Публиковать» (the server says `excludes` for each scope and refuses such a key with 422): the incompatible boxes are switched off and say why.
 import { computed, onMounted, reactive, ref } from 'vue'
 import { api } from '@/api/index.js'
+import Button from 'primevue/button'
+import Checkbox from 'primevue/checkbox'
+import Fieldset from 'primevue/fieldset'
+import InputGroup from 'primevue/inputgroup'
+import InputText from 'primevue/inputtext'
+import Message from 'primevue/message'
+import Select from 'primevue/select'
+import Tag from 'primevue/tag'
 import Icon from '@/components/ui/Icon.vue'
+import { STATUS_PT } from '@/components/settings/messagePt.js'
+import { copyText, useClipboard } from '@/components/settings/useClipboard.js'
+import { fieldPt } from '@/components/form/fieldProps.js'
 import { useToast } from '@/components/ui/useToast.js'
 import { useConfirm } from '@/components/ui/useConfirm.js'
 import { fmtD, fmtDT } from '@/utils/format.js'
@@ -36,7 +47,7 @@ const scopes = computed(() => info.value.scopes)
 const scopeLabel = computed(() => Object.fromEntries(scopes.value.map((s) => [s.key, s.label])))
 const termLabel = (d) => (d === null ? t('core.mt_term_none') : d === 30 ? t('core.mt_term_30') : d === 90 ? t('core.mt_term_90') : d === 365 ? t('core.mt_term_year') : t('core.mt_term_days', { days: d }))
 const stateText = { active: t('core.mt_state_active'), expired: t('core.mt_state_expired'), revoked: t('core.mt_state_revoked') }
-const stateChip = { active: 'pub', expired: 'warn', revoked: 'fail' }
+const stateSeverity = { active: 'success', expired: 'warn', revoked: 'danger' }
 const errors = computed(() => ({
   name: form.name.trim() ? '' : t('core.mt_name_required'),
   scopes: form.scopes.length ? '' : t('core.mt_scope_required'),
@@ -54,6 +65,16 @@ const scopeHint = (s) => {
   return by.length ? t('core.mt_excluded', { names: by.map((name) => t('core.quoted', { text: name })).join(', ') }) : s.hint
 }
 const hasExclusions = computed(() => scopes.value.some((s) => s.excludes && s.excludes.length))
+
+// the term: Select of PrimeVue takes `null` for «nothing chosen», but «no term» is a real value, so the options carry a key of their own ('none' for null)
+const termKey = (d) => (d === null ? 'none' : String(d))
+const termOptions = computed(() => info.value.expires.map((d) => ({ key: termKey(d), value: d, label: termLabel(d) })))
+const pickTerm = (key) => {
+  const option = termOptions.value.find((o) => o.key === key)
+  if (option && option.value !== form.expires) form.expires = option.value // Select announces the same option again as a change
+}
+// a box of a right: the dependent rights come and go with it (toggle); a click that changes nothing is not a change
+const onScope = (key) => (on) => { if (!!on !== form.scopes.includes(key)) toggle(key, !!on) }
 
 function openForm() {
   Object.assign(form, { open: true, name: '', scopes: ['read'], expires: 90, submitted: false, error: '', server: {} })
@@ -83,6 +104,8 @@ async function create() {
     const r = await api.mcp.create({ name: form.name.trim(), scopes: form.scopes, expires: form.expires })
     made.value = { plain: r.plain, name: r.token.name }
     form.open = false
+    // the new key goes to the clipboard at once (it is shown only now); if the browser refuses, the key is still on the screen with its «Скопировать»
+    copyText(r.plain).then((ok) => { if (ok) toast.show(t('core.tf_key_copied')) })
     info.value = await api.mcp.mine()
   } catch (e) {
     const d = (e.details && typeof e.details === 'object') ? e.details : {}
@@ -111,12 +134,10 @@ async function revoke(token) {
   }
 }
 
-async function copy(text, done) {
-  try { await navigator.clipboard.writeText(text); toast.show(done) } catch (e) { toast.error(t('core.tf_copy_failed')) }
-}
+const clipboard = useClipboard()
+const copy = (text, done) => clipboard.copy(text, done, t('core.tf_copy_failed'))
 const command = computed(() => (made.value ? `claude mcp add --transport http mysite ${info.value.endpoint} --header "Authorization: Bearer ${made.value.plain}"` : ''))
 </script>
-
 <template>
   <section class="mt" aria-labelledby="mt-h">
     <div class="mt-head">
@@ -124,27 +145,43 @@ const command = computed(() => (made.value ? `claude mcp add --transport http my
         <b id="mt-h">{{ t('core.mt_title') }}</b>
         <span>{{ t('core.mt_intro') }}</span>
       </div>
-      <button v-if="phase === 'ready' && !form.open" type="button" class="btn sm" @click="openForm">{{ t('core.mt_create') }}</button>
+      <Button v-if="phase === 'ready' && !form.open" type="button" size="small" variant="outlined" severity="secondary" :label="t('core.mt_create')" @click="openForm" />
     </div>
 
     <div v-if="phase === 'load'" class="muted mt-note">{{ t('core.tf_loading') }}</div>
-    <div v-else-if="phase === 'off'" class="alert info-a" role="status"><Icon name="info" size="s16" /><span>{{ message }}</span></div>
-    <div v-else-if="phase === 'error'" class="alert err-a" role="alert"><Icon name="alert" size="s16" /><span>{{ message }}</span><button type="button" class="btn sm" @click="load">{{ t('core.retry') }}</button></div>
+    <Message v-else-if="phase === 'off'" severity="info" :closable="false" :pt="STATUS_PT">
+      <template #icon><Icon name="info" size="s16" /></template>
+      {{ message }}
+    </Message>
+    <Message v-else-if="phase === 'error'" severity="error" :closable="false">
+      <template #icon><Icon name="alert" size="s16" /></template>
+      <span class="mt-err-t">{{ message }}</span>
+      <Button type="button" size="small" variant="outlined" severity="secondary" :label="t('core.retry')" @click="load" />
+    </Message>
 
     <template v-else>
       <!-- the key, once -->
       <div v-if="made" class="mt-made" role="status">
-        <div class="alert info-a"><Icon name="info" size="s16" /><span>{{ t('core.mt_made_head', { name: made.name }) }} {{ onceNote[0] }}<b>{{ onceNote[1] }}</b>{{ onceNote[2] }}</span></div>
+        <Message severity="info" :closable="false" :pt="{ root: { role: 'presentation', 'aria-live': 'off' } }">
+          <template #icon><Icon name="info" size="s16" /></template>
+          {{ t('core.mt_made_head', { name: made.name }) }} {{ onceNote[0] }}<b>{{ onceNote[1] }}</b>{{ onceNote[2] }}
+        </Message>
         <div class="mt-box">
           <label class="sr" for="mt-plain">{{ t('core.mt_key') }}</label>
-          <input id="mt-plain" type="text" readonly :value="made.plain" autocomplete="off" spellcheck="false" @focus="$event.target.select()">
-          <button type="button" class="btn sm primary" @click="copy(made.plain, t('core.tf_key_copied'))"><Icon name="copy" size="s14" />{{ t('core.tf_copy') }}</button>
+          <InputGroup>
+            <InputText id="mt-plain" class="mt-plain" type="text" readonly :model-value="made.plain" autocomplete="off" spellcheck="false" @focus="$event.target.select()" />
+            <Button type="button" :label="t('core.tf_copy')" @click="copy(made.plain, t('core.tf_key_copied'))">
+              <template #icon="slot"><Icon :class="slot.class" name="copy" size="s14" /></template>
+            </Button>
+          </InputGroup>
         </div>
         <p class="muted mt-note">{{ t('core.mt_for_claude') }}</p>
         <pre class="mt-code" tabindex="0"><code>{{ command }}</code></pre>
         <div class="mt-btns">
-          <button type="button" class="btn sm" @click="copy(command, t('core.mt_command_copied'))"><Icon name="copy" size="s14" />{{ t('core.mt_copy_command') }}</button>
-          <button type="button" class="btn sm" @click="made = null">{{ t('core.mt_saved_key') }}</button>
+          <Button type="button" size="small" variant="outlined" severity="secondary" :label="t('core.mt_copy_command')" @click="copy(command, t('core.mt_command_copied'))">
+            <template #icon="slot"><Icon :class="slot.class" name="copy" size="s14" /></template>
+          </Button>
+          <Button type="button" size="small" variant="outlined" severity="secondary" :label="t('core.mt_saved_key')" @click="made = null" />
         </div>
       </div>
 
@@ -152,30 +189,36 @@ const command = computed(() => (made.value ? `claude mcp add --transport http my
       <form v-if="form.open" class="mt-form" novalidate @submit.prevent="create">
         <div :class="['field', { 'is-error': !!shown('name') }]">
           <div class="lbl"><label for="mt-name">{{ t('core.mt_name') }}</label></div>
-          <input id="mt-name" v-model="form.name" type="text" maxlength="120" autocomplete="off" :placeholder="t('core.mt_name_example')" :aria-invalid="shown('name') ? 'true' : undefined">
-          <div v-if="shown('name')" class="err" role="alert"><Icon name="alert" size="s16" /><span>{{ shown('name') }}</span></div>
+          <InputText id="mt-name" v-model="form.name" type="text" maxlength="120" autocomplete="off" fluid :placeholder="t('core.mt_name_example')" :invalid="!!shown('name')" :aria-invalid="shown('name') ? 'true' : undefined" :aria-describedby="shown('name') ? 'mt-name_e' : undefined" />
+          <div v-if="shown('name')" id="mt-name_e" class="err"><Message severity="error" variant="simple" size="small"><template #icon><Icon name="alert" size="s16" /></template>{{ shown('name') }}</Message></div>
         </div>
-        <fieldset :class="['mt-scopes', { 'is-error': !!shown('scopes') }]">
-          <legend>{{ t('core.mt_scopes') }}</legend>
-          <label v-for="s in scopes" :key="s.key" :class="{ off: !s.available || blockedBy(s.key).length }">
-            <input type="checkbox" :checked="form.scopes.includes(s.key)" :disabled="!s.available || blockedBy(s.key).length > 0" @change="toggle(s.key, $event.target.checked)">
-            <span><b>{{ s.label }}</b><small>{{ scopeHint(s) }}</small></span>
-          </label>
+        <Fieldset :legend="t('core.mt_scopes')" :class="['mt-scopes', { 'is-error': !!shown('scopes') }]">
+          <div v-for="s in scopes" :key="s.key" :class="['mt-sc', { off: !s.available || blockedBy(s.key).length }]">
+            <Checkbox binary :input-id="`mt-sc-${s.key}`" :model-value="form.scopes.includes(s.key)" :disabled="!s.available || blockedBy(s.key).length > 0" @update:model-value="onScope(s.key)($event)" />
+            <label :for="`mt-sc-${s.key}`"><b>{{ s.label }}</b><small>{{ scopeHint(s) }}</small></label>
+          </div>
           <p v-if="hasExclusions" class="muted mt-note">{{ t('core.mt_exclusions') }}</p>
-          <div v-if="form.scopes.includes('requests')" class="alert warn-a mt-warn"><Icon name="alert" size="s16" /><span>{{ (scopes.find((s) => s.key === 'requests') || {}).warning }}</span></div>
-          <div v-if="shown('scopes')" class="err" role="alert"><Icon name="alert" size="s16" /><span>{{ shown('scopes') }}</span></div>
-        </fieldset>
+          <Message v-if="form.scopes.includes('requests')" class="mt-warn" severity="warn" :closable="false" :pt="STATUS_PT">
+            <template #icon><Icon name="alert" size="s16" /></template>
+            {{ (scopes.find((s) => s.key === 'requests') || {}).warning }}
+          </Message>
+          <div v-if="shown('scopes')" class="err"><Message severity="error" variant="simple" size="small"><template #icon><Icon name="alert" size="s16" /></template>{{ shown('scopes') }}</Message></div>
+        </Fieldset>
         <div class="field">
-          <div class="lbl"><label for="mt-exp">{{ t('core.mt_term') }}</label></div>
-          <select id="mt-exp" v-model="form.expires">
-            <option v-for="d in info.expires" :key="String(d)" :value="d">{{ termLabel(d) }}</option>
-          </select>
-          <div class="help">{{ t('core.mt_term_help') }}</div>
+          <div class="lbl"><label id="mt-exp_l" for="mt-exp">{{ t('core.mt_term') }}</label></div>
+          <Select
+            label-id="mt-exp" aria-labelledby="mt-exp_l" :model-value="termKey(form.expires)" :options="termOptions" option-label="label" option-value="key" append-to="body" fluid
+            :pt="fieldPt('select', 'mt-exp', true, '')" @update:model-value="pickTerm"
+          />
+          <div id="mt-exp_h" class="help">{{ t('core.mt_term_help') }}</div>
         </div>
-        <div v-if="form.error" class="alert err-a" role="alert"><Icon name="alert" size="s16" /><span>{{ form.error }}</span></div>
+        <Message v-if="form.error" severity="error" :closable="false">
+          <template #icon><Icon name="alert" size="s16" /></template>
+          {{ form.error }}
+        </Message>
         <div class="mt-btns">
-          <button type="submit" :class="['btn', 'primary', 'sm', { loading: busy === 'create' }]">{{ t('core.mt_create') }}</button>
-          <button type="button" class="btn sm" @click="form.open = false">{{ t('core.tf_cancel') }}</button>
+          <Button type="submit" size="small" :loading="busy === 'create'" :label="t('core.mt_create')" />
+          <Button type="button" size="small" variant="outlined" severity="secondary" :label="t('core.tf_cancel')" @click="form.open = false" />
         </div>
       </form>
 
@@ -183,10 +226,10 @@ const command = computed(() => (made.value ? `claude mcp add --transport http my
       <ul v-if="info.tokens.length" class="mt-list" :aria-label="t('core.mt_list')">
         <li v-for="tok in info.tokens" :key="tok.id">
           <div class="mt-i">
-            <b>{{ tok.name }}</b> <span class="muted num">…{{ tok.hint }}</span> <span :class="['chip', stateChip[tok.state]]">{{ stateText[tok.state] }}</span>
+            <b>{{ tok.name }}</b> <span class="muted num">…{{ tok.hint }}</span> <Tag :severity="stateSeverity[tok.state]" :value="stateText[tok.state]" />
             <span class="muted">{{ tok.scopes.map((s) => scopeLabel[s] || s).join(', ') }} · {{ tok.lastUsedAt ? t('core.mt_last_used', { when: fmtDT(tok.lastUsedAt) }) : t('core.mt_never_used') }} · {{ tok.expiresAt ? t('core.mt_until', { date: fmtD(tok.expiresAt) }) : t('core.mt_no_term') }}</span>
           </div>
-          <button v-if="tok.state === 'active'" type="button" :class="['btn sm', { loading: busy === tok.id }]" @click="revoke(tok)">{{ t('core.mt_revoke') }}</button>
+          <Button v-if="tok.state === 'active'" type="button" size="small" variant="outlined" severity="secondary" :loading="busy === tok.id" :label="t('core.mt_revoke')" @click="revoke(tok)" />
         </li>
       </ul>
       <p v-else-if="!form.open && !made" class="muted mt-note">{{ t('core.mt_none') }}</p>
@@ -200,20 +243,20 @@ const command = computed(() => (made.value ? `claude mcp add --transport http my
 .mt-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .mt-t b{font-weight:600;font-size:var(--t-sm)}
 .mt-t span,.mt-note{font-size:var(--t-sm);color:var(--ink-2);line-height:1.4;margin:0}
+.mt-err-t{margin-right:12px}
 .mt-made{display:flex;flex-direction:column;gap:10px}
-.mt-box{display:flex;align-items:center;gap:10px}
-.mt-box input{flex:1;min-width:0;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:var(--t-sm)}
+.mt-box :deep(.mt-plain){flex:1;min-width:0;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:var(--t-sm)}
 .mt-code{margin:0;padding:10px 12px;background:var(--hair-2);border-radius:var(--r);overflow:auto;font:var(--t-xs)/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;word-break:break-all}
 .mt-btns{display:flex;flex-wrap:wrap;gap:8px}
 .mt-form{display:flex;flex-direction:column;gap:6px}
 .mt-form .field{margin:0 -12px}
-.mt-scopes{border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
-.mt-scopes legend{font-size:var(--t-sm);font-weight:600;padding:0;margin-bottom:6px}
-.mt-scopes label{display:flex;align-items:flex-start;gap:9px;cursor:pointer}
-.mt-scopes label.off{opacity:.55;cursor:default}
-.mt-scopes input{margin-top:3px}
-.mt-scopes span{display:flex;flex-direction:column;gap:1px}
-.mt-scopes small{font-size:var(--t-xs);color:var(--ink-2);line-height:1.35}
+.mt-scopes :deep(.p-fieldset-legend){font-size:var(--t-sm);font-weight:600}
+.mt-scopes :deep(.p-fieldset-content){display:flex;flex-direction:column;gap:8px}
+.mt-sc{display:flex;align-items:flex-start;gap:9px}
+.mt-sc.off{opacity:.55}
+.mt-sc label{display:flex;flex-direction:column;gap:1px;cursor:pointer}
+.mt-sc.off label{cursor:default}
+.mt-sc small{font-size:var(--t-xs);color:var(--ink-2);line-height:1.35}
 .mt-warn{margin:2px 0 0}
 .mt-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
 .mt-list li{display:flex;align-items:center;gap:12px;padding:9px 0;border-top:1px solid var(--hair-2)}

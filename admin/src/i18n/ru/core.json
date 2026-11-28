@@ -7,6 +7,7 @@
   "core.nav_close_menu": "Закрыть меню",
   "core.nav_menu_dialog": "Меню разделов",
   "core.nav_sections": "Разделы",
+  "core.profile_load_failed": "Не удалось открыть профиль. Проверьте соединение и попробуйте ещё раз",
   "core.nav_my_profile": "Мой профиль",
   "core.nav_logout": "Выйти",
   "core.nav_badge_new": "{count} новых",
@@ -265,5 +266,6 @@
     "few": "{count} фото",
     "many": "{count} фото",
     "other": "{count} фото"
-  }
+  },
+  "core.tf_otp_cell": "Цифра {n} из {total}"
 }

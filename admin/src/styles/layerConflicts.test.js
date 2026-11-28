@@ -7,10 +7,6 @@ import { collect, findConflicts, key } from './layerConflicts.lib.js'
 // Pairs checked by hand and found harmless. Each entry: the id printed by the test and why the two rules never decide one element (or give the same result).
 // Add an entry only after reading both rules and the markup; a pair that really changed the look is fixed in the component instead.
 const HARMLESS = {
-  'src/styles/editor.css: .ol-mv .btn.icon.sm  <>  src/components/settings/ChatRoutesTable.vue: .set-sec .tn-btn .btn': '.ol-mv exists only in the page editor outline (SidebarOutline.vue), .tn-btn only in the settings table: no button has both',
-  'src/styles/editor.css: .ol-mv .btn.icon.sm  <>  src/components/settings/ChatRoutesTable.vue: @media (max-width:767px) .set-sec .tn-btn .btn': 'same: the outline of the editor is never inside the settings table',
-  'src/styles/responsive.css: @media (max-width:767px) .ol-mv .btn.icon.sm  <>  src/components/settings/ChatRoutesTable.vue: .set-sec .tn-btn .btn': 'same: the outline of the editor is never inside the settings table',
-  'src/styles/responsive.css: @media (max-width:767px) .ol-mv .btn.icon.sm  <>  src/components/settings/ChatRoutesTable.vue: @media (max-width:767px) .set-sec .tn-btn .btn': 'same: the outline of the editor is never inside the settings table',
   'src/styles/editor.css: #editor[data-dev=phone] .pv-wrap  <>  src/components/editor/FullPreview.vue: .fp-st :deep(.pv-wrap)': 'FullPreview teleports itself to <body>, so its .pv-wrap is never inside #editor',
   'src/components/ui/readOnly.css: .ro-zone .p-button:not(.keep)  <>  src/components/notifications/NotificationBell.vue: .nt-row.p-button': 'the rows of the notification panel are in a Drawer in <body>, never inside a read-only zone (.ro-zone is a form of a screen)',
   'src/styles/editor.css: .imgf .btns .p-select  <>  src/components/ui/FilterSheet.vue: .fs-body .p-select': '.imgf is the image field of a form, .fs-body the filter sheet of a list: no select is in both',
@@ -32,6 +28,8 @@ const HARMLESS = {
   'src/styles/prime.css: .p-button.mdi:not(:disabled):hover  <>  src/components/collections/CollectionList.vue: .cl-cmore.p-button': '.mdi is a media tile button (MediaView, picker), .cl-cmore the more button of a collection card: never one button',
   'src/styles/prime.css: .p-button.mdi:not(:disabled):hover  <>  src/views/TodayView.vue: .all.p-button': 'same: the «all requests» link button of Today is never a media tile',
   'src/styles/prime.css: .mdi .pic .pdf.p-tag  <>  src/components/collections/CollectionList.vue: .cl-pos.p-tag': 'the PDF tag sits inside a media tile, the position tag inside a collection card: never the same Tag',
+  'src/styles/prime.css: @media (max-width:767px) .ed-top .p-toolbar.ed-sub .p-togglebutton  <>  src/components/settings/MenuRow.vue: .mr-kind :deep(.p-togglebutton)': 'the Form/Preview switch lives only in the editor top bar, the link kind switch only in a menu row of the settings: never the same toggle',
+  'src/styles/prime.css: .mdi .pic .pdf.p-tag  <>  src/components/settings/SettingsFormTab.vue: .sf-cap :deep(.p-tag)': 'the PDF tag sits inside a media tile, the caption tag inside a settings form tab: never the same Tag',
 }
 
 describe('CSS layers: the winner of a pair of rules did not change (SPEC 3.3)', () => {

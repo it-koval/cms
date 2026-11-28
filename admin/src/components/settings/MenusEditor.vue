@@ -11,7 +11,12 @@ import { api } from '@/api/index.js'
 import { app, can } from '@/stores/app.js'
 import { isMain, isMulti, prefix } from '@/utils/locales.js'
 import { useToast } from '@/components/ui/useToast.js'
+import Button from 'primevue/button'
+import Card from 'primevue/card'
+import Message from 'primevue/message'
 import Icon from '@/components/ui/Icon.vue'
+import { tip } from '@/primevue/tip.js'
+import { useClipboard } from './useClipboard.js'
 import StatusChip from '@/components/ui/StatusChip.vue'
 import MenuRow from './MenuRow.vue'
 import { areaKind, flagCount, newMenuItem, pageFlag } from './menuModel.js'
@@ -35,6 +40,7 @@ const toast = useToast()
 const confirm = useConfirm()
 const LOC = app.locale
 const MAIN = app.languages.main
+const canEdit = computed(() => can('set:menus', 'edit')) // the buttons that change things are not drawn without «Править» (the whole screen is inert then)
 
 const rows = ref([]) // pages of the site (flat rows of the content language)
 const ready = ref(false)
@@ -124,17 +130,8 @@ async function removeArea(a) {
     toast.show(t('settings.area_deleted', { name: a.name }))
   } catch (e) { toast.error(e.message) }
 }
-async function copySnippet(a) {
-  try {
-    if (navigator.clipboard && window.isSecureContext) await navigator.clipboard.writeText(a.snippet)
-    else {
-      const box = document.createElement('textarea')
-      box.value = a.snippet; box.style.position = 'fixed'; box.style.opacity = '0'
-      document.body.appendChild(box); box.select(); document.execCommand('copy'); box.remove()
-    }
-    toast.show(t('settings.snippet_copied', { snippet: a.snippet }))
-  } catch (e) { toast.error(t('settings.snippet_copy_failed')) }
-}
+const clipboard = useClipboard()
+const copySnippet = (a) => clipboard.copy(a.snippet, t('settings.snippet_copied', { snippet: a.snippet }), t('settings.snippet_copy_failed'))
 const usedText = (a) => (a.usedInAll ? t('settings.area_used_all') : t('settings.area_used_some', { templates: a.usedIn.map((tpl) => tpl.name).join(', ') }))
 
 /* ---- «Скопировать из меню на русском» ---- */
@@ -161,61 +158,79 @@ function copyFromMain(key) {
   toast.show(gaps ? t('settings.menu_copied_gaps', { count: gaps }) : t('settings.menu_copied'))
 }
 </script>
-
 <template>
   <div>
     <div class="ar-intro">
       <p>{{ t('settings.menus_intro') }}</p>
-      <button type="button" class="btn" @click="openDialog()"><Icon name="plus" size="s16" />{{ t('settings.menus_add_area') }}</button>
+      <Button v-if="canEdit" type="button" variant="outlined" severity="secondary" :label="t('settings.menus_add_area')" @click="openDialog()">
+        <template #icon="slot"><Icon :class="slot.class" name="plus" size="s16" /></template>
+      </Button>
     </div>
-    <div v-if="pagesFailed" class="alert err-a mn-page-load" role="alert">
-      <span>{{ t('settings.menu_pages_load_failed') }}</span>
-      <button type="button" class="btn sm" @click="loadPages">{{ t('settings.retry') }}</button>
-    </div>
+    <Message v-if="pagesFailed" class="mn-page-load" severity="error" :closable="false">
+      <template #icon><Icon name="alert" size="s16" /></template>
+      <span class="mn-page-t">{{ t('settings.menu_pages_load_failed') }}</span>
+      <Button v-if="canEdit" type="button" size="small" variant="outlined" severity="secondary" :label="t('settings.retry')" @click="loadPages" />
+    </Message>
 
-    <section v-for="a in areas" :key="a.key" class="sheet set-sec">
-      <h2 :id="'menu-' + a.key">{{ a.name }}
-        <span v-if="groupChanged(a.key)" class="mn-chg"><span class="pmark" aria-hidden="true"><i /></span>{{ t('settings.changed') }}</span>
-        <StatusChip v-if="flagsIn(a.key)" status="warn" :label="t('settings.menu_hidden_count', { n: flagsIn(a.key) })" />
-        <span class="ar-acts">
-          <button type="button" class="btn ghost sm" :aria-label="t('settings.area_rename_aria', { name: a.name })" @click="openDialog(a)"><Icon name="edit" size="s14" />{{ t('settings.rename') }}</button>
-          <button type="button" class="btn ghost sm ar-del" :aria-label="t('settings.area_delete_aria', { name: a.name })" @click="removeArea(a)"><Icon name="trash" size="s14" />{{ t('settings.delete') }}</button>
-        </span>
-      </h2>
-      <p class="d">{{ areaKind(a) }}</p>
-      <div class="ar-info">
-        <div class="ar-snip">
-          <code :title="SNIPPET_HINT">{{ a.snippet }}</code>
-          <button type="button" class="btn sm" :aria-label="t('settings.area_copy_aria', { name: a.name })" @click="copySnippet(a)"><Icon name="copy" size="s14" />{{ t('settings.copy') }}</button>
-          <span class="ar-hint">{{ SNIPPET_HINT }}</span>
+    <Card v-for="a in areas" :key="a.key" class="st-card" role="region" :aria-labelledby="'menu-' + a.key">
+      <template #title>
+        <h2 :id="'menu-' + a.key" class="ar-h">
+          <span class="ar-name">{{ a.name }}</span>
+          <span v-if="groupChanged(a.key)" class="mn-chg"><span class="pmark" aria-hidden="true"><i /></span>{{ t('settings.changed') }}</span>
+          <StatusChip v-if="flagsIn(a.key)" status="warn" :label="t('settings.menu_hidden_count', { n: flagsIn(a.key) })" />
+          <span v-if="canEdit" class="ar-acts">
+            <Button type="button" variant="text" severity="secondary" size="small" :label="t('settings.rename')" :aria-label="t('settings.area_rename_aria', { name: a.name })" @click="openDialog(a)">
+              <template #icon="slot"><Icon :class="slot.class" name="edit" size="s14" /></template>
+            </Button>
+            <Button type="button" class="ar-del" variant="text" severity="secondary" size="small" :label="t('settings.delete')" :aria-label="t('settings.area_delete_aria', { name: a.name })" @click="removeArea(a)">
+              <template #icon="slot"><Icon :class="slot.class" name="trash" size="s14" /></template>
+            </Button>
+          </span>
+        </h2>
+      </template>
+      <template #subtitle>{{ areaKind(a) }}</template>
+      <template #content>
+        <div class="ar-info">
+          <div class="ar-snip">
+            <code v-tooltip.top="tip(SNIPPET_HINT)">{{ a.snippet }}</code>
+            <Button type="button" size="small" variant="outlined" severity="secondary" :label="t('settings.copy')" :aria-label="t('settings.area_copy_aria', { name: a.name })" @click="copySnippet(a)">
+              <template #icon="slot"><Icon :class="slot.class" name="copy" size="s14" /></template>
+            </Button>
+            <span class="ar-hint">{{ SNIPPET_HINT }}</span>
+          </div>
+          <div :class="['ar-use', { none: !a.usedIn.length }]"><Icon :name="a.usedIn.length ? 'check' : 'info'" size="s14" /><span>{{ a.usedIn.length ? usedText(a) : t('settings.area_unused') }}</span></div>
         </div>
-        <div :class="['ar-use', { none: !a.usedIn.length }]"><Icon :name="a.usedIn.length ? 'check' : 'info'" size="s14" /><span>{{ a.usedIn.length ? usedText(a) : t('settings.area_unused') }}</span></div>
-      </div>
-      <div class="mn-list">
-        <SortableTree
-          v-if="list(a.key).length" :nodes="list(a.key)" id-key="_id" :max-depth="a.depth" :tools="false" :foldable="false" bare :aria-label="a.name"
-          @move="setList(a.key, $event.nodes)" @invalid="toast.error"
-        >
-          <template #default="{ node, level }">
-            <MenuRow
-              :id-base="`mn-${a.key}-${node._id}`" :item="node" :child="level > 1" :pages="pages" :flag="flagOf(node)" :no-pages-text="noPagesText"
-              :can-up="canStep(a, node._id, 'up')" :can-down="canStep(a, node._id, 'down')" :can-indent="canStep(a, node._id, 'in')" :indent-hint="indentHint(a, node)"
-              @patch="patchItem(a.key, node._id, $event)" @up="stepItem(a, node._id, 'up')" @down="stepItem(a, node._id, 'down')" @indent="stepItem(a, node._id, 'in')" @outdent="stepItem(a, node._id, 'out')" @remove="remove(a.key, node._id)"
-            />
-          </template>
-        </SortableTree>
-        <div v-else class="mn-empty">
-          <Icon name="info" size="s16" />
-          <span>{{ t('settings.menu_empty') }}</span>
-          <button v-if="canCopy(a.key)" type="button" class="btn sm mn-copy" @click="copyFromMain(a.key)"><Icon name="copy" size="s14" />{{ t('settings.menu_copy_from', { lang: onLang(MAIN) }) }}</button>
+        <div class="mn-list">
+          <SortableTree
+            v-if="list(a.key).length" :nodes="list(a.key)" id-key="_id" :max-depth="a.depth" :tools="false" :foldable="false" bare :aria-label="a.name"
+            @move="setList(a.key, $event.nodes)" @invalid="toast.error"
+          >
+            <template #default="{ node, level }">
+              <MenuRow
+                :id-base="`mn-${a.key}-${node._id}`" :item="node" :child="level > 1" :pages="pages" :flag="flagOf(node)" :no-pages-text="noPagesText"
+                :can-up="canStep(a, node._id, 'up')" :can-down="canStep(a, node._id, 'down')" :can-indent="canStep(a, node._id, 'in')" :indent-hint="indentHint(a, node)"
+                @patch="patchItem(a.key, node._id, $event)" @up="stepItem(a, node._id, 'up')" @down="stepItem(a, node._id, 'down')" @indent="stepItem(a, node._id, 'in')" @outdent="stepItem(a, node._id, 'out')" @remove="remove(a.key, node._id)"
+              />
+            </template>
+          </SortableTree>
+          <Message v-else class="mn-empty" severity="secondary" size="small" :closable="false">
+            <template #icon><Icon name="info" size="s16" /></template>
+            <span class="mn-empty-t">{{ t('settings.menu_empty') }}</span>
+            <Button v-if="canEdit && canCopy(a.key)" type="button" class="mn-copy" size="small" variant="outlined" severity="secondary" :label="t('settings.menu_copy_from', { lang: onLang(MAIN) })" @click="copyFromMain(a.key)">
+              <template #icon="slot"><Icon :class="slot.class" name="copy" size="s14" /></template>
+            </Button>
+          </Message>
         </div>
-      </div>
-      <button type="button" class="btn sm mn-add" @click="add(a.key)"><Icon name="plus" size="s14" />{{ t('settings.menu_add_item') }}</button>
-    </section>
+        <Button v-if="canEdit" type="button" class="mn-add" size="small" variant="outlined" severity="secondary" :label="t('settings.menu_add_item')" @click="add(a.key)">
+          <template #icon="slot"><Icon :class="slot.class" name="plus" size="s14" /></template>
+        </Button>
+      </template>
+    </Card>
 
-    <div v-if="!areas.length" class="sheet set-sec ar-none">
-      <Icon name="info" size="s16" /><span>{{ t('settings.areas_none') }}</span>
-    </div>
+    <Message v-if="!areas.length" class="ar-none" severity="secondary" :closable="false">
+      <template #icon><Icon name="info" size="s16" /></template>
+      {{ t('settings.areas_none') }}
+    </Message>
 
     <MenuAreaDialog v-model:open="dlgOpen" :area="dlgArea" :taken="areas.map((x) => x.key)" @saved="onAreaSaved" />
   </div>
@@ -225,15 +240,16 @@ function copyFromMain(key) {
 .mn-list{margin:10px 0 4px}
 .mn-list :deep(.st-item){padding-left:calc(var(--lv)*34px)}
 .mn-add{margin:6px 0 10px}
-.mn-empty{display:flex;gap:8px;align-items:center;color:var(--ink-2);font-size:var(--t-sm);padding:10px 12px;border:1px dashed var(--ctl);border-radius:var(--r)}
+.mn-empty :deep(.p-message-text){display:flex;align-items:center;gap:8px;flex-wrap:wrap;width:100%}
 .mn-copy{margin-left:auto}
-.mn-page-load{margin-bottom:12px;flex-wrap:wrap}
+.mn-page-load{margin-bottom:12px}
+.mn-page-t{margin-right:12px}
 .mn-chg{display:inline-flex;align-items:center;gap:6px;font-size:var(--t-xs);font-weight:620;color:var(--accent-text-d)}
 .ar-intro{display:flex;align-items:center;gap:16px;margin-bottom:14px}
-.ar-intro p{flex:1;color:var(--ink-2);font-size:var(--t-sm);line-height:1.5;max-width:64ch}
+.ar-intro p{flex:1;color:var(--ink-2);font-size:var(--t-sm);line-height:1.5;max-width:64ch;margin:0}
+.ar-h{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;font-size:var(--t-md);font-weight:650;margin:0}
 .ar-acts{margin-left:auto;display:flex;gap:2px;font-weight:550}
-.ar-del{color:var(--ink-2)}
-.ar-del:hover{background:var(--red-50);color:var(--red)}
+.ar-acts :deep(.ar-del.p-button:hover){background:var(--red-50);color:var(--red)}
 .ar-info{display:flex;flex-direction:column;gap:7px;margin:2px 0 10px;padding:10px 12px;border-radius:var(--r);background:var(--sheet-2);border:1px solid var(--hair)}
 .ar-snip{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .ar-snip code{padding:4px 9px;border-radius:5px;background:#fff;border:1px solid var(--ctl);font:13px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ink)}
@@ -242,15 +258,12 @@ function copyFromMain(key) {
 .ar-use .ic{flex:none;margin-top:2px;color:var(--brand-text)}
 .ar-use.none{color:var(--ink-2)}
 .ar-use.none .ic{color:var(--ink-3)}
-.ar-none{display:flex;gap:8px;align-items:center;color:var(--ink-2);font-size:var(--t-sm)}
 @media (max-width:767px){
   .mn-list :deep(.st-item){padding-left:calc(var(--lv)*14px)}
   .ar-intro{flex-direction:column;align-items:stretch;gap:10px}
-  .ar-intro .btn,.mn-add{align-self:stretch}
-  .set-sec>h2{flex-wrap:wrap}
+  .ar-intro :deep(.p-button),.mn-add{align-self:stretch}
   .ar-acts{margin-left:0;flex:1 1 100%}
   .ar-snip code{flex:1 1 100%;overflow-x:auto}
-  .mn-empty{flex-wrap:wrap}
   .mn-copy{margin-left:0}
 }
 </style>

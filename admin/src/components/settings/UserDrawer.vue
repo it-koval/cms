@@ -5,9 +5,18 @@
 // deleted or given another role; you cannot change your own role. The api checks the same.
 import { computed, reactive, ref, watch } from 'vue'
 import { api } from '@/api/index.js'
-import Drawer from '@/components/ui/Drawer.vue'
-import Icon from '@/components/ui/Icon.vue'
 import Avatar from 'primevue/avatar'
+import Button from 'primevue/button'
+import Drawer from 'primevue/drawer'
+import InputText from 'primevue/inputtext'
+import Message from 'primevue/message'
+import Select from 'primevue/select'
+import Tag from 'primevue/tag'
+import Icon from '@/components/ui/Icon.vue'
+import { useLayer } from '@/components/ui/overlayStack.js'
+import { tip } from '@/primevue/tip.js'
+import { fieldPt } from '@/components/form/fieldProps.js'
+import { chipSeverity } from '@/utils/chipSeverity.js'
 import OneTimePasswordDialog from './OneTimePasswordDialog.vue'
 import { lastSeen, statusOf, LAST_ADMIN } from './userMeta.js'
 import { useToast } from '@/components/ui/useToast.js'
@@ -72,6 +81,11 @@ async function tryClose() {
   if (dirty.value && !(await confirm({ title: t('people.drawer_close_title'), message: t('people.drawer_close_message'), confirmLabel: t('people.drawer_close_confirm'), cancelLabel: t('people.btn_stay'), danger: true }))) return
   emit('close')
 }
+
+// the one layer of the drawer: Escape, the cross and a click on the mask all come to tryClose; the parent keeps `user` until `close` is emitted, so the drawer stays open while the confirmation is asked
+const layer = useLayer({ close: () => tryClose(), initial: '#ud-name' })
+const roleChoices = computed(() => props.roles.map((r) => ({ id: r.id, name: r.name, disabled: !assignable(r) && r.id !== props.user?.roleId })))
+const pickRole = (v) => { if (v != null && v !== form.roleId) form.roleId = v } // Select announces the same option again as a change
 
 async function save() {
   submitted.value = true
@@ -174,40 +188,53 @@ async function remove() {
   }
 }
 </script>
-
 <template>
-  <Drawer :open="!!user" :title="user ? user.name : t('people.drawer_title')" :width="460" @update:open="(v) => !v && tryClose()">
+  <Drawer
+    :visible="!!user" position="right" modal :block-scroll="true" :header="user ? user.name : t('people.drawer_title')" class="ud-drawer" :style="{ width: 'min(460px, 100vw)' }"
+    :close-on-escape="false" v-bind="layer.bind" @update:visible="(v) => !v && tryClose()"
+  >
     <template v-if="user">
       <div class="ud-head">
         <Avatar :label="initialsOf(form.name || user.name)" shape="circle" :style="{ width: '48px', height: '48px', fontSize: '18px' }" :class="{ 'itk-muted': user.status !== 'active' }" aria-hidden="true" />
         <div class="ud-id">
-          <span :class="['chip', statusOf(user).cls]"><span v-if="statusOf(user).dot" class="dot" /><Icon v-else-if="statusOf(user).icon" :name="statusOf(user).icon" size="s14" />{{ statusOf(user).label }}</span>
+          <Tag :severity="chipSeverity(statusOf(user).cls)" :value="statusOf(user).label">
+            <template #icon="slot"><span v-if="statusOf(user).dot" :class="[slot.class, 'dot']" aria-hidden="true" /><Icon v-else-if="statusOf(user).icon" :class="slot.class" :name="statusOf(user).icon" size="s14" /></template>
+          </Tag>
           <span v-if="isMe" class="ud-me">{{ t('people.users_me') }}</span>
           <div class="muted ud-seen">{{ user.lastSignIn ? t('people.drawer_last_signin', { when: lastSeen(user) }) : t('people.drawer_never') }}</div>
         </div>
       </div>
 
-      <div v-if="heavier" class="alert info-a ud-lock"><Icon name="info" size="s16" /><span>{{ USER_TOO_BIG }}.</span></div>
+      <Message v-if="heavier" class="ud-lock" severity="info" :closable="false">
+        <template #icon><Icon name="info" size="s16" /></template>
+        {{ USER_TOO_BIG }}.
+      </Message>
 
       <form id="ud-form" class="ud-form" novalidate @submit.prevent="save">
         <div :class="['field', { 'is-error': submitted && !!errors.name }]">
           <div class="lbl"><label for="ud-name">{{ t('people.users_name') }}</label></div>
-          <input id="ud-name" v-model="form.name" type="text" maxlength="60" autocomplete="off" :disabled="!editable" :aria-invalid="submitted && errors.name ? 'true' : undefined">
-          <div v-if="submitted && errors.name" class="err" role="alert"><Icon name="alert" size="s16" /><span>{{ errors.name }}</span></div>
+          <InputText id="ud-name" v-model="form.name" type="text" maxlength="60" autocomplete="off" fluid :disabled="!editable" :invalid="submitted && !!errors.name" :aria-invalid="submitted && errors.name ? 'true' : undefined" />
+          <div v-if="submitted && errors.name" class="err"><Message severity="error" variant="simple" size="small"><template #icon><Icon name="alert" size="s16" /></template>{{ errors.name }}</Message></div>
         </div>
         <div :class="['field', { 'is-error': submitted && !!errors.email }]">
           <div class="lbl"><label for="ud-email">{{ t('people.users_email') }}</label></div>
-          <input id="ud-email" v-model="form.email" type="text" inputmode="email" maxlength="80" autocomplete="off" :disabled="!editable" :aria-invalid="submitted && errors.email ? 'true' : undefined">
-          <div v-if="submitted && errors.email" class="err" role="alert"><Icon name="alert" size="s16" /><span>{{ errors.email }}</span></div>
+          <InputText id="ud-email" v-model="form.email" type="text" inputmode="email" maxlength="80" autocomplete="off" fluid :disabled="!editable" :invalid="submitted && !!errors.email" :aria-invalid="submitted && errors.email ? 'true' : undefined" />
+          <div v-if="submitted && errors.email" class="err"><Message severity="error" variant="simple" size="small"><template #icon><Icon name="alert" size="s16" /></template>{{ errors.email }}</Message></div>
         </div>
         <div class="field">
-          <div class="lbl"><label for="ud-role">{{ t('people.roles_th_role') }}</label></div>
-          <select id="ud-role" v-model="form.roleId" :disabled="!!whyRole || !editable" aria-describedby="ud-role-h">
-            <option v-for="r in roles" :key="r.id" :value="r.id" :disabled="!assignable(r) && r.id !== user.roleId" :title="assignable(r) || r.id === user.roleId ? undefined : ROLE_TOO_BIG">{{ r.name }}</option>
-          </select>
-          <div id="ud-role-h" class="help">{{ whyRole || (role ? role.description : '') }}<template v-if="!whyRole && !heavier && roles.some((r) => !assignable(r))"> {{ t('people.users_roles_too_big') }}</template></div>
+          <div class="lbl"><label id="ud-role_l" for="ud-role">{{ t('people.roles_th_role') }}</label></div>
+          <Select
+            label-id="ud-role" aria-labelledby="ud-role_l" :model-value="form.roleId" :options="roleChoices" option-label="name" option-value="id" option-disabled="disabled" append-to="body" fluid
+            :disabled="!!whyRole || !editable" :pt="fieldPt('select', 'ud-role', true, '')" @update:model-value="pickRole"
+          >
+            <template #option="{ option }"><span v-if="option.disabled" v-tooltip.left="tip(ROLE_TOO_BIG)">{{ option.name }}</span><template v-else>{{ option.name }}</template></template>
+          </Select>
+          <div id="ud-role_h" class="help">{{ whyRole || (role ? role.description : '') }}<template v-if="!whyRole && !heavier && roles.some((r) => !assignable(r))"> {{ t('people.users_roles_too_big') }}</template></div>
         </div>
-        <div v-if="serverError" class="alert err-a" role="alert"><Icon name="alert" size="s16" /><span>{{ serverError }}</span></div>
+        <Message v-if="serverError" severity="error" :closable="false">
+          <template #icon><Icon name="alert" size="s16" /></template>
+          {{ serverError }}
+        </Message>
       </form>
 
       <dl class="kv ud-kv">
@@ -222,14 +249,14 @@ async function remove() {
             <span v-else-if="mailReady">{{ t('people.drawer_pw_mail') }}</span>
             <span v-else>{{ t('people.drawer_pw_nomail') }}</span>
           </div>
-          <button type="button" :class="['btn', 'sm', { loading: busy === 'pw' }]" :disabled="isMe" @click="resetPassword">{{ mailReady ? t('people.drawer_send_mail') : t('people.drawer_reset_btn') }}</button>
+          <Button type="button" size="small" variant="outlined" severity="secondary" :loading="busy === 'pw'" :disabled="isMe" :label="mailReady ? t('people.drawer_send_mail') : t('people.drawer_reset_btn')" @click="resetPassword" />
         </div>
         <div v-if="editable && user.twoFactor && !isMe" class="ud-act">
           <div class="ud-t">
             <b>{{ t('people.drawer_tf_title') }}</b>
             <span>{{ t('people.drawer_tf_help') }}</span>
           </div>
-          <button type="button" :class="['btn', 'sm', { loading: busy === 'tf' }]" @click="resetTwoFactor">{{ t('people.drawer_tf_reset_btn') }}</button>
+          <Button type="button" size="small" variant="outlined" severity="secondary" :loading="busy === 'tf'" :label="t('people.drawer_tf_reset_btn')" @click="resetTwoFactor" />
         </div>
         <div v-if="editable" class="ud-act">
           <div class="ud-t">
@@ -237,7 +264,7 @@ async function remove() {
             <span v-if="whyBlock && !blocked">{{ whyBlock }}</span>
             <span v-else>{{ blocked ? t('people.drawer_unblock_help') : t('people.drawer_block_help') }}</span>
           </div>
-          <button type="button" :class="['btn', 'sm', { loading: busy === 'block' }]" :disabled="!blocked && !!whyBlock" @click="setBlocked(!blocked)">{{ blocked ? t('people.drawer_unblock') : t('people.drawer_block') }}</button>
+          <Button type="button" size="small" variant="outlined" severity="secondary" :loading="busy === 'block'" :disabled="!blocked && !!whyBlock" :label="blocked ? t('people.drawer_unblock') : t('people.drawer_block')" @click="setBlocked(!blocked)" />
         </div>
         <div v-if="deletable" class="ud-act">
           <div class="ud-t">
@@ -245,13 +272,17 @@ async function remove() {
             <span v-if="whyDelete">{{ whyDelete }}</span>
             <span v-else>{{ t('people.drawer_delete_help') }}</span>
           </div>
-          <button type="button" :class="['btn', 'sm', 'danger', { loading: busy === 'remove' }]" :disabled="!!whyDelete" @click="remove"><Icon name="trash" size="s14" />{{ t('people.btn_delete') }}</button>
+          <Button type="button" size="small" severity="danger" variant="outlined" :loading="busy === 'remove'" :disabled="!!whyDelete" :label="t('people.btn_delete')" @click="remove">
+            <template #icon="slot"><Icon :class="slot.class" name="trash" size="s14" /></template>
+          </Button>
         </div>
       </section>
     </template>
     <template #footer>
-      <button type="button" class="btn" @click="tryClose">{{ dirty ? t('people.btn_cancel') : t('people.btn_close') }}</button>
-      <button v-if="editable" type="submit" form="ud-form" :class="['btn', 'primary', { loading: busy === 'save' }]" :disabled="!dirty">{{ t('people.btn_save') }}</button>
+      <div class="ud-foot">
+        <Button type="button" variant="outlined" severity="secondary" :label="dirty ? t('people.btn_cancel') : t('people.btn_close')" @click="tryClose" />
+        <Button v-if="editable" type="submit" form="ud-form" :loading="busy === 'save'" :disabled="!dirty" :label="t('people.btn_save')" />
+      </div>
     </template>
   </Drawer>
   <OneTimePasswordDialog :open="issued.open" :name="issued.name" :email="issued.email" :password="issued.password" :mail-error="issued.mailError" @update:open="closeIssued" />
@@ -272,4 +303,5 @@ async function remove() {
 .ud-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .ud-t b{font-weight:600;font-size:var(--t-sm)}
 .ud-t span{font-size:var(--t-sm);color:var(--ink-2);line-height:1.4}
+.ud-foot{display:flex;justify-content:flex-end;gap:8px;width:100%}
 </style>

@@ -6,6 +6,8 @@
 // `marks` (sites with 2+ languages): before every run of fields of one kind a caption says whether they are the TEXTS of the content language
 // (field.tr: «Тексты на английском») or shared by all languages («Одно для всех языков»).
 import { nextTick, provide, reactive, ref } from 'vue'
+import Card from 'primevue/card'
+import Tag from 'primevue/tag'
 import FieldRenderer from '@/components/form/fields/FieldRenderer.vue'
 import FieldLayout from '@/components/form/FieldLayout.vue'
 import Icon from '@/components/ui/Icon.vue'
@@ -52,7 +54,7 @@ async function focusField(path) {
   box.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
   box.classList.add('hl')
   setTimeout(() => box.classList.remove('hl'), 1200)
-  const control = box.querySelector('[contenteditable="true"],input,textarea,select,[data-focus-target]')
+  const control = box.querySelector('[contenteditable="true"],input,textarea,select,[role="combobox"],[role="slider"],[data-focus-target]')
   if (!props.readonly) control?.focus({ preventScroll: true })
   return true
 }
@@ -75,34 +77,37 @@ function runs(fields) {
   <div ref="root">
     <ReadOnlyNote v-if="readonly" :text="t('settings.view_only_card', { title: sections[0] ? sections[0].title : '' })" />
     <div :class="{ 'ro-zone': readonly }" :inert="readonly || undefined">
-      <section v-for="s in sections" :id="'card-' + s.key" :key="s.key" class="sheet set-sec set-card" :aria-labelledby="'sec-' + s.key">
-        <h3 :id="'sec-' + s.key" tabindex="-1">{{ s.title }}</h3>
-        <p v-if="s.desc" class="d">{{ s.desc }}</p>
-        <template v-for="(r, i) in runs(s.fields)" :key="i">
-          <div v-if="marks" class="sf-cap">
-            <span v-if="r.tr" class="chip ai"><b>{{ tag(locale) }}</b>{{ textsLabel(locale) }}</span>
-            <span v-else class="chip"><Icon name="globe" size="s14" />{{ SHARED_LABEL }}</span>
-          </div>
-          <FieldLayout :items="r.fields">
-            <template #default="{ item: f }">
-              <FieldRenderer
-                :field="f" :path="f.k" :model-value="data[f.k]" :top="true"
-                :changed="changed.has(f.k)" :error="errors[f.k] || ''"
-                @update:model-value="emit('set', f.k, $event)" @revert="emit('revert', f.k)"
-              />
-            </template>
-          </FieldLayout>
+      <Card v-for="s in sections" :id="'card-' + s.key" :key="s.key" class="st-card set-card" role="region" :aria-labelledby="'sec-' + s.key">
+        <template #title><h3 :id="'sec-' + s.key" tabindex="-1">{{ s.title }}</h3></template>
+        <template v-if="s.desc" #subtitle>{{ s.desc }}</template>
+        <template #content>
+          <template v-for="(r, i) in runs(s.fields)" :key="i">
+            <div v-if="marks" class="sf-cap">
+              <Tag v-if="r.tr" severity="secondary" rounded><b>{{ tag(locale) }}</b>{{ textsLabel(locale) }}</Tag>
+              <Tag v-else severity="secondary" rounded><Icon name="globe" size="s14" />{{ SHARED_LABEL }}</Tag>
+            </div>
+            <FieldLayout :items="r.fields">
+              <template #default="{ item: f }">
+                <FieldRenderer
+                  :field="f" :path="f.k" :model-value="data[f.k]" :top="true"
+                  :changed="changed.has(f.k)" :error="errors[f.k] || ''"
+                  @update:model-value="emit('set', f.k, $event)" @revert="emit('revert', f.k)"
+                />
+              </template>
+            </FieldLayout>
+          </template>
         </template>
-      </section>
+      </Card>
     </div>
   </div>
 </template>
 
 <style scoped>
 .sf-cap{margin:10px 0 0}
-.sf-cap .chip b{font-weight:700;letter-spacing:.02em}
-/* a repeater with an error must not paint the inputs of its items red: only the item field that is itself wrong is */
-.set-sec :deep(.field.is-error .rep-b .field:not(.is-error) input),
-.set-sec :deep(.field.is-error .rep-b .field:not(.is-error) textarea) { border-color: var(--ctl); background: #fff; }
-.set-sec :deep(.field.is-error .rep-b .field:not(.is-error) input:focus) { border-color: var(--cy); box-shadow: 0 0 0 3px var(--cy-100); }
+.sf-cap :deep(.p-tag){gap:6px}
+.sf-cap b{font-weight:700;letter-spacing:.02em}
+/* a repeater with an error must not paint the inputs of its items red: only the item field that is itself wrong is (the global `.field.is-error input` rule of reset.css goes with stage 9) */
+.set-card :deep(.field.is-error .rep-b .field:not(.is-error) input),
+.set-card :deep(.field.is-error .rep-b .field:not(.is-error) textarea) { border-color: var(--ctl); background: #fff; }
+.set-card :deep(.field.is-error .rep-b .field:not(.is-error) input:focus) { border-color: var(--cy); box-shadow: 0 0 0 3px var(--cy-100); }
 </style>

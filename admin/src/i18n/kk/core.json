@@ -7,6 +7,7 @@
   "core.nav_close_menu": "Мәзірді жабу",
   "core.nav_menu_dialog": "Бөлімдер мәзірі",
   "core.nav_sections": "Бөлімдер",
+  "core.profile_load_failed": "Профильді ашу мүмкін болмады. Байланысты тексеріп, қайталап көріңіз",
   "core.nav_my_profile": "Менің профилім",
   "core.nav_logout": "Шығу",
   "core.nav_badge_new": "{count} жаңа",
@@ -253,5 +254,6 @@
   "core.mt_none": "Әзірге кілттер жоқ.",
   "core.value_photos": {
     "other": "{count} фото"
-  }
+  },
+  "core.tf_otp_cell": "{total} ішінен {n}-цифр"
 }
