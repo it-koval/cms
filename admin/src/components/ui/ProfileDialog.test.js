@@ -91,6 +91,30 @@ it('the fields of the password change take the autocomplete hints and show their
   }
 })
 
+it('forgets what was typed in the password form when the profile is closed (P2-5): a reopened profile has no form and no password', async () => {
+  const props = await open()
+  ;[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === t('ui.profile_pw_change')).click(); await settle()
+  await type('pf-pw-current', 'old secret 123'); await type('pf-pw-new', 'new secret 1234'); await type('pf-pw-repeat', 'new secret 1234')
+  expect(document.getElementById('pf-pw-current').value).toBe('old secret 123')
+  escape(); await settle()
+  expect(props.open).toBe(false)
+  props.open = true; await settle()
+  expect(document.getElementById('pf-pw-current')).toBeNull()
+  ;[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === t('ui.profile_pw_change')).click(); await settle()
+  for (const id of ['pf-pw-current', 'pf-pw-new', 'pf-pw-repeat']) expect(document.getElementById(id).value, id).toBe('')
+})
+
+it('the cancel button of the password form empties it as well', async () => {
+  await open()
+  const change = () => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === t('ui.profile_pw_change'))
+  change().click(); await settle()
+  await type('pf-pw-current', 'old secret 123')
+  ;[...document.querySelectorAll('#pf-pw-form button')].find((b) => b.textContent.trim() === t('ui.cancel')).click(); await settle()
+  expect(document.getElementById('pf-pw-form')).toBeNull()
+  change().click(); await settle()
+  expect(document.getElementById('pf-pw-current').value).toBe('')
+})
+
 it('fills the form when it is mounted already open (AppLayout mounts it on the first click), and a closed mount draws nothing', async () => {
   m = await mountWithPrimeVue(Profile, { props: { open: true } })
   await settle()

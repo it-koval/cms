@@ -47,7 +47,7 @@ function onPick(m) {
         <label class="s" :for="id + '_alt'">{{ t('forms.alt_label') }}</label>
         <InputText :id="id + '_alt'" type="text" :model-value="val.alt" :placeholder="t('forms.alt_placeholder')" autocomplete="off" fluid :invalid="!!error" v-bind="aria" data-focus-target @update:model-value="set({ alt: $event })" />
         <div class="btns">
-          <Button type="button" size="small" severity="secondary" variant="outlined" :label="t('forms.image_replace')" v-bind="aria" data-focus-target @click="picking = true">
+          <Button type="button" size="small" severity="secondary" variant="outlined" :label="t(val.src ? 'forms.image_replace' : 'forms.image_choose')" v-bind="aria" data-focus-target @click="picking = true">
             <template #icon><Icon name="swap" size="s14" /></template>
           </Button>
           <Select

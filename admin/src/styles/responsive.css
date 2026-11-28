@@ -73,7 +73,7 @@ body.nav-lock,body.ov-lock{overflow:hidden}
   .sw input:checked+.tr::after{transform:translateX(18px)}
   .revert{min-height:44px;padding:0 4px}
   table.t td .btn.sm,table.t td .btn.icon{height:44px}
-  input[type=checkbox],input[type=radio]{width:20px;height:20px}
+  input[type=checkbox]:not(.p-checkbox-input):not(.p-toggleswitch-input),input[type=radio]:not(.p-radiobutton-input){width:20px;height:20px}
   .lib-tabs button{height:44px;padding:0 16px;border-radius:22px}
   .toast button{min-height:44px;padding:0 12px}
   /* the small round «remove» of a photo: the tap area is 44 px, the drawn button stays small */
@@ -199,7 +199,7 @@ body.nav-lock,body.ov-lock{overflow:hidden}
   .seo-check-r.seo-check-r input,.seo-check-r.seo-check-r select{flex:1 1 100%}
   .seo-check-r.seo-check-r .btn{flex:1 1 100%}
   .ml-bar.ml-bar,.th-bar.th-bar{gap:8px}
-  #th-brand,#th-accent,#th-radius{height:44px}
+  #th-brand,#th-accent{height:44px}
 }
 
 @keyframes sheet{from{transform:translateY(24px);opacity:0}}

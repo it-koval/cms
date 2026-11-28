@@ -442,6 +442,8 @@ const clickRow = () => 'click' // the row opens on a click: the pointer shows it
 .rl :deep(tr.click){cursor:pointer}
 .rl :deep(.rl-open.p-button){min-height:0;padding:0;font-weight:580;color:var(--ink);text-align:left;display:inline-flex}
 .rl :deep(.rl-open.p-button:hover){color:var(--brand-text);background:none}
+/* the name is the link that opens the record: 44 px high where the finger sizes hold (the condition of tokens.css) */
+@media (max-width:1199px) and (not ((min-width:768px) and (pointer:fine))){ .rl :deep(.rl-open.p-button){min-height:44px} }
 .rl-tag{margin-left:8px;vertical-align:1px}
 .rl-desc{font-size:var(--t-sm);max-width:46ch;line-height:1.4}
 .rl :deep(th.rl-n),.rl :deep(td.rl-n){width:110px;text-align:right}

@@ -3,7 +3,7 @@
 // (with «Скопировать» and the line to connect Claude Code), the list with the last use, «Отозвать». The server decides what is allowed: a key never has more rights than the person.
 // While an administrator keeps MCP switched off, the server answers 403 and the section says so instead of the list.
 // «Заявки» cannot share a key with «Менять черновики» / «Публиковать» (the server says `excludes` for each scope and refuses such a key with 422): the incompatible boxes are switched off and say why.
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { api } from '@/api/index.js'
 import Button from 'primevue/button'
 import Checkbox from 'primevue/checkbox'
@@ -79,6 +79,13 @@ const onScope = (key) => (on) => { if (!!on !== form.scopes.includes(key)) toggl
 function openForm() {
   Object.assign(form, { open: true, name: '', scopes: ['read'], expires: 90, submitted: false, error: '', server: {} })
   made.value = null
+  // the form appears under the button, maybe below the edge of the window: bring it into view and put the focus in the name (P2-6)
+  nextTick(() => {
+    const name = document.getElementById('mt-name')
+    if (!name) return
+    name.closest('form')?.scrollIntoView({ block: 'nearest' })
+    name.focus({ preventScroll: true })
+  })
 }
 function toggle(key, on) {
   const set = new Set(form.scopes)

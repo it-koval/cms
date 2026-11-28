@@ -30,6 +30,14 @@ it('the frame select is off without a picture and says «as is» for no frame', 
   expect(crop().textContent.trim()).toBe(t('forms.image_crop_none'))
   expect(m.root.querySelector('.ph-none').textContent).toBe(t('forms.image_none'))
 })
+it('the button is «Выбрать» while there is no photo and «Заменить» once there is one (P3)', async () => {
+  await mount(undefined)
+  const label = () => [...m.root.querySelectorAll('button')].map((b) => b.textContent.trim())
+  expect(label()).toContain(t('forms.image_choose'))
+  expect(label()).not.toContain(t('forms.image_replace'))
+  props.modelValue = { src: '/uploads/a.jpg', alt: '' }; await settle()
+  expect(label()).toContain(t('forms.image_replace'))
+})
 it('picking a frame sets crop, picking «as is» removes the key, the same frame again sends nothing', async () => {
   await mount({ src: '/uploads/a.jpg', alt: 'x' })
   await pickOption(crop(), t('forms.image_crop', { ratio: '16:9' }))
