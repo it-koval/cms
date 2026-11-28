@@ -160,5 +160,85 @@
     .rep:is(.tpl,.dup)>.p-accordion>.rep-i>.rep-h .rep-tx{flex:1 1 0;min-height:44px}
     .rep:is(.tpl,.dup)>.p-accordion>.rep-i>.rep-h .acts{flex:0 0 100%;justify-content:flex-end}
   }
-}
 
+  /* Э4: the page editor and the pages */
+  /* the top bar of the editor: Toolbars of PrimeVue without a frame of their own; the old ed-l / ed-c / ed-r classes sit on their start / center / end (pt of EditorTopBar) */
+  .ed-top .p-toolbar{flex:1 1 auto;min-width:0;padding:0;border:0;border-radius:0;background:transparent;color:inherit;gap:12px;flex-wrap:wrap}
+  .ed-top .p-toolbar-start,.ed-top .p-toolbar-center,.ed-top .p-toolbar-end{display:flex;align-items:center}
+  .ed-top .ed-sub-r{display:flex;align-items:center;gap:4px;flex:none}
+  .ed-top .p-buttongroup{display:inline-flex}
+  /* the toggles that hold only an icon (the label stays for PrimeVue, the name is the aria-label) */
+  .itk-icon-toggle .p-togglebutton-label{display:none}
+  .itk-icon-toggle.p-togglebutton{gap:0}
+  @media (max-width:767px){
+    .ed-top .p-toolbar{flex:1 0 100%;flex-wrap:nowrap;gap:4px}
+    .ed-top .p-toolbar.ed-sub{order:3;padding:0 0 8px}
+    .ed-top .p-toolbar.ed-sub .p-selectbutton{display:flex;width:100%}
+    .ed-top .p-toolbar.ed-sub .p-togglebutton{flex:1 1 auto;min-width:0}
+    .ed-top .p-toolbar.ed-sub .p-selectbutton{min-width:0}
+    .ed-top .p-toolbar.ed-sub .p-togglebutton-content{min-width:0;max-width:100%}
+    .ed-top .p-toolbar.ed-sub .ed-pane{flex:1 1 0;min-width:0}
+    .ed-top .p-toolbar.ed-sub .ed-sub-r{gap:0}
+    /* «Форма | Предпросмотр» shows icons only (the label has .sr, the name is the aria-label). responsive.css gives `.ed-pane button` padding 0 8px and gap 5px (the old
+       segmented switch): here the toggles of PrimeVue get back the inset of Aura (4 px around the pill, 4 px 12 px inside it), and no gap is left for the hidden label.
+       320 px: .ed-top takes 8 px a side (responsive.css) = 304; the end is 4 buttons of 44 = 176, the gap of the Toolbar 4 = 124 for the switch; one toggle at least
+       1 + 4 + 12 + 16 (icon) + 12 + 4 + 1 = 50, two = 100 <= 124 */
+    .ed-top .p-toolbar.ed-sub .ed-pane .p-togglebutton{height:44px;padding:4px;gap:0}
+    .ed-top .p-toolbar.ed-sub .ed-pane .p-togglebutton-content{align-self:stretch;padding:4px 12px}
+    .ed-top .p-toolbar.ed-sub .ed-pane-o{display:inline-flex;align-items:center}
+    /* undo, redo, settings, «⋯»: 44 x 44 px, the finger size (SPEC 5.1) */
+    .ed-top .p-toolbar.ed-sub .ed-sub-r .ed-ib{flex:none;width:44px;min-width:44px;height:44px;padding:0}
+  }
+  /* the sidebar of the editor: a Drawer without a mask (SPEC 13.3 I20). Its mask is a transparent full-window layer that lets every click through (pointer-events:none inline);
+     the mask starts under the top bar (--ed-top-h is measured by EditorSidebar) and, on a phone, follows the visible part of the screen like .ed-root */
+  .p-drawer-mask.itk-ed-sb-mask{top:var(--ed-top-h,56px)!important;height:calc(100dvh - var(--ed-top-h,56px))!important}
+  .p-drawer-mask.itk-ed-sb-off{display:none!important}
+  /* the mask gets z-index 1100 from PrimeVue (inline); the overlays of the editor not yet on PrimeVue (history, the media picker, the plugins' ITK.ui layers) are 150-200 and must stay above the sidebar */
+  .p-drawer-mask.itk-ed-sb-mask{z-index:45!important}
+  .p-drawer.itk-ed-sb{width:var(--sb-w,400px);max-width:100%;height:100%;border-radius:0;border:0;border-right:1px solid var(--hair);background:var(--sheet);color:var(--ink);box-shadow:none;display:flex;flex-direction:column;min-height:0}
+  .p-drawer.itk-ed-sb.is-full{width:100%;border-right:0}
+  .itk-ed-sb .sb-root{flex:1;min-height:0;display:flex;flex-direction:column}
+  .itk-ed-sb .sb-body{padding-bottom:28px}
+  .itk-ed-sb.is-form .sb-body{padding:6px 22px 90px}
+  .itk-ed-sb.is-full .sb-h,.itk-ed-sb.is-full .sb-body{padding-left:max(22px,calc((100% - 860px)/2));padding-right:max(22px,calc((100% - 860px)/2))}
+  .itk-ed-sb.is-full .tcard{max-width:400px}
+  .itk-ed-sb .sb-back.p-button{margin-left:-6px;padding:0 10px 0 4px;gap:2px}
+  .itk-ed-sb .sb-up .ic{transform:rotate(180deg)}
+  .itk-ed-sb .sb-tool.p-button,.itk-ed-sb .sb-tool.p-togglebutton{color:var(--ink-2)}
+  @media (max-width:767px){
+    .p-drawer-mask.itk-ed-sb-mask{top:calc(var(--vvt,0px) + var(--ed-top-h,56px))!important;height:calc(var(--vvh,100dvh) - var(--ed-top-h,56px))!important}
+    .p-drawer.itk-ed-sb{width:100%;border-right:0}
+    .itk-ed-sb .sb-h{padding:8px 8px 10px 12px}
+    .itk-ed-sb .sb-body,.itk-ed-sb.is-form .sb-body{padding-left:16px;padding-right:16px;padding-bottom:calc(90px + env(safe-area-inset-bottom))}
+  }
+  /* the structure rows: the handle on the left, the row opens the form */
+  .ol-row .ol-go.p-button{justify-content:flex-start;text-align:left}
+  /* the library: a category bar that scrolls sideways, cards of sections */
+  .lib-tabs .p-selectbutton{flex-wrap:nowrap}
+  .lib-tabs .p-togglebutton{flex:none;white-space:nowrap}
+  .lib-i.p-button{display:grid;justify-content:stretch;text-align:left;height:auto;padding:8px;color:var(--ink)}
+  .lib-i.p-button:hover{border-color:var(--cy);background:var(--cy-50)}
+  @media (max-width:767px){.lib-tabs .p-togglebutton{height:44px}}
+  /* publication: a popover of 400 px under the button, a sheet on a phone (PopoverSheet class pub-pop) */
+  .p-popover.pub-pop{width:400px;max-width:calc(100vw - 24px)}
+  .pub-pop .p-popover-content{padding:0}
+  .p-drawer.pub-pop .p-drawer-content{padding:0 0 12px}
+  .pub-pop .pp-l .p-menu-list{max-height:260px;overflow:auto;padding:0}
+  @media (max-width:767px){.pub-pop .pp-l .p-menu-list{max-height:40dvh}}
+  /* the list of pages in the name menu: a child is indented by its level (--lvl of the item), the current page is bold, the note under a disabled item is small text */
+  .p-menu.itk-pg-menu{width:310px;max-height:min(62vh,440px);overflow-y:auto}
+  .itk-pg-menu .itk-pg-row .p-menu-item-link{padding-left:calc(12px + var(--lvl,0) * 16px)}
+  .itk-pg-menu .itk-cur .p-menu-item-label{font-weight:650;color:var(--brand-text)}
+  .p-menu-item.itk-note{opacity:1}
+  .p-menu-item.itk-note .p-menu-item-label{white-space:normal;font-size:var(--t-xs);line-height:1.4;color:var(--ink-2)}
+  .p-menu-item.itk-note .p-menu-item-link{min-height:0}
+  /* the full preview: a Dialog over the whole window (class fp-dialog; the content is the frame on a grey ground) */
+  .p-dialog.fp-dialog{width:100vw;height:var(--vvh,100dvh);max-height:none;margin:0;border-radius:0}
+  .fp-dialog .p-dialog-header{padding:0;display:block}
+  .fp-dialog .fp-bar{flex:1}
+  .p-dialog-content.fp-content{flex:1;min-height:0;padding:0;overflow:hidden}
+  @media (max-width:767px){
+    .p-dialog.fp-dialog{width:100%!important;border-radius:0}
+    .fp-dialog .fp-bar{flex-wrap:nowrap;padding:calc(8px + env(safe-area-inset-top)) 12px 8px}
+  }
+}
