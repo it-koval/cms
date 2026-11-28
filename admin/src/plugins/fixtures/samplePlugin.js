@@ -2,6 +2,7 @@
 // samplePlugin.test.js runs it against the real admin; the names below are what that test looks for.
 const { defineComponent, h, ref } = window.ITK.vue
 const { Button, Card, Dialog, Drawer, FieldShell, Icon, InputText, useLayer } = window.ITK.ui
+const { t } = window.ITK.i18n
 
 /** A screen (#/x/sample): a Card with a Button that opens a Dialog. The Dialog is not registered in the stack: a lone overlay of a plugin closes itself on Escape. */
 const SamplePanel = defineComponent({
@@ -72,10 +73,37 @@ const SampleWidget = defineComponent({
   },
 })
 
+/** Content of the editor action's dialog. The admin owns the window and the footer. */
+const SampleEditorDialog = defineComponent({
+  props: { dialog: { type: Object, required: true }, title: { type: String, default: '' } },
+  setup(props) {
+    const title = ref(props.title)
+    const inputId = `${props.dialog.formId}-title`
+    return () => h('form', {
+      id: props.dialog.formId,
+      onSubmit(event) {
+        event.preventDefault()
+        props.dialog.resolve(title.value)
+      },
+    }, [
+      h('label', { for: inputId }, t('pages.col_title')),
+      h(InputText, { id: inputId, modelValue: title.value, 'onUpdate:modelValue': (value) => { title.value = value } }),
+    ])
+  },
+})
+
+async function checkPage(ctx) {
+  const result = await window.ITK.openDialog(SampleEditorDialog, {
+    title: t('core.change_page'), props: { title: ctx.title }, key: 'sample:check',
+    initialFocus: 'input', trigger: ctx.trigger, submitLabel: t('ui.done'),
+  })
+  if (result.status === 'resolved') ctx.toast.show(result.value)
+}
+
 window.ITK.registerPlugin({
   panels: { sample: SamplePanel, nested: NestedPanel },
   fields: { 'sample-text': SampleField },
   actions: { 'sample:go': { modal: SampleActionModal } },
   widgets: { sample: SampleWidget },
-  editorActions: { sample: { label: 'Sample check', icon: 'check', run() {} } },
+  editorActions: { sample: { label: 'Sample check', icon: 'check', run: checkPage } },
 })

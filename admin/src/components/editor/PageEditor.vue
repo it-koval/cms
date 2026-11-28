@@ -287,7 +287,7 @@ function onKey(e) {
   if (ed.loading || ed.busy || ed.error || !ed.page || previewOpen.value || settingsOpen.value) return
   const k = (e.key || '').toLowerCase()
   if ((e.metaKey || e.ctrlKey) && !e.altKey && ['z', 'я', 'y', 'н'].includes(k)) { // i18n-ignore: the keys of undo / redo on the Russian layout too
-    if (ed.readOnly) return
+    if (ed.readOnly || hasOpenOverlay()) return
     if (e.target && e.target.closest && e.target.closest(TEXT_ENTRY)) return // text entry keeps its own undo
     e.preventDefault()
     step(k === 'z' || k === 'я' ? (e.shiftKey ? 1 : -1) : 1) // i18n-ignore

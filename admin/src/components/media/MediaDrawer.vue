@@ -104,7 +104,7 @@ async function close() {
   return true
 }
 // Escape closes the topmost layer only (SPEC 7.1): the card, or the confirmation / the editor above it. The Drawer never closes itself: the card closes by `close()` after the alt is saved.
-const layer = useLayer({ close })
+const layer = useLayer({ close, scrollLock: true })
 // Vue Router awaits the same decision for a usage link and Back. Modified links keep their native behaviour.
 onBeforeRouteLeave(close)
 

@@ -105,10 +105,10 @@ function openPublish(event) {
 }
 /* buttons of the plugins of the site */
 // `page` is a copy of the draft taken when it is read (not on every keystroke): a plugin cannot change the editor's own object through it
-const pluginCtx = () => ({
+const pluginCtx = (trigger = null) => ({
   pageId: ed.pageId, locale: ed.locale, title: ed.pageTitle, status: ed.status, template: ed.tplKey, readOnly: ed.readOnly,
   get page() { return clone(ed.page) },
-  flush: () => ed.flushAll(), reload: () => ed.reloadDraft(), toast, http,
+  flush: () => ed.flushAll(), reload: () => ed.reloadDraft(), toast, http, trigger,
 })
 const pluginButtons = computed(() => {
   if (!ed.page) return []
@@ -118,10 +118,15 @@ const pluginButtons = computed(() => {
     try { return !!a.when(ctx) } catch (e) { console.error(`[ITK] ${t('editor.plugin_when_failed', { name: a.name })}`, e); return false }
   })
 })
-async function runPlugin(a) {
+let moreTrigger = null // The phone menu item is gone when the plugin runs; keep the button that opened it.
+function openMore(event) {
+  moreTrigger = event.currentTarget
+  moreMenu.value.toggle(event)
+}
+async function runPlugin(a, trigger = null) {
   try {
-    await ed.flushAll()
-    await a.run(pluginCtx())
+    await ed.flushAll() // The trigger was captured before waiting, while event.currentTarget was still available.
+    await a.run(pluginCtx(trigger))
   } catch (e) {
     toast.error((e && e.message) || t('editor.plugin_failed', { label: a.label }))
   }
@@ -196,7 +201,7 @@ const moreItems = computed(() => {
   ]
   if (!ed.readOnly) out.push({ label: t('editor.settings_title'), icon: 'sliders', command: () => ui.openSettings() })
   out.push({ label: t('editor.preview_full'), icon: 'monitor', command: () => ui.openPreview() })
-  pluginButtons.value.forEach((a) => out.push({ label: a.label, icon: a.icon, command: () => runPlugin(a) }))
+  pluginButtons.value.forEach((a) => out.push({ label: a.label, icon: a.icon, command: () => runPlugin(a, moreTrigger) }))
   if (giveBackShown.value) out.push({ label: t('editor.return_to_author'), icon: 'undo', command: giveBack })
   if (canRemoveVersion.value) {
     out.push({ separator: true })
@@ -247,7 +252,7 @@ const PANE_PT = { root: { 'aria-label': t('editor.pane_label') } }
         <Button v-tooltip.bottom="tip(t('editor.preview'))" type="button" class="ed-sec" severity="secondary" variant="outlined" :label="t('editor.preview')" :aria-label="t('editor.preview')" @click="ui.openPreview()"><template #icon><Icon name="eye" size="s16" /></template></Button>
         <Button v-if="!ed.readOnly" id="settingsBtn" v-tooltip.bottom="tip(t('editor.settings_title'))" type="button" class="ed-ico" severity="secondary" variant="outlined" :aria-label="t('editor.settings_title')" @click="ui.openSettings()"><template #icon><Icon name="sliders" size="s16" /></template></Button>
         <Button
-          v-for="a in pluginButtons" :key="a.name" v-tooltip.bottom="tip(a.title || a.label)" type="button" class="ed-sec" severity="secondary" variant="outlined" :label="a.label" :aria-label="a.label" @click="runPlugin(a)"
+          v-for="a in pluginButtons" :key="a.name" v-tooltip.bottom="tip(a.title || a.label)" type="button" class="ed-sec" severity="secondary" variant="outlined" :label="a.label" :aria-label="a.label" @click="runPlugin(a, $event.currentTarget)"
         ><template #icon><Icon :name="a.icon" size="s16" /></template></Button>
         <Button v-if="giveBackShown" type="button" severity="secondary" variant="outlined" :label="t('editor.return_to_author')" @click="giveBack" />
         <span v-if="!ed.readOnly" v-tooltip.bottom="tip(pubTip)" class="ed-pubw">
@@ -288,7 +293,7 @@ const PANE_PT = { root: { 'aria-label': t('editor.pane_label') } }
             <Button type="button" class="ed-ib" variant="text" severity="secondary" :aria-label="t('editor.redo')" :disabled="!ed.canRedo" @click="ui.step(1)"><template #icon><Icon name="redo" /></template></Button>
           </ButtonGroup>
           <Button v-if="!ed.readOnly" id="settingsBtn" type="button" class="ed-ib" variant="text" severity="secondary" :aria-label="t('editor.settings_title')" @click="ui.openSettings()"><template #icon><Icon name="sliders" size="s16" /></template></Button>
-          <Button type="button" class="ed-ib" variant="text" severity="secondary" aria-haspopup="menu" :aria-expanded="moreOpen" :aria-label="t('editor.more_label')" @click="moreMenu.toggle($event)"><template #icon><Icon name="more" size="s20" /></template></Button>
+          <Button type="button" class="ed-ib" variant="text" severity="secondary" aria-haspopup="menu" :aria-expanded="moreOpen" :aria-label="t('editor.more_label')" @click="openMore($event)"><template #icon><Icon name="more" size="s20" /></template></Button>
         </template>
       </Toolbar>
     </template>

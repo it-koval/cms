@@ -83,7 +83,7 @@ async function tryClose() {
 }
 
 // the one layer of the drawer: Escape, the cross and a click on the mask all come to tryClose; the parent keeps `user` until `close` is emitted, so the drawer stays open while the confirmation is asked
-const layer = useLayer({ close: () => tryClose(), initial: '#ud-name' })
+const layer = useLayer({ close: () => tryClose(), initial: '#ud-name', scrollLock: true })
 const roleChoices = computed(() => props.roles.map((r) => ({ id: r.id, name: r.name, disabled: !assignable(r) && r.id !== props.user?.roleId })))
 const pickRole = (v) => { if (v != null && v !== form.roleId) form.roleId = v } // Select announces the same option again as a change
 

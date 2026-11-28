@@ -67,7 +67,7 @@ const fu = ref(null) // the FileUpload of «Загрузить»
 const cam = ref(null) // the FileUpload of «Снять фото» (a phone)
 const foldersOpen = ref(false) // a phone: the folder tree is a sheet
 function chooseFolder(v) { folder.value = v; foldersOpen.value = false }
-const foldersLayer = useLayer({ close: () => { foldersOpen.value = false } })
+const foldersLayer = useLayer({ close: () => { foldersOpen.value = false }, scrollLock: true })
 watch(() => vp.phone, (phone) => { if (!phone) foldersOpen.value = false }) // the sheet is a phone thing: a wider window closes it
 const NBSP = String.fromCharCode(160) // an empty Select label keeps the height of a line
 const typeOptions = computed(() => [

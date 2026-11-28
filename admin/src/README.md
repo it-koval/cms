@@ -171,7 +171,9 @@ The first screen waits for plugin scripts. `start.js` builds the app when the ad
 
 ### Contract version
 
-`ITK.version` is a semver string (`ITK_VERSION` in `plugins/state.js`), **2.0.0** now. A minor version adds things. A major version changes or removes something a plugin could rely on. A plugin can check the version before it starts: `if (!window.ITK || parseInt(ITK.version) !== 2) return`.
+`ITK.version` is a semver string (`ITK_VERSION` in `plugins/state.js`), **2.1.0** now. A minor version adds things. A major version changes or removes something a plugin could rely on. A plugin can check the version before it starts: `if (!window.ITK || parseInt(ITK.version) !== 2) return`.
+
+Version 2.1.0 adds `ITK.openDialog` and `ctx.trigger` for editor actions. Plugins written for 2.0.0 continue to work. Check for dialog support with `typeof ITK.openDialog === 'function'`.
 
 Version 2.0.0 is a breaking change: `ITK.ui` now hands out the PrimeVue components, the old `Modal`, `Drawer`, `Popover`, `ConfirmDialog` and the classes `.btn`, `.alert`, `.chip`, `.sheet` are gone. The table old to new is in [`UPGRADE.md`](../../UPGRADE.md#admin-plugin-contract-20), section "Version notes".
 
@@ -213,7 +215,7 @@ window.ITK.registerPlugin({
 const remove = window.ITK.addRoute({ path: '/reports/:id?', component: ReportPage, meta: { title: 'Report' } })
 ```
 
-**Editor buttons** (`editorActions`) are objects `{ label, run(ctx), icon?, title?, order?, when?(ctx) }`. A button without `label` or `run` is skipped, with the reason in the console. The admin panel flushes the autosave before `run`. `ctx` has `pageId`, `locale`, `title`, `status` (`published`, `draft`, or `changed`), `template`, `readOnly`, `page` (a copy of the draft, read on demand), `flush()`, `reload()` (rereads the draft after your own changes through `ctx.http`), `toast`, and `http`. An error thrown by `run` shows as a toast.
+**Editor buttons** (`editorActions`) are objects `{ label, run(ctx), icon?, title?, order?, when?(ctx) }`. A button without `label` or `run` is skipped, with the reason in the console. The admin panel flushes the autosave before `run`. `ctx` has `pageId`, `locale`, `title`, `status` (`published`, `draft`, or `changed`), `template`, `readOnly`, `page` (a copy of the draft, read on demand), `flush()`, `reload()` (rereads the draft after your own changes through `ctx.http`), `toast`, and `http`. In `run`, optional `ctx.trigger` is the action button on desktop or the «⋯» menu button on a phone. An error thrown by `run` shows as a toast.
 
 **Routes** (`ITK.addRoute`): a plugin script loads after the bundle, and the user may have opened `#/reports` earlier. By then the router has sent the user to **Today** because the URL was unknown. When the route appears, the user is sent where they were going. If a menu item is all you need, `panels` with `NavItem::make('Reports', '/x/reports')` is simpler. `addRoute` refuses a route and returns `null`, with the reason in the console, if:
 
@@ -226,6 +228,7 @@ const remove = window.ITK.addRoute({ path: '/reports/:id?', component: ReportPag
 - `ITK.version`: the contract version.
 - `ITK.vue`: all of Vue (`import * as Vue`): `h`, `ref`, `reactive`, `computed`, `watch`, `defineComponent`, and everything compiled `.vue` files import (`openBlock`, `createElementBlock`, `createVNode`, `toDisplayString`, `withCtx`, `normalizeClass`, and others). It is the same Vue instance as the admin panel, so reactivity is shared.
 - `ITK.http`: the API client with CSRF (`get`, `post`, `put`, `patch`, `del`, `upload`). Also `ITK.toast` (`show`, `error`), `ITK.confirm({ title, message, confirmLabel, danger })` returning `Promise<boolean>`, and `ITK.addRoute`.
+- `ITK.openDialog(component, options)` opens a modal and returns its result. See [Windows of a plugin](#windows-of-a-plugin).
 - `ITK.i18n`: the interface language. It has `t(key, params)`, `locale`, and `add(locale, messages)` for the plugin's own texts, for example `add('en', { 'reports.title': 'Reports' })` and `add('ru', { 'reports.title': 'Отчёты' })`. A plural form is an object `{ one, few, many, other }`. The page reloads when the language changes, so reactivity is not needed. Plugin scripts run after the language and the admin code have loaded, so `ITK` is ready on the plugin's first line. For the same reason, `add` can override an admin key only for `t()` calls made after startup: module constants (menus, schemas) are already computed.
 - `ITK.ui`: the PrimeVue components, our own building blocks, and a few functions. On the first line of a plugin script it is ready (the page has plugins, so the admin loaded `plugins/uiKit.js` first). Code that runs later, for example a plugin added after the start, takes it with `const ui = await ITK.loadUi()`: it loads the module once and answers the same object every time. If the module fails to load (network error), the admin and the plugin scripts still start, but `ITK.ui` is undefined and the error is logged to the console; calling `ITK.loadUi()` again retries the load. Props and events of PrimeVue components are in the PrimeVue documentation (v4.5.5); those of ours are in the component files in `components/ui/` and `components/form/`.
 
@@ -266,6 +269,109 @@ setup() {
 
 - The classes of layout from `styles/base.css` are on the page: `.page` (a screen inside the rail: `max-width` and padding) with `.page-h` (the header: `h1`, `.sub`, `.actions`), `.muted` (second-line text), and `.sr` (screen readers only). Buttons, messages, labels and cards are components now: `Button` (`severity`, `variant="outlined"` or `"text"`, `size="small"`), `Message` (`severity="info"`, `"warn"` or `"error"`), `Tag` or `Chip`, `Card`. The old classes `.btn`, `.alert`, `.chip` and `.sheet` are removed. Use tokens for colors and spacing (`var(--ink)`, `var(--cy)`, `var(--hair)`, and others from `styles/tokens.css`), not literal values: the site theme changes them. The variables `--p-*` of PrimeVue and `--itk-*` are not part of the contract.
 - **CSS of a plugin and layers.** The admin's styles live in the layers `itk-reset, primevue, itk-admin, itk-plugins` (see the section "UI library"). A rule of a plugin outside any layer is stronger than all of them. Global element selectors (`button`, `input`, `h2`) now also hit the PrimeVue components: use your own classes, or put the CSS in `@layer itk-plugins { ... }`.
+
+### Windows of a plugin
+
+Pass a Vue component to `ITK.openDialog(component, options)` after the admin has opened. The admin provides the modal shell, handles focus and scroll locking, and loads `ITK.ui` before showing the content. Your component inherits the admin app's configuration, including PrimeVue and its locale, the tooltip directive, and the router.
+
+| Option | Behavior |
+|---|---|
+| `title` | Required non-empty heading and accessible name. |
+| `props` | Props to pass to the component. The admin supplies the reserved `dialog` prop. |
+| `key` | A non-empty key deduplicates calls while the first window loads, is open or closes. The calls share the same Promise and use the first call's options. The key can be reused after removal. |
+| `initialFocus` | CSS selector for the initial focus target inside the dialog. The admin's focus rules apply if the selector is omitted or has no eligible match. |
+| `trigger` | Element to focus after closing. Pass `ctx.trigger` from an editor action. By default the admin remembers the element focused when the call starts. The target must still be visible and connected, and a higher layer takes priority. |
+| `submitLabel` | A non-empty string or Vue `Ref<string>` adds a footer button that submits the form with ID `dialog.formId`. |
+
+The `dialog` controls expose a unique `formId` (also useful as a prefix for field IDs), reactive `busy` and an `AbortSignal` in `signal`. Use `setBusy(true)` while saving. While busy, the close controls and repeated submissions are blocked. `resolve(value)` works while busy, and preserves values such as `false`, `0`, `null` and `undefined`.
+
+The Promise fulfills with `{ status: 'resolved', value }` after `dialog.resolve(value)` or with `{ status: 'cancelled', reason }` on cancellation. The close button, Cancel and `dialog.close()` use `close`. Escape first dismisses an open Select or DatePicker, then cancels the dialog with `escape`. Clicking the backdrop leaves the dialog open. Ordinary closing settles the Promise after the window leaves the screen.
+
+A confirmed change to the full route or to the content language cancels the old context's dialogs with `route-change`, including busy and loading dialogs. A cancelled navigation leaves them open. Focus stays on the new screen after navigation. Removing the host cancels all its windows with `host-unmount`. `signal.aborted` becomes true as soon as closing starts, so pending work can stop or skip updates to the closed window.
+
+Technical failures reject the Promise with an `ItkDialogError`. It carries a localized `message`, a `code` and, where available, the original `cause`. The editor shows one toast if the rejection leaves `run`.
+
+| Code | When it occurs |
+|---|---|
+| `INVALID_OPTIONS` | The options are invalid, for example an empty title or key, or `props.dialog`. |
+| `INVALID_COMPONENT` | The input is a VNode, a string, or otherwise invalid, including a component that declares `template` without `render`. |
+| `HOST_UNAVAILABLE` | The admin dialog host is unavailable, for example during startup or on the mandatory 2FA setup screen. |
+| `UI_LOAD_FAILED` | The UI failed to load. A subsequent call can retry. |
+| `COMPONENT_FAILED` | The content component failed. Other windows remain usable. |
+
+In this example the site's `x/tags/:pageId` endpoint saves the chosen tag. The form reports a save failure inline and keeps the value for a retry.
+
+```js
+ITK.i18n.add('en', {
+  'tags.label': 'Tag', 'tags.pick': 'Pick a tag', 'tags.choose': 'Choose',
+  'tags.picked': 'Tag selected', 'tags.save_failed': 'Could not save the tag',
+})
+ITK.i18n.add('ru', {
+  'tags.label': 'Метка', 'tags.pick': 'Выбрать метку', 'tags.choose': 'Выбрать',
+  'tags.picked': 'Метка выбрана', 'tags.save_failed': 'Не удалось сохранить метку',
+})
+ITK.i18n.add('kk', {
+  'tags.label': 'Белгі', 'tags.pick': 'Белгіні таңдау', 'tags.choose': 'Таңдау',
+  'tags.picked': 'Белгі таңдалды', 'tags.save_failed': 'Белгіні сақтау мүмкін болмады',
+})
+const { t } = ITK.i18n
+
+const PickTag = {
+  props: { dialog: Object, pageId: String },
+  setup({ dialog, pageId }) {
+    const { h, ref } = ITK.vue
+    const { InputText } = ITK.ui
+    const tag = ref('')
+    const error = ref('')
+    const tagId = `${dialog.formId}-tag`
+
+    async function save(event) {
+      event.preventDefault()
+      if (dialog.busy) return
+      error.value = ''
+      dialog.setBusy(true)
+      try {
+        await ITK.http.post(`x/tags/${pageId}`, { tag: tag.value })
+        dialog.resolve(tag.value)
+      } catch (problem) {
+        if (!dialog.signal.aborted) error.value = problem?.message || t('tags.save_failed')
+      } finally {
+        if (!dialog.signal.aborted) dialog.setBusy(false)
+      }
+    }
+
+    return () => h('form', { id: dialog.formId, onSubmit: save }, [
+      h('label', { for: tagId }, t('tags.label')),
+      h(InputText, {
+        id: tagId, required: true, fluid: true, modelValue: tag.value,
+        'onUpdate:modelValue': value => { tag.value = value },
+      }),
+      error.value ? h('p', { role: 'alert' }, error.value) : null,
+    ])
+  },
+}
+
+ITK.registerPlugin({
+  editorActions: {
+    tag: {
+      label: t('tags.label'),
+      async run(ctx) {
+        const result = await ITK.openDialog(PickTag, {
+          title: t('tags.pick'),
+          key: 'tags:pick',
+          trigger: ctx.trigger,
+          props: { pageId: ctx.pageId },
+          submitLabel: t('tags.choose'),
+        })
+        if (result.status === 'resolved') {
+          await ctx.reload()
+          ctx.toast.show(t('tags.picked'))
+        }
+      },
+    },
+  },
+})
+```
 
 ### Build a plugin from `.vue` files
 

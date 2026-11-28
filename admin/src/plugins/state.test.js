@@ -11,8 +11,8 @@ describe('the contract version', () => {
     expect(ITK_VERSION).toMatch(/^\d+\.\d+\.\d+$/)
   })
 
-  it('is 2.0.0', () => {
-    expect(ITK_VERSION).toBe('2.0.0')
+  it('is 2.1.0', () => {
+    expect(ITK_VERSION).toBe('2.1.0')
   })
 })
 

@@ -4,6 +4,20 @@ English | [Русский](CHANGELOG.ru.md)
 
 All notable changes to ITK CMS are recorded in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The [public API reference](packages/cms/API.md) defines the supported integration points.
 
+## [0.5.0] - 2026-11-29
+
+ITK CMS 0.5.0 adds built-in windows for admin plugins in the backward-compatible `window.ITK` 2.1.0 contract and requires no database migrations.
+
+### Added
+
+- `ITK.openDialog` opens a modal for a plugin component and returns the result or cancellation reason.
+- Editor actions receive `ctx.trigger` for focus restoration.
+
+### Fixed
+
+- Ctrl/Cmd+Z leaves the page editor draft unchanged while a blocking window is open.
+- The media library, SEO and user drawers, and the folder list on phones, keep the page scroll locked when a window above them closes.
+
 ## [0.4.0] - 2026-11-29
 
 The admin is drawn with PrimeVue, the plugin contract `window.ITK` is 2.0.0, and sites get a public API for redirects, media and the previous page address. This release has no database migrations.
@@ -296,6 +310,7 @@ The first public release.
 - A Docker kit in `docker/`: PHP-FPM, nginx, a queue worker, PostgreSQL 17 with pgvector, and Mailpit, with development and production stages.
 - Rules for an AI agent that builds a site on the bundle (`SITE-AGENTS.md`).
 
+[0.5.0]: https://github.com/it-koval/cms/releases/tag/v0.5.0
 [0.4.0]: https://github.com/it-koval/cms/releases/tag/v0.4.0
 [0.3.0]: https://github.com/it-koval/cms/releases/tag/v0.3.0
 [0.2.2]: https://github.com/it-koval/cms/releases/tag/v0.2.2

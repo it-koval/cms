@@ -1,6 +1,12 @@
 {
   "core.retry": "Повторить",
   "core.app_open_failed": "Не удалось открыть админку",
+  "core.dialog_cancel": "Отмена",
+  "core.dialog_err_invalid_options": "Не удалось открыть окно: параметр «{option}» указан неверно.",
+  "core.dialog_err_invalid_component": "Не удалось открыть окно: его содержимое не является компонентом ({detail}).",
+  "core.dialog_err_host_unavailable": "Не удалось открыть окно: админка пока не готова его показать.",
+  "core.dialog_err_ui_load_failed": "Не удалось открыть окно: часть интерфейса не загрузилась. Попробуйте ещё раз.",
+  "core.dialog_err_component_failed": "Окно закрыто: в его содержимом произошла ошибка.",
   "core.nav_open_site": "Открыть сайт",
   "core.nav_content_language": "Язык контента",
   "core.nav_open_menu": "Открыть меню",

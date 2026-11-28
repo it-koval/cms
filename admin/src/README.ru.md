@@ -171,7 +171,9 @@ window.ITK_ADMIN = {
 
 ### Версия контракта
 
-`ITK.version` это строка semver (`ITK_VERSION` в `plugins/state.js`), сейчас **2.0.0**. Минорная версия что-то добавляет. Мажорная меняет или убирает то, на что мог опираться плагин. Плагин может проверить версию перед стартом: `if (!window.ITK || parseInt(ITK.version) !== 2) return`.
+`ITK.version` это строка semver (`ITK_VERSION` в `plugins/state.js`), сейчас **2.1.0**. Минорная версия что-то добавляет. Мажорная меняет или убирает то, на что мог опираться плагин. Плагин может проверить версию перед стартом: `if (!window.ITK || parseInt(ITK.version) !== 2) return`.
+
+Версия 2.1.0 добавляет `ITK.openDialog` и `ctx.trigger` для действий редактора. Плагины, написанные для 2.0.0, продолжают работать. Проверяйте доступность окон через `typeof ITK.openDialog === 'function'`.
 
 Версия 2.0.0 ломает совместимость: `ITK.ui` теперь отдаёт компоненты PrimeVue, прежние `Modal`, `Drawer`, `Popover`, `ConfirmDialog` и классы `.btn`, `.alert`, `.chip`, `.sheet` удалены. Таблица «было → стало» в [`UPGRADE.ru.md`](../../UPGRADE.ru.md#контракт-плагинов-админки-20), раздел «Заметки к версиям».
 
@@ -213,7 +215,7 @@ window.ITK.registerPlugin({
 const remove = window.ITK.addRoute({ path: '/reports/:id?', component: ReportPage, meta: { title: 'Report' } })
 ```
 
-**Кнопки редактора** (`editorActions`) это объекты `{ label, run(ctx), icon?, title?, order?, when?(ctx) }`. Кнопка без `label` или без `run` пропускается, причина пишется в консоль. Перед `run` админка досохраняет автосохранение. В `ctx` есть `pageId`, `locale`, `title`, `status` (`published`, `draft` или `changed`), `template`, `readOnly`, `page` (копия черновика, читается по требованию), `flush()`, `reload()` (перечитывает черновик после своих правок через `ctx.http`), `toast` и `http`. Ошибка из `run` показывается всплывающим сообщением.
+**Кнопки редактора** (`editorActions`) это объекты `{ label, run(ctx), icon?, title?, order?, when?(ctx) }`. Кнопка без `label` или без `run` пропускается, причина пишется в консоль. Перед `run` админка досохраняет автосохранение. В `ctx` есть `pageId`, `locale`, `title`, `status` (`published`, `draft` или `changed`), `template`, `readOnly`, `page` (копия черновика, читается по требованию), `flush()`, `reload()` (перечитывает черновик после своих правок через `ctx.http`), `toast` и `http`. В `run` необязательный `ctx.trigger` указывает на кнопку действия на десктопе или на кнопку меню «⋯» на телефоне. Ошибка из `run` показывается всплывающим сообщением.
 
 **Маршруты** (`ITK.addRoute`): скрипт плагина загружается после бандла, а пользователь мог открыть `#/reports` раньше. К этому моменту роутер уже отправил его на **Сегодня**, потому что адрес был неизвестен. Когда маршрут появляется, пользователя переводят туда, куда он шёл. Если нужен только пункт меню, проще `panels` вместе с `NavItem::make('Reports', '/x/reports')`. `addRoute` отклоняет маршрут и возвращает `null` с причиной в консоли, если:
 
@@ -226,6 +228,7 @@ const remove = window.ITK.addRoute({ path: '/reports/:id?', component: ReportPag
 - `ITK.version`: версия контракта.
 - `ITK.vue`: весь Vue (`import * as Vue`): `h`, `ref`, `reactive`, `computed`, `watch`, `defineComponent` и всё, что импортируют собранные `.vue` (`openBlock`, `createElementBlock`, `createVNode`, `toDisplayString`, `withCtx`, `normalizeClass` и другие). Это тот же экземпляр Vue, что у админки, реактивность общая.
 - `ITK.http`: клиент API с CSRF (`get`, `post`, `put`, `patch`, `del`, `upload`). Также `ITK.toast` (`show`, `error`), `ITK.confirm({ title, message, confirmLabel, danger })`, который возвращает `Promise<boolean>`, и `ITK.addRoute`.
+- `ITK.openDialog(component, options)` открывает модальное окно и возвращает его результат. См. [Окна плагина](#окна-плагина).
 - `ITK.i18n`: язык интерфейса. В нём есть `t(key, params)`, `locale` и `add(locale, messages)` для собственных текстов плагина, например `add('en', { 'reports.title': 'Reports' })` и `add('ru', { 'reports.title': 'Отчёты' })`. Форма числа задаётся объектом `{ one, few, many, other }`. При смене языка страница перезагружается, поэтому реактивность не нужна. Скрипты плагинов запускаются после загрузки языка и кода админки, поэтому `ITK` готов с первой строки плагина. По той же причине `add` может заменить ключ админки только для вызовов `t()` после старта: константы модулей (меню, схемы) уже вычислены.
 - `ITK.ui`: компоненты PrimeVue, наши готовые блоки и несколько функций. В первой строке скрипта плагина он готов (на странице есть плагины, поэтому админка сначала загрузила `plugins/uiKit.js`). Код, который выполняется позже, например плагин, добавленный после старта, берёт его так: `const ui = await ITK.loadUi()`. Модуль загружается один раз, и каждый вызов возвращает один и тот же объект. Если модуль не загрузился (сбой сети), админка и скрипты плагинов всё равно стартуют, но `ITK.ui` не определён, а ошибка пишется в консоль; повторный вызов `ITK.loadUi()` повторяет загрузку. Props и события компонентов PrimeVue смотрите в документации PrimeVue (v4.5.5), наших компонентов в файлах `components/ui/` и `components/form/`.
 
@@ -266,6 +269,109 @@ setup() {
 
 - Классы раскладки из `styles/base.css` есть на странице: `.page` (экран внутри рельсы: `max-width` и отступы) с `.page-h` (шапка: `h1`, `.sub`, `.actions`), `.muted` (второстепенный текст) и `.sr` (только для читалок экрана). Кнопки, сообщения, метки и карточки теперь компоненты: `Button` (`severity`, `variant="outlined"` или `"text"`, `size="small"`), `Message` (`severity="info"`, `"warn"` или `"error"`), `Tag` или `Chip`, `Card`. Прежние классы `.btn`, `.alert`, `.chip` и `.sheet` удалены. Цвета и отступы берите токенами (`var(--ink)`, `var(--cy)`, `var(--hair)` и другие из `styles/tokens.css`), а не числами: тема сайта их меняет. Переменные `--p-*` PrimeVue и `--itk-*` в контракт не входят.
 - **CSS плагина и слои.** Стили админки лежат в слоях `itk-reset, primevue, itk-admin, itk-plugins` (см. раздел «Библиотека интерфейса»). Правило плагина вне любого слоя сильнее их всех. Глобальные селекторы элементов (`button`, `input`, `h2`) теперь задевают и компоненты PrimeVue: используйте свои классы или кладите CSS в `@layer itk-plugins { ... }`.
+
+### Окна плагина
+
+Передайте компонент Vue в `ITK.openDialog(component, options)`, когда админка уже открыта. Админка рисует оболочку окна, управляет фокусом и блокировкой прокрутки и перед показом содержимого загружает `ITK.ui`. Компонент наследует настройки приложения админки, в том числе PrimeVue и её язык, директиву подсказок и роутер.
+
+| Параметр | Поведение |
+|---|---|
+| `title` | Обязательный непустой заголовок и доступное имя окна. |
+| `props` | Свойства компонента. Зарезервированное свойство `dialog` передаёт админка. |
+| `key` | Непустой ключ объединяет повторные вызовы, пока первое окно загружается, открыто или закрывается. Вызовы получают один Promise и параметры первого вызова. После удаления окна ключ снова свободен. |
+| `initialFocus` | CSS-селектор внутри окна для начального фокуса. Правила фокуса админки действуют, если селектор не указан или подходящего элемента нет. |
+| `trigger` | Элемент для возврата фокуса после закрытия. Передайте `ctx.trigger` из действия редактора. По умолчанию админка запоминает элемент в фокусе в момент вызова. Элемент должен остаться видимым и в документе, а приоритет имеет открытый слой выше. |
+| `submitLabel` | Непустая строка или Vue `Ref<string>` добавляет кнопку внизу окна, которая отправляет форму с идентификатором `dialog.formId`. |
+
+Контроллер `dialog` даёт уникальный `formId` (подходит и как префикс идентификаторов полей), реактивное `busy` и `AbortSignal` в `signal`. При сохранении вызовите `setBusy(true)`. В этом состоянии закрытие и повторная отправка блокируются. `resolve(value)` работает и при `busy`, сохраняя значения `false`, `0`, `null` и `undefined`.
+
+После `dialog.resolve(value)` Promise возвращает `{ status: 'resolved', value }`, при отмене возвращает `{ status: 'cancelled', reason }`. Крестик, «Отмена» и `dialog.close()` дают `close`. Клавиша Escape сначала закрывает открытый Select или DatePicker, затем отменяет окно с причиной `escape`. Щелчок по затемнению оставляет окно открытым. При обычном закрытии Promise завершается после ухода окна.
+
+Подтверждённая смена полного маршрута или языка контента отменяет окна прежнего контекста с причиной `route-change`, в том числе окна, которые сохраняются или загружаются. Отменённый переход оставляет их открытыми. При переходе фокус остаётся на новом экране. Размонтирование хоста отменяет все его окна с причиной `host-unmount`. `signal.aborted` становится истинным в начале закрытия, поэтому незавершённую работу можно остановить или пропустить обновление закрытого окна.
+
+При техническом сбое Promise отклоняется с ошибкой `ItkDialogError`. В ней есть локализованное `message`, `code` и исходная причина в `cause`, если она доступна. Редактор показывает одно всплывающее сообщение, если ошибка выходит из `run`.
+
+| Код | Когда возникает |
+|---|---|
+| `INVALID_OPTIONS` | Неверные параметры, например пустой заголовок или ключ либо `props.dialog`. |
+| `INVALID_COMPONENT` | Передан VNode, строка или другое недопустимое значение, в том числе компонент с опцией `template` без `render`. |
+| `HOST_UNAVAILABLE` | Хост окон админки недоступен, например при запуске или на экране обязательной настройки 2FA. |
+| `UI_LOAD_FAILED` | Не удалось загрузить интерфейс окна. Следующий вызов может повторить загрузку. |
+| `COMPONENT_FAILED` | Произошла ошибка компонента содержимого. Остальными окнами по-прежнему можно пользоваться. |
+
+В этом примере адрес сайта `x/tags/:pageId` сохраняет выбранную метку. При ошибке форма показывает сообщение и сохраняет введённое значение для повторной попытки.
+
+```js
+ITK.i18n.add('en', {
+  'tags.label': 'Tag', 'tags.pick': 'Pick a tag', 'tags.choose': 'Choose',
+  'tags.picked': 'Tag selected', 'tags.save_failed': 'Could not save the tag',
+})
+ITK.i18n.add('ru', {
+  'tags.label': 'Метка', 'tags.pick': 'Выбрать метку', 'tags.choose': 'Выбрать',
+  'tags.picked': 'Метка выбрана', 'tags.save_failed': 'Не удалось сохранить метку',
+})
+ITK.i18n.add('kk', {
+  'tags.label': 'Белгі', 'tags.pick': 'Белгіні таңдау', 'tags.choose': 'Таңдау',
+  'tags.picked': 'Белгі таңдалды', 'tags.save_failed': 'Белгіні сақтау мүмкін болмады',
+})
+const { t } = ITK.i18n
+
+const PickTag = {
+  props: { dialog: Object, pageId: String },
+  setup({ dialog, pageId }) {
+    const { h, ref } = ITK.vue
+    const { InputText } = ITK.ui
+    const tag = ref('')
+    const error = ref('')
+    const tagId = `${dialog.formId}-tag`
+
+    async function save(event) {
+      event.preventDefault()
+      if (dialog.busy) return
+      error.value = ''
+      dialog.setBusy(true)
+      try {
+        await ITK.http.post(`x/tags/${pageId}`, { tag: tag.value })
+        dialog.resolve(tag.value)
+      } catch (problem) {
+        if (!dialog.signal.aborted) error.value = problem?.message || t('tags.save_failed')
+      } finally {
+        if (!dialog.signal.aborted) dialog.setBusy(false)
+      }
+    }
+
+    return () => h('form', { id: dialog.formId, onSubmit: save }, [
+      h('label', { for: tagId }, t('tags.label')),
+      h(InputText, {
+        id: tagId, required: true, fluid: true, modelValue: tag.value,
+        'onUpdate:modelValue': value => { tag.value = value },
+      }),
+      error.value ? h('p', { role: 'alert' }, error.value) : null,
+    ])
+  },
+}
+
+ITK.registerPlugin({
+  editorActions: {
+    tag: {
+      label: t('tags.label'),
+      async run(ctx) {
+        const result = await ITK.openDialog(PickTag, {
+          title: t('tags.pick'),
+          key: 'tags:pick',
+          trigger: ctx.trigger,
+          props: { pageId: ctx.pageId },
+          submitLabel: t('tags.choose'),
+        })
+        if (result.status === 'resolved') {
+          await ctx.reload()
+          ctx.toast.show(t('tags.picked'))
+        }
+      },
+    },
+  },
+})
+```
 
 ### Как собрать плагин из `.vue`
 
