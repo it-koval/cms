@@ -173,7 +173,7 @@ window.ITK_ADMIN = {
 
 `ITK.version` это строка semver (`ITK_VERSION` в `plugins/state.js`), сейчас **2.0.0**. Минорная версия что-то добавляет. Мажорная меняет или убирает то, на что мог опираться плагин. Плагин может проверить версию перед стартом: `if (!window.ITK || parseInt(ITK.version) !== 2) return`.
 
-Версия 2.0.0 ломает совместимость: `ITK.ui` теперь отдаёт компоненты PrimeVue, прежние `Modal`, `Drawer`, `Popover`, `ConfirmDialog` и классы `.btn`, `.alert`, `.chip`, `.sheet` удалены. Таблица «было → стало» в `UPGRADE.ru.md` (раздел «Version notes»).
+Версия 2.0.0 ломает совместимость: `ITK.ui` теперь отдаёт компоненты PrimeVue, прежние `Modal`, `Drawer`, `Popover`, `ConfirmDialog` и классы `.btn`, `.alert`, `.chip`, `.sheet` удалены. Таблица «было → стало» в [`UPGRADE.ru.md`](../../UPGRADE.ru.md#контракт-плагинов-админки-20), раздел «Заметки к версиям».
 
 `admin/types/itk.d.ts` описывает типы всего контракта. Пакет админки приватный и в `node_modules` плагина не попадает. Скопируйте файл в проект плагина (например, в `types/itk.d.ts`) и добавьте его в `include` в `tsconfig.json` или `jsconfig.json` либо добавьте `/// <reference path="../types/itk.d.ts" />` с относительным путём. После этого глобальная `ITK` и `window.ITK` типизированы во всём проекте без импорта.
 

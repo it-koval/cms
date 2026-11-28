@@ -7,8 +7,8 @@ English | [Русский](UPGRADE.ru.md)
 Do these steps in order, on a copy of the site first:
 
 1. Read [CHANGELOG.md](CHANGELOG.md) for every version between yours and the target, and the version notes at the end of this file.
-2. Put the site in maintenance and block form intake in the environment currently serving it. Version 0.4.0 has no migrations and changes no queue messages, so a site already on 0.3.x does not need to drain the queue, but a database and uploads backup is still a sensible habit. A site on 0.2.2 moves to 0.3.0 first (see [0.3.0](#030)): keep the 0.2.2 workers running until the queue drains, including delayed retries. Use `bin/console messenger:stats` to check the queue and confirm **0** with a check that includes delayed and in-flight messages. For Doctrine, count all rows in `messenger_messages` (or the configured table), grouped by `queue_name`. Resolve any failed messages before proceeding. Then stop the workers and every other database/upload writer before backing up the database and uploads. If you plan to switch from your existing setup to the production kit, follow [First adoption of the production kit](#first-adoption-of-the-production-kit).
-3. Set the package constraint in the site's `composer.json` to the target minor version. For 0.3.x → 0.4.0, replace `"itk/cms": "~0.3.0"` with `"itk/cms": "~0.4.0"`. The minimum versions are the same as in 0.3.0: PHP 8.3, Symfony 7.4.23 or newer (or 8.1.11 and newer), Doctrine ORM 3.8 and DBAL 4.6. Update the dependencies together with the bundle. A site on Symfony 8.0 moves to 8.1 first: replace `8.0.*` with `8.1.*` in `require` and in `extra.symfony.require` of `composer.json`. In the development kit, run `docker compose exec php composer update itk/cms --with-all-dependencies` and verify the version with `docker compose exec php composer show itk/cms`. For production, update the site's `composer.lock` in the release checkout. If you use the production kit, build both the application and nginx images from that release. The nginx image contains the admin assets. Verify the installed version in the new application image and follow the update sequence in [DEPLOY](docs/DEPLOY.md#update).
+2. Put the site in maintenance and block form intake in the environment currently serving it. Version 0.4.0 has no migrations and changes no queue messages, so a site already on 0.3.x does not need to drain the queue, but a database and uploads backup is still a sensible habit. A site on 0.2.2 moves to 0.3.0 first (see [0.3.0](#030)). Keep the 0.2.2 workers running until the queue drains, including delayed retries. Use `bin/console messenger:stats` to check the queue and confirm **0** with a check that includes delayed and in-flight messages. For Doctrine, count all rows in `messenger_messages` (or the configured table), grouped by `queue_name`. Resolve any failed messages before proceeding. Then stop the workers and every other database/upload writer before backing up the database and uploads. If you plan to switch from your existing setup to the production kit, follow [First adoption of the production kit](#first-adoption-of-the-production-kit).
+3. Set the package constraint in the site's `composer.json` to the target minor version. For 0.3.x → 0.4.0, replace `"itk/cms": "~0.3.0"` with `"itk/cms": "~0.4.0"`. The minimum versions are the same as in 0.3.0: PHP 8.3, Symfony 7.4.23 or newer (or 8.1.11 and newer), Doctrine ORM 3.8, DBAL 4.6 and Twig 3.31.1. Update the dependencies together with the bundle. A site coming from 0.2.x on Symfony 8.0 moves to 8.1 first: replace `8.0.*` with `8.1.*` in `require` and in `extra.symfony.require` of `composer.json`. In the development kit, run `docker compose exec php composer update itk/cms --with-all-dependencies` and verify the version with `docker compose exec php composer show itk/cms`. For production, update the site's `composer.lock` in the release checkout. If you use the production kit, build both the application and nginx images from that release. The nginx image contains the admin assets. Verify the installed version in the new application image and follow the update sequence in [DEPLOY](docs/DEPLOY.md#update). For 0.3.x → 0.4.0 the queue drain in step 2 of that sequence is optional.
 4. Run the migrations: `bin/console doctrine:migrations:migrate`. Version 0.4.0 adds none, so for 0.3.x → 0.4.0 the command changes nothing. The bundle migrations (`Itk\Cms\Migrations`) run together with the site migrations, ordered by the date in their class names.
 5. In a development checkout, publish the built admin panel with `bin/console assets:install` and clear the cache with `bin/console cache:clear`. Symfony Flex publishes the assets during `composer install` and `composer update`. In the production kit, use the assets packaged in the new nginx image.
 6. Start the queue worker service with the new release. `bin/console messenger:stop-workers` asks running workers to exit; it does not start the workers stopped before backup.
@@ -38,7 +38,9 @@ This section lists the manual steps a release needs, newest first.
 
 ### 0.4.0
 
-This version has no database migrations. A rollback to 0.3.x means installing the previous release again, with no database restore.
+This version has no database migrations. A rollback to 0.3.x means installing the previous release again, with no database restore. Revert the site code that uses the 0.4.0 public API together with the bundle, because 0.3.x has no `ContentReader::redirect()`, no `MediaLibrary` and no `previousUrl`.
+
+A site that sets its own `style-src` for the admin must allow `'unsafe-inline'`. PrimeVue inserts `<style>` elements and inline styles at run time. See the CSP note in [the admin theme section](packages/cms/README.md#admin-appearance) of the bundle README.
 
 #### Admin plugin contract 2.0
 
@@ -47,10 +49,12 @@ This version has no database migrations. A rollback to 0.3.x means installing th
 | Was (contract 1.1.0) | Is (2.0.0) |
 |---|---|
 | `ITK.version` `1.1.0` | `2.0.0` |
-| `ITK.ui.Modal` (`v-model:open`, `title`, `width`, `#footer`, `initialFocus`, `closeOnScrim`, `closeDisabled`, `top`, `cls`) | `ITK.ui.Dialog` (`v-model:visible`, `header`, `style="{ width }"`, `#footer`, `modal`, `dismissableMask`, `closable`). Initial focus: `ITK.ui.useLayer({ initial })` or the attribute `autofocus` on an element |
-| `ITK.ui.Drawer` (the admin's own, `v-model:open`, `title`, `width`) | `ITK.ui.Drawer` of PrimeVue (`v-model:visible`, `header`, `position="right"`, `style`, `showCloseIcon`, `blockScroll`; Drawer has no `closable`, and `blockScroll` is `false` by default) |
-| `ITK.ui.Popover` (the admin's own, `anchor`, `align`) | `ITK.ui.Popover` of PrimeVue (a ref and `toggle(event)`, `show(event, target)`, `hide()`) or `ITK.ui.Menu` with `:popup="true"` for a list of actions |
-| `ITK.ui.ConfirmDialog` | removed: call `ITK.confirm(...)` (the signature is the same) |
+| `ITK.ui.Modal` (`v-model:open`, `title`, `width`, `#footer`, `initialFocus`, `closeOnScrim`, `top`, `cls`) | `ITK.ui.Dialog` (`v-model:visible`, `header`, `style="{ width }"`, `#footer`, `modal`, `dismissableMask`, `closable`). Initial focus: `ITK.ui.useLayer({ initial })` or the attribute `autofocus` on an element |
+| `ITK.ui.Drawer` (the admin's own, `v-model:open`, `title`, `width`, `closeDisabled`) | `ITK.ui.Drawer` of PrimeVue (`v-model:visible`, `header`, `position="right"`, `style`, `showCloseIcon`, `blockScroll`). Drawer has no `closable`, and `blockScroll` is `false` by default. Instead of `closeDisabled` set `:showCloseIcon="false"`, `:closeOnEscape="false"` and `:dismissable="false"`, or keep `visible` true until the action ends |
+| `ITK.ui.Popover` (the admin's own, `anchor`, `align`, `width`, `role`, `label`, `cls`) | `ITK.ui.Popover` of PrimeVue (a ref and `toggle(event)`, `show(event, target)`, `hide()`; `style` instead of `width`, `class` instead of `cls`, `pt` for parts, `aria-label` instead of `label`) or `ITK.ui.Menu` with `:popup="true"` for a list of actions |
+| `ITK.ui.ConfirmDialog` | Removed. Call `ITK.confirm(...)` instead. The signature is the same |
+| `ITK.ui` as a plain object a plugin may extend | `ITK.ui` is frozen with `Object.freeze`. A plugin keeps its own components in its own variables and does not add keys to `ITK.ui` |
+| no tooltip in `ITK.ui` | `ITK.ui.Tooltip` is the PrimeVue directive: `withDirectives(h(...), [[ITK.ui.Tooltip, text]])` |
 | `ITK.toast.show/error/dismiss` | unchanged |
 | Escape in nested overlays of a plugin (the own `Modal` over the own `Drawer`) | a lone overlay works without setup; nested ones register with `ITK.ui.useLayer` and `closeOnEscape: false` (see the example in [admin/src/README.md](admin/src/README.md)) |
 | `ITK.ui` on the first line of a plugin script, always | unchanged for the scripts of `#itk-plugins` and the queue `window.ITK.plugins`; `ITK.ui` is loaded only when plugins exist, late code does `await ITK.loadUi()` |
@@ -59,10 +63,10 @@ This version has no database migrations. A rollback to 0.3.x means installing th
 | `.btn`, `.btn.primary`, `.ghost`, `.danger`, `.sm`, `.icon` | `ITK.ui.Button` (`severity`, `variant="outlined"` or `"text"`, `size="small"`, `aria-label` and the slot `#icon` with `ITK.ui.Icon`) |
 | `.alert.info-a`, `.warn-a`, `.err-a` | `ITK.ui.Message` with `severity="info"`, `"warn"` or `"error"` |
 | `.chip` | `ITK.ui.Tag` (a status) or `ITK.ui.Chip` (a removable value) |
-| `.sheet` (a «Сегодня» widget draws its own `.sheet`) | `ITK.ui.Card` |
+| `.sheet` (a Today widget draws its own `.sheet`) | `ITK.ui.Card` |
 | a native `<input>` in `FieldShell` | `ITK.ui.InputText` (and the other PrimeVue controls) in `FieldShell` |
 | `.page`, `.page-h`, `.sub`, `.actions`, `.muted`, `.sr`, the theme variables | unchanged |
-| CSS of a plugin outside any layer | still stronger than the admin's; global element selectors now also hit PrimeVue components: use your own classes or `@layer itk-plugins` |
+| CSS of a plugin outside any layer | still stronger than the admin's; global element selectors now also hit PrimeVue components. Use your own classes or `@layer itk-plugins` |
 
 Steps for a plugin author:
 
@@ -74,12 +78,12 @@ Steps for a plugin author:
 
 #### Moving from internal calls to the public API
 
-Sites on 0.2.2 called classes that 0.3.0 made internal. Replace the calls:
+Sites that still call the classes 0.3.0 made internal (`RedirectService`, `MediaService`, `PageService::find()`) replace the calls:
 
-- `RedirectService::lookup()` → `ContentReader::redirect($path, $query)`. It returns `{from, to, code}` or `null` instead of a `Redirect` entity: use `['to']`, `['code']`, `['from']` instead of the entity properties.
+- `RedirectService::lookup()` → `ContentReader::redirect($path, $query)`. It returns `{from, to, code}` or `null` instead of a `Redirect` entity. Use `['to']`, `['code']`, `['from']` instead of the entity properties.
 - `MediaService::upload(new UploadedFile(…))` → `MediaLibrary::import($path)`. No temporary `UploadedFile` is needed, and the source file stays in place.
-- `MediaService::list()` → `MediaLibrary::list()`. It returns rows, not `MediaFile` entities.
-- `PageService::find()` → `PageService::get()`. It throws `ContentException` (404) when the version does not exist.
+- `MediaService::list()` → `MediaLibrary::list()`. It returns rows, not `MediaFile` entities. It takes no search, type or folder filter and returns every file. Filter the rows in site code (`mime`, `src`).
+- `PageService::find()` → `PageService::get()`. It returns the flat page array described in the README instead of the `Page` entity. Read `['template']`, `['url']` and `['fields']` instead of entity properties. It throws `ContentException` (404) when the version does not exist.
 - Reading `published['url']` before a publication → `previousUrl` in the `data` of `RecordPublishing` and `RecordPublished`.
 
 ### 0.3.0

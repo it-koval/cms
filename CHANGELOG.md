@@ -8,21 +8,27 @@ All notable changes to ITK CMS are recorded in this file. The format follows [Ke
 
 The admin is drawn with PrimeVue, the plugin contract `window.ITK` is 2.0.0, and sites get a public API for redirects, media and the previous page address. This release has no database migrations.
 
-### Changed (breaking)
+### Breaking changes
 
-- `ITK.version` is `2.0.0`. `ITK.ui.Modal` is replaced by `ITK.ui.Dialog` of PrimeVue, the own `Drawer` and `Popover` by the PrimeVue ones (same names, other props), `ITK.ui.ConfirmDialog` is removed: call `ITK.confirm()`. `ITK.toast` and `ITK.confirm` are unchanged. The table old to new is in [UPGRADE.md](UPGRADE.md#admin-plugin-contract-20).
+- `ITK.version` is `2.0.0`. `ITK.ui.Modal` is replaced by `ITK.ui.Dialog` of PrimeVue. The own `Drawer` and `Popover` are replaced by the PrimeVue ones with the same names and other props. `ITK.ui.ConfirmDialog` is removed. Call `ITK.confirm()` instead. `ITK.toast` and `ITK.confirm` are unchanged. The table old to new is in [UPGRADE.md](UPGRADE.md#admin-plugin-contract-20).
+- `ITK.ui` is frozen. A plugin keeps its own components in its own variables and does not add keys to `ITK.ui`.
 - `ITK.ui` is loaded only when the page has plugins (and for late code with `await ITK.loadUi()`).
-- The classes `.btn`, `.alert`, `.chip` and `.sheet` are no longer promised: use `ITK.ui.Button`, `Message`, `Tag` or `Chip`, `Card`. `.page`, `.page-h`, `.muted`, `.sr` and the theme variables stay.
+- The CSS of the classes `.btn`, `.alert`, `.chip` and `.sheet` is removed. Use `ITK.ui.Button`, `Message`, `Tag` or `Chip`, and `Card`. `.page`, `.page-h`, `.muted`, `.sr` and the theme variables stay.
+- A site that sets its own `style-src` for the admin must allow `'unsafe-inline'`, because PrimeVue inserts `<style>` elements and inline styles at run time. See [the admin appearance section](packages/cms/README.md#admin-appearance).
 - The skeletons of `itk:make:plugin` and `itk:make:field` use `Card` and `InputText`.
 
 ### Added
 
 - PrimeVue 4.5.5 in the admin, CSS layers `itk-reset, primevue, itk-admin, itk-plugins`, PrimeIcons.
 - `ITK.ui` gives plugins the PrimeVue components the admin uses, `ITK.ui.useLayer` (overlays of a plugin in the Escape and focus stack), `fieldAria`, `fieldPt`, `domId`, and `ITK.loadUi()`.
-- Media folders are moved by dragging them in the media library.
+- Media folders are moved by dragging them in the media library. Photos, repeater items, the collection order grid and sections are reordered with a drag handle that also works from the keyboard, instead of the up and down buttons.
+- The two-factor code is typed into six cells and accepts a paste with spaces and hyphens. Password fields have a show button, and a new API key is copied right away. Required fields have a star and `aria-required`.
+- `ITK.ui.Tooltip`, the PrimeVue directive, is available to plugins.
 - `ContentReader::redirect(string $path, ?string $query = null)` returns the redirect of the admin list for a request address as `{from, to, code}`, or `null`.
 - `Itk\Cms\Media\MediaLibrary` is a public service with `import()` (a local file into the media library, the source file stays in place) and `list()`.
 - The publish events of a page (`RecordPublishing`, `RecordPublished`) carry `previousUrl`: the address of the version's last saved publication before this one.
+
+- `make admin-size` checks the first screen of the admin against a stored baseline. `make admin-npm-add` adds admin dependencies with exact versions.
 
 ### Fixed
 

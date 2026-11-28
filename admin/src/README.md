@@ -173,7 +173,7 @@ The first screen waits for plugin scripts. `start.js` builds the app when the ad
 
 `ITK.version` is a semver string (`ITK_VERSION` in `plugins/state.js`), **2.0.0** now. A minor version adds things. A major version changes or removes something a plugin could rely on. A plugin can check the version before it starts: `if (!window.ITK || parseInt(ITK.version) !== 2) return`.
 
-Version 2.0.0 is a breaking change: `ITK.ui` now hands out the PrimeVue components, the old `Modal`, `Drawer`, `Popover`, `ConfirmDialog` and the classes `.btn`, `.alert`, `.chip`, `.sheet` are gone. The table old to new is in `UPGRADE.md` (section "Version notes").
+Version 2.0.0 is a breaking change: `ITK.ui` now hands out the PrimeVue components, the old `Modal`, `Drawer`, `Popover`, `ConfirmDialog` and the classes `.btn`, `.alert`, `.chip`, `.sheet` are gone. The table old to new is in [`UPGRADE.md`](../../UPGRADE.md#admin-plugin-contract-20), section "Version notes".
 
 `admin/types/itk.d.ts` types the whole contract. The admin package is private and does not end up in a plugin's `node_modules`. Copy the file into the plugin project (for example, to `types/itk.d.ts`) and add it to `include` in `tsconfig.json` or `jsconfig.json`, or add `/// <reference path="../types/itk.d.ts" />` with a relative path. The global `ITK` and `window.ITK` are then typed across the project without an import.
 
