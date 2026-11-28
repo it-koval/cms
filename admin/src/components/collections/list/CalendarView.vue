@@ -6,7 +6,12 @@
 // A month cell shows 3 records and «ещё N», which opens the week of that day.
 import { computed, reactive, ref } from 'vue'
 import { RouterLink } from 'vue-router'
+import Button from 'primevue/button'
+import Message from 'primevue/message'
+import SelectButton from 'primevue/selectbutton'
+import Tag from 'primevue/tag'
 import Icon from '@/components/ui/Icon.vue'
+import { tip } from '@/primevue/tip.js'
 import { vp } from '@/utils/viewport.js'
 import { addDays, byDay, dayLabel, dayOf, diffDays, monthDays, shiftMonth, shiftValue, spans, titleOf as periodTitle, today, WEEKDAYS, weekdayShort, weekDays } from './calendarModel.js'
 import { t } from '@/i18n/index.js'
@@ -43,7 +48,9 @@ const more = (d) => (mode.value === 'week' ? 0 : Math.max(0, map.value.get(d).le
 function shift(n) { anchor.value = mode.value === 'month' ? shiftMonth(anchor.value, n) : addDays(anchor.value, 7 * n) }
 const toToday = () => { anchor.value = todayDay }
 function openWeek(d) { anchor.value = d; mode.value = 'week' }
+const MODES = computed(() => [{ value: 'month', label: t('collections.cal_month') }, { value: 'week', label: t('collections.cal_week') }])
 function setMode(m) {
+  if (!m || m === mode.value) return // SelectButton announces the same pick again
   mode.value = m
   if (m === 'week' && anchor.value.slice(0, 7) !== todayDay.slice(0, 7)) anchor.value = `${anchor.value.slice(0, 7)}-01`
 }
@@ -114,15 +121,12 @@ const shows = (e, d) => e.first || mode.value === 'week' || d === days.value[0] 
   <div class="cv" @dragend="onEnd">
     <div class="cv-bar">
       <div class="cv-nav" role="group" :aria-label="t('collections.cal_period')">
-        <button type="button" class="btn icon sm" :aria-label="t('collections.cal_back')" @click="shift(-1)"><Icon name="chevL" size="s16" /></button>
-        <button type="button" class="btn sm" @click="toToday">{{ t('collections.cal_today') }}</button>
-        <button type="button" class="btn icon sm" :aria-label="t('collections.cal_forward')" @click="shift(1)"><Icon name="chevR" size="s16" /></button>
+        <Button variant="outlined" severity="secondary" size="small" :aria-label="t('collections.cal_back')" @click="shift(-1)"><template #icon><Icon name="chevL" size="s16" /></template></Button>
+        <Button class="cv-today" variant="outlined" severity="secondary" size="small" :label="t('collections.cal_today')" @click="toToday" />
+        <Button variant="outlined" severity="secondary" size="small" :aria-label="t('collections.cal_forward')" @click="shift(1)"><template #icon><Icon name="chevR" size="s16" /></template></Button>
       </div>
       <h2 class="cv-title" aria-live="polite">{{ title }}</h2>
-      <div class="cv-mode" role="group" :aria-label="t('collections.cal_scale')">
-        <button type="button" :aria-pressed="mode === 'month'" @click="setMode('month')">{{ t('collections.cal_month') }}</button>
-        <button type="button" :aria-pressed="mode === 'week'" @click="setMode('week')">{{ t('collections.cal_week') }}</button>
-      </div>
+      <SelectButton class="cv-mode" :model-value="mode" :options="MODES" option-label="label" option-value="value" :allow-empty="false" size="small" :aria-label="t('collections.cal_scale')" @update:model-value="setMode" />
     </div>
 
     <div v-if="vp.phone" class="cv-agenda" :aria-label="title">
@@ -132,7 +136,7 @@ const shows = (e, d) => e.first || mode.value === 'week' || d === days.value[0] 
         <ul>
           <li v-for="e in a.list" :key="e.row.id">
             <component :is="hrefOf ? RouterLink : 'button'" :to="hrefOf ? hrefOf(e.row) : undefined" :type="hrefOf ? undefined : 'button'" :class="['cv-agi', { draft: e.row.status === 'draft' }]" @click="!hrefOf && emit('open', e.row)">
-              <b>{{ chipTitle(e.row) }}</b><span v-if="rangeOf(e.row)">{{ rangeOf(e.row) }}</span><span v-if="e.row.status === 'draft'" class="chip draft"><span class="dot" />{{ t('collections.cal_draft') }}</span>
+              <b>{{ chipTitle(e.row) }}</b><span v-if="rangeOf(e.row)">{{ rangeOf(e.row) }}</span><Tag v-if="e.row.status === 'draft'" severity="secondary" class="tag-draft" :value="t('collections.cal_draft')"><template #icon="slot"><span :class="[slot.class, 'dot']" aria-hidden="true" /></template></Tag>
             </component>
           </li>
         </ul>
@@ -147,25 +151,26 @@ const shows = (e, d) => e.first || mode.value === 'week' || d === days.value[0] 
         >
           <div class="cv-dh" @click="clickDay($event, d)">
             <span class="cv-num num">{{ +d.slice(8) }}</span>
-            <button v-if="editable" type="button" class="cv-plus" :aria-label="t('collections.cal_add_on', { day: dayLabel(d) })" :title="t('collections.cal_add_on_title')" @click.stop="emit('create', d)"><Icon name="plus" size="s14" /></button>
+            <Button v-if="editable" class="cv-plus" variant="text" severity="secondary" size="small" :aria-label="t('collections.cal_add_on', { day: dayLabel(d) })" v-tooltip.top="tip(t('collections.cal_add_on_title'))" @click.stop="emit('create', d)"><template #icon><Icon name="plus" size="s14" /></template></Button>
           </div>
           <ul class="cv-ev">
             <li v-for="e in items(d)" :key="e.row.id">
               <component
                 :is="hrefOf ? RouterLink : 'button'" :to="hrefOf ? hrefOf(e.row) : undefined" :type="hrefOf ? undefined : 'button'"
                 :class="['cv-chip', { draft: e.row.status === 'draft', cont: !e.first, endcap: e.last, dragging: drag.id === String(e.row.id), still: lockOf(e.row) !== true }]"
-                :draggable="editable && !busy && lockOf(e.row) === true" :title="chipTitle(e.row)"
+                :draggable="editable && !busy && lockOf(e.row) === true" v-tooltip.top="tip(chipTitle(e.row))"
                 @dragstart="onDragStart($event, e.row, d)" @keydown="onKey($event, e.row)" @click="!hrefOf && emit('open', e.row)"
               ><span :class="{ sr: !shows(e, d) }">{{ chipTitle(e.row) }}</span></component>
             </li>
           </ul>
-          <button v-if="more(d)" type="button" class="cv-more" :aria-label="t('collections.cal_show_all', { day: dayLabel(d) })" @click.stop="openWeek(d)">{{ t('collections.cal_more', { count: more(d) }) }}</button>
+          <Button v-if="more(d)" class="cv-more" variant="link" size="small" :label="t('collections.cal_more', { count: more(d) })" :aria-label="t('collections.cal_show_all', { day: dayLabel(d) })" @click.stop="openWeek(d)" />
         </div>
       </div>
     </div>
 
-    <p v-if="editable && (vp.phone || vp.touch)" class="cv-hint"><Icon name="info" size="s14" />{{ t('collections.cal_hint_open') }}</p>
-    <p v-else-if="editable" class="cv-hint"><Icon name="info" size="s14" />{{ t('collections.cal_hint_drag') }}</p>
+    <Message v-if="editable" class="cv-hint" severity="info" variant="simple" size="small" :closable="false" :pt="{ root: { role: 'status', 'aria-live': 'polite' } }">
+      <template #icon><Icon name="info" size="s14" /></template>{{ vp.phone || vp.touch ? t('collections.cal_hint_open') : t('collections.cal_hint_drag') }}
+    </Message>
     <div v-if="undated.length" class="cv-und">
       <b>{{ t('collections.cal_undated') }}</b>
       <component :is="hrefOf ? RouterLink : 'button'" v-for="r in undated" :key="r.id" :to="hrefOf ? hrefOf(r) : undefined" :type="hrefOf ? undefined : 'button'" class="cv-chip free" @click="!hrefOf && emit('open', r)">{{ chipTitle(r) }}</component>
@@ -179,10 +184,7 @@ const shows = (e, d) => e.first || mode.value === 'week' || d === days.value[0] 
 .cv-bar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 12px; }
 .cv-nav { display: inline-flex; gap: 4px; }
 .cv-title { margin: 0; font-size: var(--t-lg, 17px); font-weight: 650; text-transform: capitalize; min-width: 11ch; }
-.cv-mode { margin-left: auto; display: inline-flex; border: 1px solid var(--hair); border-radius: var(--r); overflow: hidden; background: #fff; }
-.cv-mode button { border: 0; background: none; height: 30px; padding: 0 12px; font-size: var(--t-sm); font-weight: 550; color: var(--ink-2); }
-.cv-mode button + button { border-left: 1px solid var(--hair); }
-.cv-mode button[aria-pressed=true] { background: var(--cy-50); color: var(--cy-dd); font-weight: 650; }
+.cv-mode { margin-left: auto; }
 .cv-grid { border: 1px solid var(--hair); border-radius: var(--r-lg); overflow: hidden; background: #fff; }
 .cv-head { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); background: var(--sheet-2); border-bottom: 1px solid var(--hair); }
 .cv-head span { padding: 7px 10px; font-size: var(--t-xs); font-weight: 650; color: var(--ink-2); text-transform: uppercase; letter-spacing: .04em; }
@@ -197,10 +199,9 @@ const shows = (e, d) => e.first || mode.value === 'week' || d === days.value[0] 
 .cv-dh { display: flex; align-items: center; justify-content: space-between; min-height: 24px; }
 .cv-num { min-width: 24px; height: 24px; padding: 0 5px; display: inline-grid; place-items: center; border-radius: 12px; font-size: var(--t-sm); font-weight: 600; color: var(--ink); }
 .cv-day.today .cv-num { background: var(--cy); color: var(--brand-ink); }
-.cv-plus { width: 24px; height: 24px; display: grid; place-items: center; border: 0; border-radius: 4px; background: none; color: var(--ink-3); opacity: 0; padding: 0; }
+.cv-plus.p-button { width: 24px; min-height: 24px; height: 24px; padding: 0; color: var(--ink-3); opacity: 0; }
 .cv-day:hover .cv-plus, .cv-plus:focus-visible { opacity: 1; }
-.cv-plus:hover { background: var(--cy-50); color: var(--brand-text); }
-@media (hover: none) { .cv-plus { opacity: 1; width: 44px; height: 44px; margin: -10px -4px -10px 0; } }
+@media (hover: none) { .cv-plus.p-button { opacity: 1; width: 44px; min-height: 44px; height: 44px; margin: -10px -4px -10px 0; } }
 .cv-ev { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
 .cv-chip { display: block; width: 100%; min-height: 22px; padding: 2px 7px; border: 0; border-radius: 4px; background: var(--cy-100); color: var(--cy-dd); font-size: var(--t-xs); font-weight: 600; line-height: 1.35; text-align: left; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: grab; }
 .cv-chip:hover { background: var(--cy-200); color: var(--cy-dd); }
@@ -210,10 +211,8 @@ const shows = (e, d) => e.first || mode.value === 'week' || d === days.value[0] 
 .cv-chip.cont:not(.endcap) { width: calc(100% + 8px); }
 .cv-chip.dragging { opacity: .4; }
 .cv-chip.still, .cv-chip.free { cursor: pointer; }
-.cv-more { align-self: flex-start; border: 0; background: none; padding: 0 4px; font-size: var(--t-xs); font-weight: 600; color: var(--brand-text); }
-.cv-more:hover { text-decoration: underline; }
-.cv-hint { display: flex; gap: 6px; align-items: flex-start; margin: 10px 2px 0; font-size: var(--t-sm); color: var(--ink-2); }
-.cv-hint .ic { flex: none; margin-top: 2px; color: var(--brand-text); }
+.cv-more.p-button { align-self: flex-start; min-height: 0; padding: 0 4px; font-size: var(--t-xs); font-weight: 600; }
+.cv-hint { margin: 10px 2px 0; font-size: var(--t-sm); color: var(--ink-2); }
 .cv-und { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 12px; }
 .cv-und b { font-size: var(--t-sm); color: var(--ink-2); margin-right: 4px; }
 .cv-und .cv-chip { width: auto; max-width: 240px; }
@@ -232,9 +231,9 @@ const shows = (e, d) => e.first || mode.value === 'week' || d === days.value[0] 
   .cv { padding: 12px; }
   .cv-bar { gap: 8px; }
   .cv-nav { order: 2; flex: 1; }
-  .cv-nav .btn.sm { flex: 1; }
+  .cv-nav .p-button { flex: 1; }
   .cv-title { order: 1; flex: 1 1 100%; }
-  .cv-mode { order: 3; margin-left: 0; width: 100%; }
-  .cv-mode button { flex: 1; height: 44px; }
+  .cv-mode { order: 3; margin-left: 0; width: 100%; display: flex; }
+  .cv-mode :deep(.p-togglebutton) { flex: 1; min-height: 44px; }
 }
 </style>

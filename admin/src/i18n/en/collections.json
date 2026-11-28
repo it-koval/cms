@@ -207,10 +207,6 @@
   "collections.cl_col_actions": "Actions",
   "collections.cl_translate_first_title": "Add a translation first",
   "collections.cl_drag": "Drag",
-  "collections.cl_earlier": "Earlier",
-  "collections.cl_later": "Later",
-  "collections.cl_earlier_of": "Move earlier: {title}",
-  "collections.cl_later_of": "Move later: {title}",
   "collections.cl_menu_view": "View",
   "collections.cl_menu_add_translation": "Add a translation",
   "collections.cl_menu_open": "Open",
@@ -324,5 +320,8 @@
   "collections.leave_unsaved_text": "Your last edits were not saved ({reason}). If you leave now, they will be lost.",
   "collections.wait_busy": "Wait: an update is in progress. The action was not done",
   "collections.cl_incomplete": "Showing {loaded} of {total} records. Refine the search to see the others.",
-  "collections.cl_tree_incomplete": "The structure is incomplete. Moving is disabled to preserve parent links. Reload the list or refine the search."
+  "collections.cl_tree_incomplete": "The structure is incomplete. Moving is disabled to preserve parent links. Reload the list or refine the search.",
+  "collections.lf_failed": "Could not load the list.",
+  "collections.lf_retry": "Try again",
+  "collections.cl_col_thumb": "Photo"
 }

@@ -7,6 +7,7 @@ import HealthView from './HealthView.vue'
 import { mountWithPrimeVue, resetOverlays } from '@/test/mountWithPrimeVue.js'
 import { initI18n } from '@/i18n/index.js'
 import { vp } from '@/utils/viewport.js'
+import '@/test/overlayKit.js' // the stubs of matchMedia and ResizeObserver that Select and Popover need in jsdom
 
 const mocks = vi.hoisted(() => ({ list: vi.fn(), get: vi.fn(), resend: vi.fn(), report: vi.fn(), healthResend: vi.fn() }))
 vi.mock('@/api/index.js', () => ({ api: {
@@ -50,7 +51,6 @@ afterEach(async () => {
   mounted?.unmount()
   mounted = null
   await resetOverlays()
-  document.body.classList.remove('ov-lock')
   Object.defineProperty(window, 'innerWidth', originalWidth)
   Object.assign(vp, originalViewport)
   vi.clearAllTimers()
@@ -69,15 +69,15 @@ for (const width of [375, 320, 1440]) {
       it(`${locale}: list opens the card and queues delivery in two clicks`, async () => {
         await initI18n(locale)
         const router = await mount('/requests')
-        expect(document.querySelector('.drawer')).toBeNull()
-        host.querySelector('.rq-row').click()
+        expect(document.querySelector('.p-drawer')).toBeNull()
+        host.querySelector('.rq-row, .rq-pc').click()
         await flush()
         await vi.waitFor(() => expect(router.currentRoute.value.params.id).toBe('41'))
         await vi.waitFor(() => expect(document.querySelector('.rd-ch-b')).not.toBeNull())
         document.querySelector('.rd-ch-b').click()
         await flush()
         expect(mocks.resend).toHaveBeenCalledExactlyOnceWith(41, { channel: 'telegram' })
-        expect(document.querySelector('.drawer [role="status"]').textContent).toBe(queued)
+        expect(document.querySelector('.p-drawer [role="status"]').textContent).toBe(queued)
         expect(document.querySelector('.p-toast-message-success').textContent).toBe(queued)
         expect(document.querySelector('.p-toast-message-error')).toBeNull()
         expect(document.querySelector('.rd-ch-b')).toBeNull()
@@ -88,7 +88,7 @@ for (const width of [375, 320, 1440]) {
         document.querySelector('.rd-ch-b').click()
         await flush()
         expect(mocks.resend).toHaveBeenCalledExactlyOnceWith(41, { channel: 'telegram' })
-        expect(document.querySelector('.drawer [role="status"]').textContent).toBe(queued)
+        expect(document.querySelector('.p-drawer [role="status"]').textContent).toBe(queued)
       })
       it(`${locale}: the health queue action acknowledges acceptance in one click`, async () => {
         const queuedReport = structuredClone(report)

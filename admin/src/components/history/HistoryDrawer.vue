@@ -2,11 +2,17 @@
 // «История» of a page, a record, a group of settings or a menu: a drawer with who changed what and when, one entry opened (what it changed, and what
 // returning to it would change now), and «Вернуть эту версию». The return makes the DRAFT that version and is itself written to the history; nothing goes live by itself.
 //   <HistoryDrawer v-model:open="o" kind="page" :resource-id="id" :locale="loc" :can-restore="canEdit" @restored="reload" />
+// A Drawer of PrimeVue in the layer stack (SPEC 2.3): one Escape closes it, never while a version is being restored (the cross, the mask and Escape all wait).
 // RIGHTS: the server decides; a person without «Править» only reads (canRestore=false hides the button). The page or record must be saved before opening (the parent flushes its autosave).
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import Drawer from '@/components/ui/Drawer.vue'
-import Icon from '@/components/ui/Icon.vue'
+import Button from 'primevue/button'
+import Drawer from 'primevue/drawer'
+import Message from 'primevue/message'
+import SelectButton from 'primevue/selectbutton'
 import Skeleton from 'primevue/skeleton'
+import Tag from 'primevue/tag'
+import Icon from '@/components/ui/Icon.vue'
+import { useLayer } from '@/components/ui/overlayStack.js'
 import { skeletonRows } from '@/components/ui/skeletonRows.js'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import ChangeRows from './ChangeRows.vue'
@@ -41,6 +47,9 @@ const error = ref('')
 const opened = ref(null) // the entry on screen: { …entry, against, current }
 const openBusy = ref(0) // id of the entry being opened
 const restoring = ref(false)
+const close = () => { if (!restoring.value) emit('update:open', false) }
+const layer = useLayer({ close, scrollLock: true })
+const SCOPES = computed(() => [{ value: 'this', label: t('ui.history_this_language') }, { value: 'all', label: t('ui.history_all_languages') }])
 let seq = 0
 let context = 0
 let resource = 0
@@ -72,8 +81,9 @@ function invalidate() {
   more.value = false
 }
 
-function changeScope(next) {
-  if (scope.value === next) return
+function changeScope(value) {
+  const next = value === 'all' ? 'all' : undefined
+  if (!value || scope.value === next) return // SelectButton announces the same pick again, and a click on the chosen button would unselect it
   scope.value = next
   invalidate()
   load()
@@ -150,13 +160,18 @@ async function restore() {
 </script>
 
 <template>
-  <Drawer :open="open" :title="opened ? actionLabel(opened) : t('ui.history_title')" :width="480" :close-disabled="restoring" @update:open="emit('update:open', $event)">
-    <div v-if="multi" class="hd-scope" role="group" :aria-label="t('ui.language')">
-      <button type="button" class="btn" :disabled="restoring" :aria-pressed="!scope" @click="changeScope(undefined)">{{ t('ui.history_this_language') }}</button>
-      <button type="button" class="btn" :disabled="restoring" data-history-scope="all" :aria-pressed="scope === 'all'" @click="changeScope('all')">{{ t('ui.history_all_languages') }}</button>
-    </div>
+  <Drawer
+    :visible="open" v-bind="layer.bind" position="right" :header="opened ? actionLabel(opened) : t('ui.history_title')" class="hd-drawer" :style="{ width: 'min(480px, 100vw)' }" :dismissable="!restoring" :show-close-icon="!restoring"
+    :close-on-escape="false" :block-scroll="true" @update:visible="(v) => { if (!v) close() }"
+  >
+    <SelectButton
+      v-if="multi" class="hd-lang" :model-value="scope === 'all' ? 'all' : 'this'" :options="SCOPES" option-label="label" option-value="value" :allow-empty="false" :disabled="restoring"
+      :aria-label="t('ui.language')" @update:model-value="changeScope"
+    >
+      <template #option="{ option }"><span :data-history-scope="option.value === 'all' ? 'all' : undefined">{{ option.label }}</span></template>
+    </SelectButton>
     <template v-if="opened">
-      <button type="button" class="btn ghost hd-back" @click="opened = null"><Icon name="chevL" size="s14" />{{ t('ui.history_back_all') }}</button>
+      <Button class="hd-back" variant="text" size="small" :label="t('ui.history_back_all')" @click="opened = null"><template #icon><Icon name="chevL" size="s14" /></template></Button>
       <p class="hd-lead">{{ lead }}</p>
 
       <section v-if="opened.action !== 'delete'">
@@ -176,48 +191,49 @@ async function restore() {
 
     <template v-else>
       <div v-if="loading" aria-busy="true"><div class="itk-sk" aria-busy="true" :aria-label="t('ui.loading')"><Skeleton v-for="r in skeletonRows(6)" :key="r.key" :width="r.width" :height="r.height" /></div></div>
-      <div v-else-if="error" class="alert err-a" role="alert"><Icon name="alert" size="s16" /><span>{{ error }}</span><button type="button" class="btn sm" @click="load()">{{ t('ui.retry') }}</button></div>
+      <Message v-else-if="error" severity="error" :closable="false">{{ error }} <Button size="small" :label="t('ui.retry')" @click="load()" /></Message>
       <EmptyState v-else-if="!items.length" icon="clock" :title="t('ui.history_empty_title')" :text="t(`ui.history_empty_${subject}`)" />
       <template v-else>
         <p class="muted hd-p">{{ t('ui.history_keep', { count: keep }) }}</p>
         <ul class="hd-list">
           <li v-for="e in items" :key="e.id">
-            <button type="button" :class="['hd-row', { busy: openBusy === e.id }]" :aria-label="[actionLabel(e), multi && e.locale ? langName(e.locale) : '', whoLabel(e), fmtDT(e.updatedAt)].filter(Boolean).join(', ')" @click="show(e)">
+            <Button
+              :class="['hd-row', { busy: openBusy === e.id }]" variant="text" severity="secondary" :aria-label="[actionLabel(e), multi && e.locale ? langName(e.locale) : '', whoLabel(e), fmtDT(e.updatedAt)].filter(Boolean).join(', ')"
+              @click="show(e)"
+            >
               <span class="hd-dot" :data-a="e.action" aria-hidden="true" />
               <span class="hd-main">
-                <b>{{ actionLabel(e) }}<span v-if="e.current && e.action !== 'delete_locale'" class="chip pub hd-now">{{ t('ui.history_now') }}</span></b>
+                <b>{{ actionLabel(e) }}<Tag v-if="e.current && e.action !== 'delete_locale'" class="hd-now" severity="success" :value="t('ui.history_now')" /></b>
                 <span class="muted"><template v-if="multi && e.locale">{{ langName(e.locale) }} · </template>{{ whoLabel(e) }} · {{ fmtDT(e.updatedAt) }}</span>
                 <span v-if="shortSummary(e.summary)" class="hd-sum">{{ shortSummary(e.summary) }}</span>
               </span>
               <Icon name="chevR" size="s14" />
-            </button>
+            </Button>
           </li>
         </ul>
-        <button v-if="items.length < total" type="button" :class="['btn', { loading: more }]" @click="load({ append: true })">{{ t('ui.show_more') }}</button>
+        <Button v-if="items.length < total" variant="outlined" severity="secondary" :loading="more" :label="t('ui.show_more')" @click="load({ append: true })" />
       </template>
     </template>
 
     <template v-if="opened && opened.action !== 'delete'" #footer>
-      <button type="button" class="btn" @click="opened = null">{{ t('ui.back') }}</button>
-      <button v-if="canRestore && restorable && !sameAsNow" type="button" :class="['btn primary', { loading: restoring }]" @click="restore">{{ t('ui.history_restore') }}</button>
+      <Button variant="outlined" severity="secondary" :label="t('ui.back')" @click="opened = null" />
+      <Button v-if="canRestore && restorable && !sameAsNow" :loading="restoring" :label="t('ui.history_restore')" @click="restore" />
     </template>
   </Drawer>
 </template>
 
 <style scoped>
-.hd-scope { display: flex; flex-wrap: wrap; gap: 8px; }
-.hd-scope .btn { min-height: 44px; }
-.hd-scope .btn[aria-pressed="true"] { background: var(--cy-50); border-color: var(--cy); color: var(--brand-text); }
+.hd-lang { display: flex; margin-bottom: 8px; }
+.hd-lang :deep(.p-togglebutton) { flex: 1; min-height: 44px; }
 .hd-back { align-self: flex-start; margin: -6px 0 -6px -8px; }
 .hd-lead { margin: 0; color: var(--ink-2); font-size: var(--t-sm); }
 .hd-h { margin: 0 0 4px; font-size: var(--t-sm); font-weight: 650; }
 .hd-p { margin: 0 0 8px; font-size: var(--t-sm); }
 .hd-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--hair-2); }
 .hd-list li { border-bottom: 1px solid var(--hair-2); }
-.hd-row { display: grid; grid-template-columns: 10px 1fr 16px; gap: 12px; align-items: center; width: 100%; padding: 11px 4px; background: none; border: 0; text-align: left; cursor: pointer; font: inherit; color: inherit; border-radius: 4px; }
-.hd-row:hover, .hd-row:focus-visible { background: var(--cy-50); }
+.hd-row.p-button { display: grid; grid-template-columns: 10px 1fr 16px; gap: 12px; align-items: center; width: 100%; height: auto; padding: 11px 4px; text-align: left; font: inherit; color: inherit; border-radius: 4px; justify-content: stretch; }
 .hd-row.busy { opacity: .6; }
-.hd-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: var(--t-sm); }
+.hd-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: var(--t-sm); font-weight: 400; }
 .hd-main b { font-weight: 600; }
 .hd-sum { color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hd-now { margin-left: 8px; }

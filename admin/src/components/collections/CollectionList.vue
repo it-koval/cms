@@ -4,14 +4,14 @@
 // DATA: api.collections.query(col, { q, filter, sort, page, perPage }) — the database does the search, the filters, the sort and the pages — { items, total, facets, metrics }.
 // STATE: the filters, the sort, the page size and the view are kept for the person on the server (list/useListState.js, api.prefs) and come back on the next visit.
 // FILTERS (list/ListFilters.vue): the status (every collection) and each field the schema marks filterable. COLUMNS: the title (with one more line) and the fields the schema shows in the list;
-// a column of a sortable field sorts on a click (none → ascending → descending → none).
+// a column of a sortable field sorts on a click (none → ascending → descending → none: DataTable removableSort).
 // ACTIONS (actions/useActions.js): Action::...->top() are buttons in the header, ->bulk() act on the ticked rows (a bar appears), ->row() are in the row menu; a modal with fields, a confirmation,
 // the answer (message, reload, redirect, download) are handled there. The record page has the ->form() ones.
 // VIEWS (list/listModel.js viewsOf): table, cards, calendar, kanban («Доска»), tree («Структура», every collection with tree()). The choice is kept per person with the other list state.
 // Calendar, board and tree show ALL the records at once (no pages): the calendar stands them on the dates the view names (click a day = a new record on it, drag = new dates), the board cuts them by
 // a select field (drag = the field changes), the tree nests them (drag = api.collections.tree). A change of a date or of the board's field is an ordinary update of the draft (hooks run),
 // shown at once and taken back if the server refuses. The tree cannot be dragged while a search or a filter hides records.
-// A sortable card list (cfg.sortable) also has «Изменить порядок»: a mode where cards are dragged or moved with arrows, saved by api.collections.reorder.
+// A sortable card list (cfg.sortable) also has «Изменить порядок»: a mode where cards are moved by the handle (mouse, finger, or the arrows of the keyboard on it), saved by api.collections.reorder.
 // The list works in the CONTENT LANGUAGE (app.locale): rows describe that language's version (a record without one has status 'missing' and the fields of the main language).
 // Records are always born in the main language (add / duplicate), the content language then switches to it; the order is the same in every language.
 // On a site with 2+ languages every row shows a status chip per language (table: «RU ● Опубликован  EN ◌ Нет перевода», cards: the language on screen has the word, the others a dot),
@@ -24,12 +24,30 @@ import { onBeforeRouteLeave, onBeforeRouteUpdate, useRouter } from 'vue-router'
 import { api } from '@/api/index.js'
 import { PREVIEW, thumbUrl } from '@/utils/media.js'
 import { app, can, refreshCounters, useLocaleGuard } from '@/stores/app.js'
+import Avatar from 'primevue/avatar'
+import Button from 'primevue/button'
+import Card from 'primevue/card'
+import Checkbox from 'primevue/checkbox'
+import Column from 'primevue/column'
+import DataView from 'primevue/dataview'
+import IconField from 'primevue/iconfield'
+import InputIcon from 'primevue/inputicon'
+import InputText from 'primevue/inputtext'
+import Message from 'primevue/message'
+import SelectButton from 'primevue/selectbutton'
+import Skeleton from 'primevue/skeleton'
+import Tag from 'primevue/tag'
+import ToggleSwitch from 'primevue/toggleswitch'
+import Toolbar from 'primevue/toolbar'
 import Icon from '@/components/ui/Icon.vue'
-import Popover from '@/components/ui/Popover.vue'
+import ActionMenu from '@/components/ui/ActionMenu.vue'
+import AdaptiveTable from '@/components/ui/AdaptiveTable.vue'
 import StatusChip from '@/components/ui/StatusChip.vue'
+import { useSortableList } from '@/components/ui/useSortableList.js'
+import { tip } from '@/primevue/tip.js'
 import LangChips from './LangChips.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
-import Skeleton from 'primevue/skeleton'
+import AnySelect from './list/AnySelect.vue'
 import { skeletonRows } from '@/components/ui/skeletonRows.js'
 import ListFilters from './list/ListFilters.vue'
 import FilterSheet from '@/components/ui/FilterSheet.vue'
@@ -40,7 +58,7 @@ import CellValue from './list/CellValue.vue'
 import ActionDialog from './actions/ActionDialog.vue'
 import { useActions } from './actions/useActions.js'
 import { useListState } from './list/useListState.js'
-import { activeCount, columnsOf, filtersOf, nextSort, sortDir, sortKeysOf, VIEW_LABELS, viewConfig, viewsOf, WIDE_VIEWS } from './list/listModel.js'
+import { activeCount, columnsOf, filtersOf, sortKeysOf, VIEW_LABELS, viewConfig, viewsOf, WIDE_VIEWS } from './list/listModel.js'
 import CalendarView from './list/CalendarView.vue'
 import KanbanBoard from '@/components/ui/KanbanBoard.vue'
 import SortableTree from '@/components/ui/SortableTree.vue'
@@ -203,8 +221,17 @@ const addNote = computed(() => (IS_MAIN
   : t('collections.cl_add_note_other', { lang: onLang(mainLang.value), version: up(verAcc(app.locale)) })))
 
 function resetFilters() { ls.reset() }
-const sortBy = (key) => { sort.value = nextSort(sort.value, key) }
-const ariaSort = (key) => ({ asc: 'ascending', desc: 'descending' }[sortDir(sort.value, key)] || 'none')
+// sort is a string '-field' for the server; DataTable has sortField + sortOrder (removableSort gives the cycle none → ascending → descending → none)
+const sortField = computed(() => sort.value.replace(/^-/, '') || null)
+const sortOrder = computed(() => (sort.value ? (sort.value[0] === '-' ? -1 : 1) : null))
+function onSort(e) {
+  const next = !e.sortField || !e.sortOrder ? '' : (e.sortOrder < 0 ? '-' : '') + e.sortField
+  if (next !== sort.value) sort.value = next
+}
+const sortOptionsList = computed(() => [{ value: '', label: props.cfg.sortable ? t('collections.cl_sort_site') : t('collections.cl_sort_default') }, ...sortChoices.value.map((o) => ({ value: o.v, label: o.t }))])
+const viewOptions = computed(() => views.map((v) => ({ value: v, label: VIEW_LABELS[v] || v })))
+// SelectButton clears the choice when the chosen button is pressed again, and announces the same pick twice: the view stays
+const pickView = (v) => { if (v && v !== view.value) view.value = v }
 
 /* ---------- selection and actions ---------- */
 const selected = ref(new Set())
@@ -213,17 +240,23 @@ const hasBulk = computed(() => bulkActions.value.length > 0)
 const topActions = computed(() => actions.at('top'))
 const rowActions = computed(() => actions.at('row'))
 const pageIds = computed(() => rows.value.map((r) => r.id))
-const allOnPage = computed(() => pageIds.value.length > 0 && pageIds.value.every((id) => selected.value.has(id)))
-const someOnPage = computed(() => pageIds.value.some((id) => selected.value.has(id)))
 function tick(id, on) {
+  if (selected.value.has(id) === !!on) return // Checkbox announces the value it already has: nothing changes
   const next = new Set(selected.value)
   if (on) next.add(id)
   else next.delete(id)
   selected.value = next
 }
-function tickPage(on) {
+// the bridge between the ticks of the table and our Set: our `selected` is a Set of ids that lives between the pages (it is dropped when the search, the filters, the sort or the page size change);
+// the table only knows the rows of this page. The table's answer is merged: the ticks of the other pages stay, the ticks of this page are replaced.
+const pageAllPicked = computed(() => rows.value.length > 0 && rows.value.every((r) => selected.value.has(r.id)))
+const pageSomePicked = computed(() => rows.value.some((r) => selected.value.has(r.id)))
+// the tick in the header: every record of this page on or off (the cells have their own named checkboxes: «Выбрать: {title}», «Выбрать все записи на странице»)
+const togglePage = (on) => { if (on === pageAllPicked.value) return; onSelection(on ? rows.value : []) }
+function onSelection(list) {
   const next = new Set(selected.value)
-  pageIds.value.forEach((id) => (on ? next.add(id) : next.delete(id)))
+  pageIds.value.forEach((id) => next.delete(id))
+  list.forEach((r) => next.add(r.id))
   selected.value = next
 }
 const clearSelection = () => { selected.value = new Set() }
@@ -250,8 +283,10 @@ const thumbOf = (r) => {
 }
 const openPath = (r) => `/collections/${props.cfg.key}/${r.id}`
 const open = (r) => router.push(openPath(r))
+const onRowClick = ({ originalEvent, data }) => onRow(originalEvent, data)
+const rowClass = (r) => ['click', !r.translated ? 'cl-off' : '', selected.value.has(r.id) ? 'cl-picked' : ''].filter(Boolean).join(' ')
 function onRow(e, r) {
-  if (e.target.closest('a,button,label,input,select,textarea')) return
+  if (e.target.closest('a,button,label,input,select,textarea,.p-checkbox,.p-toggleswitch')) return
   open(r)
 }
 
@@ -316,9 +351,14 @@ async function remove(r) {
 
 /* ---------- the row switch of the collection (cfg.toggleField, named by toggleLabelOf): a draft change, goes live on publish ---------- */
 const toggleName = computed(() => toggleLabelOf(props.cfg))
-async function toggle(r, ev) {
+// ToggleSwitch keeps its own copy of the value and changes it before the server answers (SPEC 4.7 K-2): a local model per row, put back by hand when the save is refused
+const toggleVal = reactive({})
+watch(rows, (list) => { for (const r of list) toggleVal[r.id] = !!r[props.cfg.toggleField] }, { immediate: true })
+async function toggle(r, val) {
   const field = props.cfg.toggleField
-  const val = ev.target.checked
+  val = !!val
+  if (val === !!r[field] && toggleVal[r.id] === val) return // the same value again: nothing changes
+  toggleVal[r.id] = val
   const patch = async (v) => { await api.collections.update(COL, r.id, { [field]: v }, LOC); await load(); refreshCounters() }
   try {
     await patch(val)
@@ -326,7 +366,7 @@ async function toggle(r, ev) {
       undo: () => patch(!val).catch((e) => toast.error(e.message)), undoLabel: t('collections.undo'),
     })
   } catch (e) {
-    ev.target.checked = !val
+    toggleVal[r.id] = !val
     toast.error(e.message || t('collections.cl_toggle_failed'))
   }
 }
@@ -401,11 +441,11 @@ async function treeMove(ev) {
 const kidsCount = (n) => (n.children || []).length
 
 /* ---------- reorder mode (cfg.sortable): the order of the list is the order on the site ---------- */
-const reorder = reactive({ on: false, busy: false, saving: false, list: [], start: [], orig: [], dragId: '', overId: '', after: false, live: '' })
+const reorder = reactive({ on: false, busy: false, saving: false, list: [], start: [], orig: [], live: '' })
 // the new order goes live at once (no draft), so it needs «Публиковать», not only «Править»
 const orderable = computed(() => !!props.cfg.sortable && isCards.value && loaded.value && wholeTotal.value > 1)
 const canReorder = computed(() => canEdit.value && canPublish.value && orderable.value)
-const cards = computed(() => (reorder.on ? reorder.list : rows.value))
+const cards = computed(() => (reorder.on ? sorter.rows.value : rows.value))
 const dirty = computed(() => reorder.list.some((r, i) => r.id !== reorder.start[i]))
 let pendingOrder = null
 async function mayLeaveOrder() {
@@ -423,7 +463,6 @@ const reorderNote = computed(() => {
   if (!IS_MAIN && reorder.list.some((r) => !r.translated)) return t('collections.cl_reorder_note_hidden', { note: L.value.orderNote, site: siteIn(app.locale) })
   return t('collections.cl_reorder_note_multi', { note: L.value.orderNote })
 })
-const idxOf = (id) => reorder.list.findIndex((r) => r.id === id)
 
 async function startReorder() {
   if (reorder.on || reorder.busy || !canReorder.value) return
@@ -432,13 +471,13 @@ async function startReorder() {
     const all = await api.collections.list(props.cfg.key, { locale: LOC }) // the whole list, whatever the search and the filter were
     if (!alive) return
     if (all.length < 2) { load(); return }
-    menu.value = { ...menu.value, open: false }
+    rowMenu.value?.hide()
     clearTimeout(debounce)
     clearSelection()
     // the filters stay as the person set them (they are kept on the server and come back after the mode): the mode just shows all the records
-    Object.assign(reorder, { on: true, list: all, start: all.map((r) => r.id), orig: all, dragId: '', overId: '', after: false, live: t('collections.cl_reorder_live', { count: all.length }) })
+    Object.assign(reorder, { on: true, list: all, start: all.map((r) => r.id), orig: all, live: t('collections.cl_reorder_live', { count: all.length }) })
     await nextTick()
-    focusMove(all[0].id, 'later')
+    focusHandle(all[0].id)
   } catch (e) {
     if (alive) toast.error(e.message || t('collections.cl_reorder_open_failed'))
   } finally {
@@ -448,13 +487,13 @@ async function startReorder() {
 // leave the mode and show `list` at once (the new order after saving, the old one after «Отмена»); a quiet reload follows
 function leaveReorder(list) {
   rows.value = filtered.value ? rows.value : list.slice(0, perPage.value)
-  Object.assign(reorder, { on: false, list: [], start: [], orig: [], dragId: '', overId: '', after: false, live: '' })
+  Object.assign(reorder, { on: false, list: [], start: [], orig: [], live: '' })
   load()
-  nextTick(() => { if (reorderBtn.value) reorderBtn.value.focus() })
+  nextTick(() => { reorderBtn.value?.$el?.focus() })
 }
 const cancelReorder = () => { if (reorder.on && !reorder.saving) leaveReorder(reorder.orig) }
 function onKey(e) {
-  if (e.key === 'Escape' && reorder.on && !reorder.saving && !reorder.dragId && !e.defaultPrevented) cancelReorder()
+  if (e.key === 'Escape' && reorder.on && !reorder.saving && !sorter.isDragging.value && !e.defaultPrevented) cancelReorder()
 }
 function saveReorder() {
   if (!reorder.on || !dirty.value || reorder.saving) return pendingOrder
@@ -492,7 +531,7 @@ async function restoreOrder(ids) {
   }
 }
 
-// moving: `to` is the final index of the card
+// moving: `to` is the final index of the card. The handle (useSortableList: mouse, finger, the arrows / Home / End of the keyboard on it, Escape takes back a keyboard move or a drag) calls place()
 function place(from, to) {
   if (reorder.saving || from === to || from < 0 || to < 0 || to >= reorder.list.length) return false
   const list = [...reorder.list]
@@ -502,70 +541,55 @@ function place(from, to) {
   reorder.live = t('collections.cl_moved_to_position', { title: titleOf(props.cfg, item), position: to + 1, total: list.length })
   return true
 }
-// keyboard focus stays on the button that was pressed; a card that reached an end has that button disabled, so the other arrow gets it
-function focusMove(id, act) {
-  const slot = gridEl.value && gridEl.value.querySelector(`[data-id="${CSS.escape(id)}"]`)
-  if (!slot) return
-  let btn = slot.querySelector(`[data-act="${act}"]`)
-  if (btn && btn.disabled) btn = slot.querySelector(`[data-act="${act === 'earlier' ? 'later' : 'earlier'}"]`)
-  if (btn) btn.focus()
+// the handle that has the focus keeps it when the card moves in the DOM (the composable's own rule: the owner gives the focus back in nextTick)
+function focusHandle(id) {
+  const slot = gridEl.value && gridEl.value.querySelector(`[data-id="${CSS.escape(String(id))}"]`)
+  const handle = slot && slot.querySelector('[data-sort-handle]')
+  if (handle) handle.focus()
 }
-function step(r, d) {
-  const i = idxOf(r.id)
-  if (place(i, i + d)) nextTick(() => focusMove(r.id, d < 0 ? 'earlier' : 'later'))
-}
+const sorter = useSortableList({
+  items: () => reorder.list,
+  keyOf: (r) => r.id,
+  labelOf: (r) => titleOf(props.cfg, r),
+  onChange: (next) => {
+    if (reorder.saving) return
+    const holder = document.activeElement && document.activeElement.closest && document.activeElement.closest('[data-id]')
+    // one card moved (the handle moves one at a time, a drag ends with one move): find where from and where to, so the move is announced like any other (place)
+    const cur = reorder.list
+    const i = cur.findIndex((r, k) => r.id !== next[k].id)
+    let j = cur.length - 1
+    while (j > i && cur[j].id === next[j].id) j--
+    if (i < 0 || !place(next[i].id === cur[j].id ? j : i, next[i].id === cur[j].id ? i : j)) reorder.list = next
+    if (holder) nextTick(() => focusHandle(holder.dataset.id))
+  },
+})
+const reorderLive = computed(() => sorter.liveMessage.value || reorder.live)
 
-// dragging (same events as the section outline in the page editor); the drop mark sits on the side of the card the pointer is nearer to
-function onDragStart(e, r) {
-  if (!reorder.on || reorder.saving) { e.preventDefault(); return }
-  reorder.dragId = r.id
-  e.dataTransfer.effectAllowed = 'move'
-  e.dataTransfer.setData('text/plain', r.id)
-}
-function onSlotOver(e, r) {
-  if (!reorder.dragId) return
-  if (r.id === reorder.dragId) { reorder.overId = ''; return }
-  const b = e.currentTarget.getBoundingClientRect()
-  const after = e.clientX > b.left + b.width / 2
-  // the final index, worked out as in onGridDrop: no mark where the drop would change nothing (next to the dragged card)
-  const from = idxOf(reorder.dragId)
-  let to = idxOf(r.id) + (after ? 1 : 0)
-  if (from < to) to--
-  reorder.overId = to === from ? '' : r.id
-  reorder.after = after
-}
-function onGridOver(e) {
-  if (!reorder.dragId) return
-  e.preventDefault() // allows the drop, also in the gaps between cards
-  e.dataTransfer.dropEffect = 'move'
-}
-function onGridLeave(e) {
-  if (!e.currentTarget.contains(e.relatedTarget)) reorder.overId = ''
-}
-function onGridDrop(e) {
-  if (!reorder.dragId) return
-  e.preventDefault()
-  const from = idxOf(reorder.dragId)
-  const over = idxOf(reorder.overId)
-  if (over >= 0) {
-    let to = over + (reorder.after ? 1 : 0)
-    if (from < to) to--
-    place(from, to)
-  }
-  onDragEnd()
-}
-function onDragEnd() { reorder.dragId = ''; reorder.overId = '' }
-
-
-/* ---------- row menu ---------- */
-const menu = ref({ open: false, row: null, anchor: null })
+/* ---------- row menu: one ActionMenu for the whole list (a sheet from the bottom on a phone, SPEC 2.1) ---------- */
+const rowMenu = ref(null)
+const menu = ref({ open: false, row: null })
 function openMenu(r, ev) {
-  const same = menu.value.open && menu.value.row && menu.value.row.id === r.id
-  menu.value = { open: !same, row: r, anchor: ev.currentTarget }
+  menu.value = { ...menu.value, row: r }
+  nextTick(() => rowMenu.value?.toggle(ev))
 }
-const closeMenu = (v) => { menu.value = { ...menu.value, open: v } }
-const act = (fn) => { const r = menu.value.row; menu.value.open = false; if (r) fn(r) }
-const runRow = (a) => { const r = menu.value.row; menu.value.open = false; if (r) actions.start(a, [r.id]) }
+const menuItems = computed(() => {
+  const r = menu.value.row
+  if (!r) return []
+  const items = [
+    { label: !canEdit.value ? t('collections.cl_menu_view') : !r.translated ? t('collections.cl_menu_add_translation') : t('collections.cl_menu_open'), icon: !canEdit.value ? 'eye' : !r.translated ? 'globe' : 'edit', command: () => open(r) },
+  ]
+  if (canEdit.value) items.push({ label: t('collections.cl_menu_duplicate'), icon: 'copy', command: () => duplicate(r) })
+  if (rowActions.value.length) {
+    items.push({ separator: true })
+    for (const a of rowActions.value) items.push({ label: a.label, icon: iconOf(a) || 'chevR', class: a.danger ? 'itk-danger' : undefined, command: () => actions.start(a, [r.id]) })
+  }
+  if (canDelete.value) {
+    items.push({ separator: true })
+    items.push({ label: t('collections.delete'), icon: 'trash', class: 'itk-danger', command: () => remove(r) })
+  }
+  return items
+})
+const isOpenFor = (r) => menu.value.open && !!menu.value.row && menu.value.row.id === r.id
 </script>
 
 <template>
@@ -576,13 +600,13 @@ const runRow = (a) => { const r = menu.value.row; menu.value.open = false; if (r
         <p class="sub">{{ loaded ? sub : cfg.description }}</p>
       </div>
       <div v-if="!reorder.on" class="actions">
-        <button
-          v-for="a in topActions" :key="a.key" type="button" :class="['btn', { danger: a.danger, loading: actions.busy.value === a.key }]" @click="actions.start(a)"
-        ><Icon v-if="iconOf(a)" :name="iconOf(a)" size="s16" />{{ a.label }}</button>
-        <router-link v-if="canEdit" class="btn" :to="{ path: '/trash', query: { kind: 'item', key: cfg.key } }"><Icon name="trash" size="s16" />{{ t('collections.cl_trash') }}</router-link>
-        <button v-if="canReorder" ref="reorderBtn" type="button" :class="['btn', { loading: reorder.busy }]" @click="startReorder"><Icon name="grip" size="s16" />{{ t('collections.cl_reorder') }}</button>
+        <Button
+          v-for="a in topActions" :key="a.key" variant="outlined" :severity="a.danger ? 'danger' : 'secondary'" :loading="actions.busy.value === a.key" :label="a.label" @click="actions.start(a)"
+        ><template v-if="iconOf(a)" #icon><Icon :name="iconOf(a)" size="s16" /></template></Button>
+        <Button v-if="canEdit" as="router-link" :to="{ path: '/trash', query: { kind: 'item', key: cfg.key } }" variant="outlined" severity="secondary" :label="t('collections.cl_trash')"><template #icon><Icon name="trash" size="s16" /></template></Button>
+        <Button v-if="canReorder" ref="reorderBtn" variant="outlined" severity="secondary" :loading="reorder.busy" :label="t('collections.cl_reorder')" @click="startReorder"><template #icon><Icon name="grip" size="s16" /></template></Button>
         <div v-if="canEdit" class="cl-add">
-          <button type="button" :class="['btn primary', { loading: adding }]" @click="add()"><Icon name="plus" size="s16" />{{ cfg.newLabel }}</button>
+          <Button class="act-main" :loading="adding" :label="cfg.newLabel" @click="add()"><template #icon><Icon name="plus" size="s16" /></template></Button>
           <span v-if="MULTI" class="cl-addnote">{{ addNote }}</span>
         </div>
       </div>
@@ -591,226 +615,268 @@ const runRow = (a) => { const r = menu.value.row; menu.value.open = false; if (r
     <ListMetrics v-if="!reorder.on" :metrics="metrics" />
 
     <!-- reorder mode: sticky, so «Сохранить порядок» is at hand however far the list is scrolled -->
-    <div v-if="reorder.on" class="cl-rbar" role="region" :aria-label="t('collections.cl_reorder_region')">
-      <Icon name="grip" size="s20" />
-      <p>{{ reorderNote }}</p>
-      <button type="button" class="btn" :disabled="reorder.saving" @click="cancelReorder">{{ t('collections.cl_cancel') }}</button>
-      <button type="button" :class="['btn primary', { loading: reorder.saving }]" :disabled="!dirty" @click="saveReorder">{{ t('collections.cl_reorder_save') }}</button>
-    </div>
-    <div class="sr" role="status" aria-live="polite" aria-atomic="true">{{ reorder.live }}</div>
+    <Toolbar v-if="reorder.on" class="cl-rbar" role="region" :aria-label="t('collections.cl_reorder_region')">
+      <template #start><Icon name="grip" size="s20" /><p>{{ reorderNote }}</p></template>
+      <template #end>
+        <Button variant="outlined" severity="secondary" :disabled="reorder.saving" :label="t('collections.cl_cancel')" @click="cancelReorder" />
+        <Button :loading="reorder.saving" :disabled="!dirty" :label="t('collections.cl_reorder_save')" @click="saveReorder" />
+      </template>
+    </Toolbar>
+    <div class="sr" role="status" aria-live="polite" aria-atomic="true">{{ reorderLive }}</div>
 
     <!-- ticked rows: the bulk actions of the schema -->
-    <div v-if="selected.size && !reorder.on" class="cl-sel" role="region" :aria-label="t('collections.cl_selected_region')">
-      <b class="num">{{ t('collections.cl_selected', { count: selected.size }) }}</b>
-      <button
-        v-for="a in bulkActions" :key="a.key" type="button" :class="['btn sm', { danger: a.danger, loading: actions.busy.value === a.key }]" @click="runBulk(a)"
-      ><Icon v-if="iconOf(a)" :name="iconOf(a)" size="s14" />{{ a.label }}</button>
-      <button type="button" class="btn ghost sm cl-sel-x" @click="clearSelection">{{ t('collections.cl_clear_selection') }}</button>
-    </div>
+    <Toolbar v-if="selected.size && !reorder.on" class="cl-sel" role="region" :aria-label="t('collections.cl_selected_region')">
+      <template #start><b class="num">{{ t('collections.cl_selected', { count: selected.size }) }}</b></template>
+      <template #end>
+        <Button
+          v-for="a in bulkActions" :key="a.key" size="small" variant="outlined" :severity="a.danger ? 'danger' : 'secondary'" :loading="actions.busy.value === a.key" :label="a.label" @click="runBulk(a)"
+        ><template v-if="iconOf(a)" #icon><Icon :name="iconOf(a)" size="s14" /></template></Button>
+        <Button class="cl-sel-x" variant="text" size="small" :label="t('collections.cl_clear_selection')" @click="clearSelection" />
+      </template>
+    </Toolbar>
 
-    <div class="sheet cl-sheet">
-      <div v-if="!loaded" class="cl-pad"><div class="itk-sk" aria-busy="true" :aria-label="t('ui.loading')"><Skeleton v-for="r in skeletonRows(6)" :key="r.key" :width="r.width" :height="r.height" /></div></div>
+    <Card class="cl-sheet">
+      <template #content>
+        <div v-if="!loaded" class="cl-pad"><div class="itk-sk" aria-busy="true" :aria-label="t('ui.loading')"><Skeleton v-for="r in skeletonRows(6)" :key="r.key" :width="r.width" :height="r.height" /></div></div>
 
-      <!-- nothing in the collection yet -->
-      <EmptyState v-else-if="!loadError && !total && !filtered" :icon="cfg.icon" :title="cfg.empty.title" :text="canEdit ? cfg.empty.text : t('collections.cl_no_records')">
-        <button v-if="canEdit" type="button" :class="['btn primary', { loading: adding }]" @click="add()"><Icon name="plus" size="s16" />{{ cfg.newLabel }}</button>
-        <p v-if="MULTI && canEdit" class="cl-addnote c">{{ addNote }}</p>
-      </EmptyState>
-
-      <template v-else>
-        <div v-if="!reorder.on" class="toolbar cl-bar">
-          <div class="cl-qi">
-            <label class="lf-l" for="cl-q">{{ t('collections.search') }}</label>
-            <div class="search">
-              <Icon name="search" size="s16" />
-              <input id="cl-q" v-model="q" type="search" :placeholder="searchPlaceholder" autocomplete="off">
-            </div>
-          </div>
-          <FilterSheet :count="nFilters" @reset="resetFilters">
-            <ListFilters v-model:filter="filter" :filters="filters" :facets="facets" />
-            <div v-if="(isCards || vp.phone) && sortChoices.length" class="cl-qi">
-              <label class="lf-l" for="cl-sort">{{ t('collections.cl_sort_label') }}</label>
-              <select id="cl-sort" v-model="sort" class="cl-sortsel">
-                <option value="">{{ cfg.sortable ? t('collections.cl_sort_site') : t('collections.cl_sort_default') }}</option>
-                <option v-for="o in sortChoices" :key="o.v" :value="o.v">{{ o.t }}</option>
-              </select>
-            </div>
-          </FilterSheet>
-          <button v-if="filtered" type="button" class="btn ghost sm cl-reset" @click="resetFilters"><Icon name="x" size="s14" />{{ t('collections.cl_reset') }}</button>
-          <div v-if="views.length > 1" class="seg cl-views" role="group" :aria-label="t('collections.cl_views_label')">
-            <button v-for="v in views" :key="v" type="button" :aria-pressed="view === v" @click="view = v">{{ VIEW_LABELS[v] || v }}</button>
-          </div>
-          <span v-if="filtered" class="grow num">{{ t('collections.cl_found', { total, whole: wholeTotal }) }}</span>
-          <span v-else-if="orderable && L.orderHint" class="grow">{{ L.orderHint }}</span>
-        </div>
-
-        <div v-if="loadError" class="cl-pad alert err-a" role="alert"><Icon name="alert" size="s16" /><span>{{ loadError }}</span><button type="button" class="btn" :disabled="refreshing" @click="load">{{ t('settings.retry') }}</button></div>
-        <template v-else>
-        <div v-if="incomplete || (view === 'tree' && treeIncomplete)" class="alert warn-a" role="status"><Icon name="alert" size="s16" /><span>{{ t(view === 'tree' ? 'collections.cl_tree_incomplete' : 'collections.cl_incomplete', { loaded: rows.length, total }) }}</span><button type="button" class="btn sm" :disabled="refreshing" @click="load">{{ t('ui.retry') }}</button></div>
-
-        <!-- the key to the short chips of the cards (the table spells the words out) -->
-        <div v-if="MULTI && isCards && !reorder.on && rows.length" class="cl-key">
-          <span class="cl-k pub"><i />{{ t('collections.cl_key_published') }}</span><span class="cl-k chg"><i />{{ t('collections.cl_key_changed') }}</span><span class="cl-k off"><i />{{ t('collections.cl_key_missing') }}</span>
-        </div>
-
-        <EmptyState v-if="!reorder.on && !rows.length && !incomplete" icon="search" :title="t('collections.cl_nothing_title')" :text="t('collections.cl_nothing_text')">
-          <button type="button" class="btn" @click="resetFilters">{{ t('collections.cl_reset_filters') }}</button>
+        <!-- nothing in the collection yet -->
+        <EmptyState v-else-if="!loadError && !total && !filtered" :icon="cfg.icon" :title="cfg.empty.title" :text="canEdit ? cfg.empty.text : t('collections.cl_no_records')">
+          <Button v-if="canEdit" :loading="adding" :label="cfg.newLabel" @click="add()"><template #icon><Icon name="plus" size="s16" /></template></Button>
+          <p v-if="MULTI && canEdit" class="cl-addnote c">{{ addNote }}</p>
         </EmptyState>
 
-        <!-- calendar -->
-        <CalendarView
-          v-else-if="view === 'calendar' && calCfg" :rows="rows" :start="calCfg.start" :end="calCfg.end" :title-of="(r) => titleOf(cfg, r)" :href-of="openPath" :editable="canEdit" :busy="wideBusy"
-          :can-move="moveRule" :class="{ 'cl-busy': refreshing }" @create="calCreate" @move="calMove" @blocked="toast.error"
-        />
-
-        <!-- board -->
-        <KanbanBoard
-          v-else-if="view === 'kanban' && kanCfg" :columns="kanColumns" :items="rows" :column-of="(r) => r[kanCfg.field]" :label="(r) => titleOf(cfg, r)" :can-move="moveRule" :disabled="wideBusy"
-          :aria-label="t('collections.cl_board_label', { title: cfg.title })" :class="{ 'cl-busy': refreshing }" @move="kanMove" @blocked="toast.error"
-        >
-          <template #card="{ item }">
-            <router-link class="cl-link kb-t" :to="openPath(item)">{{ titleOf(cfg, item) }}</router-link>
-            <div v-if="subLine(item)" class="url cl-sub">{{ subLine(item) }}</div>
-            <div class="kb-s"><LangChips v-if="MULTI" :cfg="cfg" :row="item" compact /><StatusChip v-else v-bind="statusOf(cfg, item)" /></div>
-          </template>
-        </KanbanBoard>
-
-        <!-- tree -->
-        <div v-else-if="view === 'tree'" :class="['cl-tree', { 'cl-busy': refreshing }]">
-          <p v-if="filtered && canEdit" class="cl-treenote"><Icon name="info" size="s16" />{{ t('collections.cl_tree_note_filtered') }}</p>
-          <p v-else-if="canEdit" class="cl-treenote"><Icon name="info" size="s16" />{{ t('collections.cl_tree_note') }}</p>
-          <SortableTree :nodes="treeNodes" :disabled="treeOff" :label="(n) => titleOf(cfg, n)" :aria-label="t('collections.cl_tree_label', { title: cfg.title })" @move="treeMove" @invalid="toast.error">
-            <template #default="{ node }">
-              <div class="cl-tn">
-                <router-link class="cl-link" :to="openPath(node)">{{ titleOf(cfg, node) }}</router-link>
-                <span v-if="subLine(node)" class="muted cl-tsub">{{ subLine(node) }}</span>
-                <span v-if="kidsCount(node)" class="muted cl-tk" :title="t('collections.cl_nested_count', { count: kidsCount(node) })">{{ kidsCount(node) }}</span>
-                <span class="cl-ts"><LangChips v-if="MULTI" :cfg="cfg" :row="node" compact /><StatusChip v-else v-bind="statusOf(cfg, node)" /></span>
+        <template v-else>
+          <div v-if="!reorder.on" class="cl-bar">
+            <div class="cl-qi cl-qsearch">
+              <label class="lf-l" for="cl-q">{{ t('collections.search') }}</label>
+              <IconField>
+                <InputIcon><Icon name="search" size="s16" /></InputIcon>
+                <InputText id="cl-q" v-model="q" type="search" :placeholder="searchPlaceholder" autocomplete="off" />
+              </IconField>
+            </div>
+            <FilterSheet :count="nFilters" @reset="resetFilters">
+              <ListFilters v-model:filter="filter" :filters="filters" :facets="facets" />
+              <div v-if="(isCards || vp.phone) && sortChoices.length" class="cl-qi">
+                <span id="cl-sort_l" class="lf-l">{{ t('collections.cl_sort_label') }}</span>
+                <AnySelect class="cl-sortbox" :model-value="sort" :options="sortOptionsList" label-id="cl-sort" aria-labelledby="cl-sort_l" @update:model-value="sort = $event" />
               </div>
-            </template>
-            <template #actions="{ node }">
-              <button v-if="canEdit" type="button" class="btn ghost icon sm" :aria-label="t('collections.cl_add_nested_to', { title: titleOf(cfg, node) })" :title="t('collections.cl_add_nested')" @click="add({ parentId: node.id })"><Icon name="plus" size="s16" /></button>
-              <button type="button" class="btn ghost icon sm cl-more" :aria-label="t('collections.cl_actions_of', { title: titleOf(cfg, node) })" aria-haspopup="menu" :aria-expanded="menu.open && menu.row && menu.row.id === node.id" @click.stop="openMenu(node, $event)"><Icon name="more" /></button>
-            </template>
-          </SortableTree>
-        </div>
+            </FilterSheet>
+            <Button v-if="filtered" class="cl-reset" variant="text" size="small" :label="t('collections.cl_reset')" @click="resetFilters"><template #icon><Icon name="x" size="s14" /></template></Button>
+            <SelectButton
+              v-if="views.length > 1" class="cl-viewbox" :model-value="view" :options="viewOptions" option-label="label" option-value="value" :allow-empty="false" :aria-label="t('collections.cl_views_label')"
+              @update:model-value="pickView"
+            />
+            <span v-if="filtered" class="grow num">{{ t('collections.cl_found', { total, whole: wholeTotal }) }}</span>
+            <span v-else-if="orderable && L.orderHint" class="grow">{{ L.orderHint }}</span>
+          </div>
 
-        <!-- table -->
-        <div v-else-if="!isCards" :class="['cl-tw', { 'cl-busy': refreshing }]">
-          <table class="t t-stack cl-t">
-            <thead>
-              <tr>
-                <th v-if="hasBulk" class="c-ck">
-                  <label class="cl-ckl"><input type="checkbox" :checked="allOnPage" :indeterminate.prop="someOnPage && !allOnPage" :aria-label="t('collections.cl_select_page')" @change="tickPage($event.target.checked)"></label>
-                </th>
-                <th v-if="cfg.thumbField" class="c-th" />
-                <th :aria-sort="titleSortable ? ariaSort(cfg.titleField) : undefined">
-                  <button v-if="titleSortable" type="button" class="th-s" @click="sortBy(cfg.titleField)">{{ t('collections.cl_col_title') }}<i :class="['th-i', sortDir(sort, cfg.titleField)]" aria-hidden="true" /></button>
-                  <template v-else>{{ t('collections.cl_col_title') }}</template>
-                </th>
-                <th v-for="f in columns" :key="f.k" :class="['c-x', { 'c-num': f.t === 'number' }]" :style="f.list && f.list.width ? { width: f.list.width + 'px' } : undefined" :aria-sort="f.list.sortable ? ariaSort(f.k) : undefined">
-                  <button v-if="f.list.sortable" type="button" class="th-s" @click="sortBy(f.k)">{{ f.label }}<i :class="['th-i', sortDir(sort, f.k)]" aria-hidden="true" /></button>
-                  <template v-else>{{ f.label }}</template>
-                </th>
-                <th v-if="cfg.toggleField" class="c-tg">{{ toggleName }}</th>
-                <th :aria-sort="!MULTI ? ariaSort('status') : undefined">
-                  <button v-if="!MULTI" type="button" class="th-s" @click="sortBy('status')">{{ t('collections.cl_col_status') }}<i :class="['th-i', sortDir(sort, 'status')]" aria-hidden="true" /></button>
-                  <template v-else>{{ t('collections.cl_col_languages') }}</template>
-                </th>
-                <th :aria-sort="ariaSort('updatedAt')"><button type="button" class="th-s" @click="sortBy('updatedAt')">{{ t('collections.cl_col_updated') }}<i :class="['th-i', sortDir(sort, 'updatedAt')]" aria-hidden="true" /></button></th>
-                <th class="c-ac"><span class="sr">{{ t('collections.cl_col_actions') }}</span></th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="r in rows" :key="r.id" :class="['click', { 'cl-off': !r.translated, 'cl-picked': selected.has(r.id) }]" @click="onRow($event, r)">
-                <td v-if="hasBulk" class="c-ck ts-ck">
-                  <label class="cl-ckl"><input type="checkbox" :checked="selected.has(r.id)" :aria-label="t('collections.cl_select_one', { title: titleOf(cfg, r) })" @change="tick(r.id, $event.target.checked)"></label>
-                </td>
-                <td v-if="cfg.thumbField" class="c-th ts-thumb">
+          <div v-if="loadError" class="cl-pad"><Message severity="error" :closable="false">{{ loadError }} <Button size="small" :disabled="refreshing" :label="t('settings.retry')" @click="load" /></Message></div>
+          <template v-else>
+            <Message
+              v-if="incomplete || (view === 'tree' && treeIncomplete)" class="cl-warn" severity="warn" :closable="false" :pt="{ root: { role: 'status', 'aria-live': 'polite' } }"
+            >{{ t(view === 'tree' ? 'collections.cl_tree_incomplete' : 'collections.cl_incomplete', { loaded: rows.length, total }) }} <Button size="small" variant="outlined" severity="secondary" :disabled="refreshing" :label="t('ui.retry')" @click="load" /></Message>
+
+            <!-- the key to the short chips of the cards (the table spells the words out) -->
+            <div v-if="MULTI && isCards && !reorder.on && rows.length" class="cl-key">
+              <span class="cl-k pub"><i />{{ t('collections.cl_key_published') }}</span><span class="cl-k chg"><i />{{ t('collections.cl_key_changed') }}</span><span class="cl-k off"><i />{{ t('collections.cl_key_missing') }}</span>
+            </div>
+
+            <EmptyState v-if="!reorder.on && !rows.length && !incomplete" icon="search" :title="t('collections.cl_nothing_title')" :text="t('collections.cl_nothing_text')">
+              <Button variant="outlined" severity="secondary" :label="t('collections.cl_reset_filters')" @click="resetFilters" />
+            </EmptyState>
+
+            <!-- calendar -->
+            <CalendarView
+              v-else-if="view === 'calendar' && calCfg" :rows="rows" :start="calCfg.start" :end="calCfg.end" :title-of="(r) => titleOf(cfg, r)" :href-of="openPath" :editable="canEdit" :busy="wideBusy"
+              :can-move="moveRule" :class="{ 'cl-busy': refreshing }" @create="calCreate" @move="calMove" @blocked="toast.error"
+            />
+
+            <!-- board -->
+            <KanbanBoard
+              v-else-if="view === 'kanban' && kanCfg" :columns="kanColumns" :items="rows" :column-of="(r) => r[kanCfg.field]" :label="(r) => titleOf(cfg, r)" :can-move="moveRule" :disabled="wideBusy"
+              :aria-label="t('collections.cl_board_label', { title: cfg.title })" :class="{ 'cl-busy': refreshing }" @move="kanMove" @blocked="toast.error"
+            >
+              <template #card="{ item }">
+                <router-link class="cl-link kb-t" :to="openPath(item)">{{ titleOf(cfg, item) }}</router-link>
+                <div v-if="subLine(item)" class="url cl-sub">{{ subLine(item) }}</div>
+                <div class="kb-s"><LangChips v-if="MULTI" :cfg="cfg" :row="item" compact /><StatusChip v-else v-bind="statusOf(cfg, item)" /></div>
+              </template>
+            </KanbanBoard>
+
+            <!-- tree -->
+            <div v-else-if="view === 'tree'" :class="['cl-tree', { 'cl-busy': refreshing }]">
+              <Message v-if="canEdit" class="cl-treenote" severity="info" variant="simple" :closable="false">
+                <template #icon><Icon name="info" size="s16" /></template>{{ filtered ? t('collections.cl_tree_note_filtered') : t('collections.cl_tree_note') }}
+              </Message>
+              <SortableTree :nodes="treeNodes" :disabled="treeOff" :label="(n) => titleOf(cfg, n)" :aria-label="t('collections.cl_tree_label', { title: cfg.title })" @move="treeMove" @invalid="toast.error">
+                <template #default="{ node }">
+                  <div class="cl-tn">
+                    <router-link class="cl-link" :to="openPath(node)">{{ titleOf(cfg, node) }}</router-link>
+                    <span v-if="subLine(node)" class="muted cl-tsub">{{ subLine(node) }}</span>
+                    <span v-if="kidsCount(node)" class="muted cl-tk" v-tooltip.top="tip(t('collections.cl_nested_count', { count: kidsCount(node) }))">{{ kidsCount(node) }}</span>
+                    <span class="cl-ts"><LangChips v-if="MULTI" :cfg="cfg" :row="node" compact /><StatusChip v-else v-bind="statusOf(cfg, node)" /></span>
+                  </div>
+                </template>
+                <template #actions="{ node }">
+                  <Button
+                    v-if="canEdit" variant="text" severity="secondary" size="small" :aria-label="t('collections.cl_add_nested_to', { title: titleOf(cfg, node) })" v-tooltip.top="tip(t('collections.cl_add_nested'))"
+                    @click="add({ parentId: node.id })"
+                  ><template #icon><Icon name="plus" size="s16" /></template></Button>
+                  <Button
+                    class="cl-more" variant="text" severity="secondary" size="small" :aria-label="t('collections.cl_actions_of', { title: titleOf(cfg, node) })" aria-haspopup="menu" :aria-expanded="isOpenFor(node)"
+                    @click.stop="openMenu(node, $event)"
+                  ><template #icon><Icon name="more" /></template></Button>
+                </template>
+              </SortableTree>
+            </div>
+
+            <!-- table: DataTable from 768 px, a list of cards on a phone (AdaptiveTable) -->
+            <AdaptiveTable
+              v-else-if="!isCards" :class="['cl-t', { 'cl-busy': refreshing }]" :value="rows" data-key="id" lazy :loading="refreshing" :sort-field="sortField" :sort-order="sortOrder" removable-sort
+              :row-class="rowClass" @sort="onSort" @row-click="onRowClick"
+            >
+              <Column v-if="hasBulk" header-class="c-ck" body-class="c-ck">
+                <template #header>
+                  <Checkbox binary :model-value="pageAllPicked" :indeterminate="pageSomePicked && !pageAllPicked" :aria-label="t('collections.cl_select_page')" @update:model-value="togglePage" />
+                </template>
+                <template #body="{ data: r }">
+                  <Checkbox binary :model-value="selected.has(r.id)" :aria-label="t('collections.cl_select_one', { title: titleOf(cfg, r) })" @update:model-value="tick(r.id, $event)" />
+                </template>
+              </Column>
+              <Column v-if="cfg.thumbField" header-class="c-th" body-class="c-th">
+                <template #header><span class="sr">{{ t('collections.cl_col_thumb') }}</span></template>
+                <template #body="{ data: r }">
                   <img v-if="thumbOf(r)" class="thumb" :src="thumbUrl(thumbOf(r).src)" alt="" :style="{ objectFit: L.fit, background: '#fff' }">
-                  <span v-else class="thumb cl-nophoto"><Icon name="image" size="s16" /></span>
-                </td>
-                <td class="c-name ts-main">
+                  <Avatar v-else shape="square" class="thumb cl-nophoto"><Icon name="image" size="s16" /></Avatar>
+                </template>
+              </Column>
+              <Column :field="cfg.titleField" :header="t('collections.cl_col_title')" :sortable="titleSortable" body-class="c-name">
+                <template #body="{ data: r }">
                   <router-link class="t-title cl-link" :to="openPath(r)">{{ titleOf(cfg, r) }}</router-link>
                   <div v-if="subLine(r)" class="url cl-sub">{{ subLine(r) }}</div>
-                </td>
-                <td v-for="f in columns" :key="f.k" :class="['c-x ts-sub', { 'c-num num': f.t === 'number' }]" :data-label="f.label"><CellValue :field="f" :value="r[f.k]" /></td>
-                <td v-if="cfg.toggleField" class="c-tg ts-sub" :data-label="toggleName">
-                  <label class="sw" :title="r.translated ? undefined : t('collections.cl_translate_first_title')">
-                    <input type="checkbox" :checked="!!r[cfg.toggleField]" :disabled="!r.translated || !canEdit" @change="toggle(r, $event)">
-                    <span class="tr" /><span class="sr">{{ toggleName }}: {{ titleOf(cfg, r) }}</span>
-                  </label>
-                </td>
-                <td :class="['ts-st', { 'c-lg': MULTI && !isCards }]"><LangChips v-if="MULTI" :cfg="cfg" :row="r" :compact="app.languages.list.length > 2" /><StatusChip v-else v-bind="statusOf(cfg, r)" /><span v-if="awaitingOf(r)" class="chip warn cl-wait">{{ t('collections.awaiting') }}</span></td>
-                <td class="muted num c-up ts-sub" :data-label="t('collections.cl_col_updated')">{{ r.translated ? fmtUpdated(r.updatedAt) : '—' }}</td>
-                <td class="c-ac ts-act">
-                  <button type="button" class="btn ghost icon sm cl-more" :aria-label="t('collections.cl_actions_of', { title: titleOf(cfg, r) })" aria-haspopup="menu" :aria-expanded="menu.open && menu.row && menu.row.id === r.id" @click.stop="openMenu(r, $event)"><Icon name="more" /></button>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+                </template>
+              </Column>
+              <Column
+                v-for="f in columns" :key="f.k" :field="f.k" :header="f.label" :sortable="!!(f.list && f.list.sortable)" :style="f.list && f.list.width ? { width: f.list.width + 'px' } : undefined"
+                :header-class="['c-x', f.t === 'number' ? 'c-num' : '']" :body-class="['c-x', f.t === 'number' ? 'c-num num' : '']"
+              ><template #body="{ data: r }"><CellValue :field="f" :value="r[f.k]" /></template></Column>
+              <Column v-if="cfg.toggleField" :header="toggleName" header-class="c-tg" body-class="c-tg">
+                <template #body="{ data: r }">
+                  <span v-tooltip.top="tip(r.translated ? '' : t('collections.cl_translate_first_title'))" class="cl-tgw">
+                    <ToggleSwitch :model-value="!!toggleVal[r.id]" :input-id="'tg-' + r.id" :disabled="!r.translated || !canEdit" :aria-label="`${toggleName}: ${titleOf(cfg, r)}`" @update:model-value="(v) => toggle(r, v)" />
+                  </span>
+                </template>
+              </Column>
+              <Column :field="!MULTI ? 'status' : undefined" :header="MULTI ? t('collections.cl_col_languages') : t('collections.cl_col_status')" :sortable="!MULTI" :body-class="MULTI ? 'c-lg' : ''">
+                <template #body="{ data: r }">
+                  <LangChips v-if="MULTI" :cfg="cfg" :row="r" :compact="app.languages.list.length > 2" /><StatusChip v-else v-bind="statusOf(cfg, r)" /><Tag v-if="awaitingOf(r)" class="cl-wait" severity="warn" :value="t('collections.awaiting')" />
+                </template>
+              </Column>
+              <Column field="updatedAt" :header="t('collections.cl_col_updated')" sortable header-class="c-up" body-class="muted num c-up">
+                <template #body="{ data: r }">{{ r.translated ? fmtUpdated(r.updatedAt) : '—' }}</template>
+              </Column>
+              <Column header-class="c-ac" body-class="c-ac">
+                <template #header><span class="sr">{{ t('collections.cl_col_actions') }}</span></template>
+                <template #body="{ data: r }">
+                  <Button
+                    class="cl-more" variant="text" severity="secondary" size="small" :aria-label="t('collections.cl_actions_of', { title: titleOf(cfg, r) })" aria-haspopup="menu" :aria-expanded="isOpenFor(r)"
+                    @click.stop="openMenu(r, $event)"
+                  ><template #icon><Icon name="more" /></template></Button>
+                </template>
+              </Column>
+              <template #card="{ data: r }">
+                <div :class="['cl-pc', { 'cl-off': !r.translated, 'cl-picked': selected.has(r.id) }]" @click="onRow($event, r)">
+                  <Checkbox
+                    v-if="hasBulk" class="cl-pc-ck" binary :model-value="selected.has(r.id)" :input-id="'pk-' + r.id" :aria-label="t('collections.cl_select_one', { title: titleOf(cfg, r) })"
+                    @update:model-value="tick(r.id, $event)"
+                  />
+                  <div class="cl-pc-main">
+                    <img v-if="thumbOf(r)" class="thumb" :src="thumbUrl(thumbOf(r).src)" alt="" :style="{ objectFit: L.fit, background: '#fff' }">
+                    <Avatar v-else-if="cfg.thumbField" shape="square" class="thumb cl-nophoto"><Icon name="image" size="s16" /></Avatar>
+                    <div class="cl-pc-t">
+                      <router-link class="t-title cl-link" :to="openPath(r)">{{ titleOf(cfg, r) }}</router-link>
+                      <div v-if="subLine(r)" class="url cl-sub">{{ subLine(r) }}</div>
+                    </div>
+                  </div>
+                  <div v-for="f in columns" :key="f.k" class="cl-pc-f"><span class="cl-pc-l">{{ f.label }}:</span> <CellValue :field="f" :value="r[f.k]" /></div>
+                  <div v-if="cfg.toggleField" class="cl-pc-f">
+                    <span class="cl-pc-l">{{ toggleName }}:</span>
+                    <ToggleSwitch :model-value="!!toggleVal[r.id]" :input-id="'ptg-' + r.id" :disabled="!r.translated || !canEdit" :aria-label="`${toggleName}: ${titleOf(cfg, r)}`" @update:model-value="(v) => toggle(r, v)" />
+                    <span v-if="!r.translated" class="muted cl-pc-n">{{ t('collections.cl_translate_first_title') }}</span>
+                  </div>
+                  <div class="cl-pc-s"><LangChips v-if="MULTI" :cfg="cfg" :row="r" :compact="app.languages.list.length > 2" /><StatusChip v-else v-bind="statusOf(cfg, r)" /><Tag v-if="awaitingOf(r)" class="cl-wait" severity="warn" :value="t('collections.awaiting')" /></div>
+                  <div class="cl-pc-f muted num"><span class="cl-pc-l">{{ t('collections.cl_col_updated') }}:</span> {{ r.translated ? fmtUpdated(r.updatedAt) : '—' }}</div>
+                  <Button
+                    class="cl-pc-more cl-more" variant="text" severity="secondary" :aria-label="t('collections.cl_actions_of', { title: titleOf(cfg, r) })" aria-haspopup="menu" :aria-expanded="isOpenFor(r)"
+                    @click.stop="openMenu(r, $event)"
+                  ><template #icon><Icon name="more" /></template></Button>
+                </div>
+              </template>
+            </AdaptiveTable>
 
-        <!-- cards (in the reorder mode: draggable, numbered, with «Раньше» / «Позже»; the cards stop being links) -->
-        <div
-          v-else ref="gridEl" :class="['cardgrid', { 'cl-busy': refreshing }]" :role="reorder.on ? 'list' : null" :aria-label="reorder.on ? t('collections.cl_order_label', { title: cfg.title }) : null"
-          @dragover="onGridOver" @dragleave="onGridLeave" @drop="onGridDrop"
-        >
-          <div
-            v-for="(r, i) in cards" :key="r.id" :data-id="r.id" :role="reorder.on ? 'listitem' : null" :draggable="reorder.on ? 'true' : null"
-            :class="['cl-slot', { dragging: reorder.dragId === r.id, 'over-b': reorder.overId === r.id && !reorder.after, 'over-a': reorder.overId === r.id && reorder.after }]"
-            @dragstart="onDragStart($event, r)" @dragend="onDragEnd" @dragover="onSlotOver($event, r)"
-          >
-            <div :class="['amb cl-card', { 'cl-rcard': reorder.on, 'cl-off': !r.translated, 'cl-picked': selected.has(r.id) }]">
-              <span v-if="reorder.on" class="cl-pos" aria-hidden="true">{{ i + 1 }}</span>
-              <label v-else-if="hasBulk" class="cl-ckl cl-cksel"><input type="checkbox" :checked="selected.has(r.id)" :aria-label="t('collections.cl_select_one', { title: titleOf(cfg, r) })" @change="tick(r.id, $event.target.checked)"></label>
-              <img v-if="thumbOf(r)" :src="thumbUrl(thumbOf(r).src, PREVIEW)" alt="" draggable="false" :class="{ logo: L.fit === 'contain' }">
-              <span v-else class="cl-cph" :class="{ logo: L.fit === 'contain' }"><Icon name="image" size="s20" /></span>
-              <span class="bd">
-                <router-link v-if="!reorder.on" class="cl-cname" :to="openPath(r)"><b>{{ titleOf(cfg, r) }}</b></router-link>
-                <b v-else>{{ titleOf(cfg, r) }}</b>
-                <p v-if="subLine(r)" class="cl-clip">{{ subLine(r) }}</p>
-                <span class="so">
-                  <LangChips v-if="MULTI" :cfg="cfg" :row="r" compact :interactive="!reorder.on" />
-                  <StatusChip v-else v-bind="statusOf(cfg, r)" />
-                  <span v-if="awaitingOf(r)" class="chip warn">{{ t('collections.awaiting') }}</span>
-                  <template v-if="Array.isArray(r.soc)">
-                    <span v-for="s in r.soc" :key="s._id" class="so-c"><Icon name="link" size="s14" />{{ s.net }}</span>
-                  </template>
-                </span>
-              </span>
-              <button v-if="!reorder.on" type="button" class="btn icon sm cl-cmore" :aria-label="t('collections.cl_actions_of', { title: titleOf(cfg, r) })" aria-haspopup="menu" :aria-expanded="menu.open && menu.row && menu.row.id === r.id" @click.stop="openMenu(r, $event)"><Icon name="more" /></button>
-              <span v-else class="cl-rmv">
-                <span class="cl-grip" aria-hidden="true"><Icon name="grip" size="s20" />{{ t('collections.cl_drag') }}</span>
-                <button type="button" class="btn ghost icon sm" data-act="earlier" :title="t('collections.cl_earlier')" :aria-label="t('collections.cl_earlier_of', { title: titleOf(cfg, r) })" :disabled="i === 0 || reorder.saving" @click="step(r, -1)"><Icon name="chevL" size="s16" /></button>
-                <button type="button" class="btn ghost icon sm" data-act="later" :title="t('collections.cl_later')" :aria-label="t('collections.cl_later_of', { title: titleOf(cfg, r) })" :disabled="i === cards.length - 1 || reorder.saving" @click="step(r, 1)"><Icon name="chevR" size="s16" /></button>
-              </span>
-            </div>
-          </div>
-        </div>
+            <!-- cards (in the reorder mode: numbered, a handle on every card; the cards stop being links) -->
+            <DataView v-else :value="cards" data-key="id" layout="grid" :class="{ 'cl-busy': refreshing }">
+              <template #grid="{ items }">
+                <div ref="gridEl" class="cardgrid" :role="reorder.on ? 'list' : null" :aria-label="reorder.on ? t('collections.cl_order_label', { title: cfg.title }) : null">
+                  <div
+                    v-for="(r, i) in items" :key="r.id" :ref="reorder.on ? sorter.setItemRef(r.id) : null" :data-id="r.id" :role="reorder.on ? 'listitem' : null"
+                    :class="['cl-slot', { dragging: reorder.on && sorter.dragKey.value === r.id }]"
+                  >
+                    <Card :class="['cl-card', { 'cl-rcard': reorder.on, 'cl-off': !r.translated, 'cl-picked': selected.has(r.id) }]">
+                      <template #header>
+                        <Tag v-if="reorder.on" class="cl-pos" rounded :value="String(i + 1)" aria-hidden="true" />
+                        <Checkbox
+                          v-else-if="hasBulk" class="cl-cksel" binary :model-value="selected.has(r.id)" :input-id="'ck-' + r.id" :aria-label="t('collections.cl_select_one', { title: titleOf(cfg, r) })"
+                          @update:model-value="tick(r.id, $event)"
+                        />
+                        <img v-if="thumbOf(r)" :src="thumbUrl(thumbOf(r).src, PREVIEW)" alt="" draggable="false" :class="{ logo: L.fit === 'contain' }">
+                        <span v-else class="cl-cph" :class="{ logo: L.fit === 'contain' }"><Icon name="image" size="s20" /></span>
+                        <Button
+                          v-if="!reorder.on" class="cl-cmore" variant="text" severity="secondary" size="small" :aria-label="t('collections.cl_actions_of', { title: titleOf(cfg, r) })" aria-haspopup="menu" :aria-expanded="isOpenFor(r)"
+                          @click.stop="openMenu(r, $event)"
+                        ><template #icon><Icon name="more" /></template></Button>
+                      </template>
+                      <template #content>
+                        <span class="cl-bd">
+                          <router-link v-if="!reorder.on" class="cl-cname" :to="openPath(r)"><b>{{ titleOf(cfg, r) }}</b></router-link>
+                          <b v-else>{{ titleOf(cfg, r) }}</b>
+                          <p v-if="subLine(r)" class="cl-clip">{{ subLine(r) }}</p>
+                          <span class="cl-so">
+                            <LangChips v-if="MULTI" :cfg="cfg" :row="r" compact :interactive="!reorder.on" />
+                            <StatusChip v-else v-bind="statusOf(cfg, r)" />
+                            <Tag v-if="awaitingOf(r)" severity="warn" :value="t('collections.awaiting')" />
+                            <template v-if="Array.isArray(r.soc)">
+                              <Tag v-for="s in r.soc" :key="s._id" class="cl-soc" severity="secondary"><Icon name="link" size="s14" />{{ s.net }}</Tag>
+                            </template>
+                          </span>
+                        </span>
+                      </template>
+                      <template v-if="reorder.on" #footer>
+                        <span class="cl-rmv">
+                          <span class="cl-grip" aria-hidden="true"><Icon name="grip" size="s20" />{{ t('collections.cl_drag') }}</span>
+                          <Button class="cl-handle" variant="text" severity="secondary" size="small" :disabled="reorder.saving" v-bind="sorter.handleProps(r)"><template #icon><Icon name="grip" size="s20" /></template></Button>
+                        </span>
+                      </template>
+                    </Card>
+                  </div>
+                </div>
+              </template>
+            </DataView>
+          </template>
 
+          <ListPager v-if="!reorder.on && rows.length && !wide" v-model:page="page" v-model:per-page="perPage" :total="total" />
         </template>
-
-        <ListPager v-if="!reorder.on && rows.length && !wide" v-model:page="page" v-model:per-page="perPage" :total="total" />
       </template>
-    </div>
+    </Card>
 
-    <Popover :open="menu.open" :anchor="menu.anchor" align="right" :width="230" @update:open="closeMenu">
-      <button type="button" class="mi" @click="act(open)"><Icon :name="!canEdit ? 'eye' : menu.row && !menu.row.translated ? 'globe' : 'edit'" size="s16" />{{ !canEdit ? t('collections.cl_menu_view') : menu.row && !menu.row.translated ? t('collections.cl_menu_add_translation') : t('collections.cl_menu_open') }}</button>
-      <button v-if="canEdit" type="button" class="mi" @click="act(duplicate)"><Icon name="copy" size="s16" />{{ t('collections.cl_menu_duplicate') }}</button>
-      <template v-if="rowActions.length">
-        <hr>
-        <button v-for="a in rowActions" :key="a.key" type="button" :class="['mi', { danger: a.danger }]" @click="runRow(a)"><Icon :name="iconOf(a) || 'chevR'" size="s16" />{{ a.label }}</button>
-      </template>
-      <hr v-if="canDelete">
-      <button v-if="canDelete" type="button" class="mi danger" @click="act(remove)"><Icon name="trash" size="s16" />{{ t('collections.delete') }}</button>
-    </Popover>
+    <ActionMenu ref="rowMenu" :model="menuItems" :label="menu.row ? t('collections.cl_actions_of', { title: titleOf(cfg, menu.row) }) : ''" @show="menu.open = true" @hide="menu.open = false" />
 
     <ActionDialog :actions="actions" />
   </div>
 </template>
 
 <style scoped>
+.cl-sheet :deep(.p-card-body) { padding: 0; }
 .cl-sheet { overflow: hidden; }
 .cl-wait { margin-left: 6px; }
 .cl-add { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
@@ -825,9 +891,9 @@ const runRow = (a) => { const r = menu.value.row; menu.value.open = false; if (r
 .cl-k.chg i { background: var(--mag); }
 .cl-k.off i { background: transparent; box-shadow: inset 0 0 0 1.5px var(--ctl); }
 .cl-pad { padding: 18px 22px; }
+.cl-warn { margin: 12px 14px; }
 .cl-tree { padding: 14px; }
-.cl-treenote { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 12px; max-width: 78ch; font-size: var(--t-sm); line-height: 1.45; color: var(--ink-2); }
-.cl-treenote .ic { flex: none; margin-top: 2px; color: var(--brand-text); }
+.cl-treenote { margin: 0 0 12px; max-width: 78ch; font-size: var(--t-sm); line-height: 1.45; color: var(--ink-2); }
 .cl-tn { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .cl-tn .cl-link { font-weight: 600; }
 .cl-tsub { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-sm); }
@@ -835,130 +901,120 @@ const runRow = (a) => { const r = menu.value.row; menu.value.open = false; if (r
 .cl-ts { margin-left: auto; flex: none; }
 .kb-t { font-weight: 600; white-space: normal; }
 .kb-s { margin-top: 6px; }
-.cl-t .c-th { width: 70px; }
-.cl-t .c-ac { width: 56px; text-align: right; }
-.cl-t .c-tg { width: 120px; }
-.cl-t th.c-tg { white-space: nowrap; }
-.cl-t .c-up { white-space: nowrap; width: 170px; }
-.cl-t .c-name { max-width: 0; width: 46%; }
-.cl-t .c-lg { white-space: nowrap; }
-.cl-t .c-lg :deep(.lcs) { flex-wrap: nowrap; }
+.cl-t :deep(.c-th) { width: 70px; }
+.cl-t :deep(.c-ac) { width: 56px; text-align: right; }
+.cl-t :deep(.c-tg) { width: 120px; }
+.cl-t :deep(th.c-tg) { white-space: nowrap; }
+.cl-t :deep(.c-up) { white-space: nowrap; width: 170px; }
+.cl-t :deep(.c-name) { max-width: 0; width: 46%; }
+.cl-t :deep(.c-lg) { white-space: nowrap; }
+.cl-t :deep(.c-lg .lcs) { flex-wrap: nowrap; }
 .cl-link { color: var(--ink); text-decoration: none; display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 .cl-link:hover { color: var(--brand-text); text-decoration: underline; }
 .cl-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cl-t .thumb { width: 48px; height: 48px; display: block; }
-.cl-nophoto { display: grid; place-items: center; color: var(--ink-3); }
-.cl-more, .cl-cmore { color: var(--ink-2); }
-.cl-more :deep(.ic), .cl-cmore :deep(.ic) { stroke-width: 3.2; }
-.cl-more:hover, .cl-more[aria-expanded="true"] { color: var(--brand-text); }
+.cl-t .thumb { width: 48px; height: 48px; display: block; border-radius: 5px; }
+.cl-nophoto { display: grid; place-items: center; color: var(--ink-3); background: var(--hair-2); }
+.cl-more { color: var(--ink-2); }
+.cl-more[aria-expanded="true"] { color: var(--brand-text); }
 
 /* cards: the whole card opens the record (stretched link), the menu button sits above it */
-.cl-card { position: relative; }
+.cl-card { position: relative; flex: 1; min-width: 0; overflow: hidden; }
 .cl-card:focus-within { box-shadow: var(--sh-2); border-color: var(--ctl); }
+.cl-card:hover { box-shadow: var(--sh-2); border-color: var(--ctl); }
+.cl-card :deep(.p-card-body) { padding: 0; }
+.cl-card :deep(.p-card-header img) { width: 100%; aspect-ratio: 4/3; object-fit: cover; object-position: top; display: block; background: var(--hair-2); }
 .cl-cname { color: var(--ink); text-decoration: none; }
 .cl-cname::after { content: ""; position: absolute; inset: 0; }
 .cl-cname:hover b { color: var(--brand-text); }
-.cl-card img.logo { object-fit: contain; background: #fff; padding: 18px; aspect-ratio: 16/9; }
+.cl-card :deep(.p-card-header img.logo) { object-fit: contain; background: #fff; padding: 18px; aspect-ratio: 16/9; }
 .cl-cph { aspect-ratio: 4/3; display: grid; place-items: center; background: var(--hair-2); color: var(--ink-3); }
 .cl-cph.logo { aspect-ratio: 16/9; }
+.cl-bd { padding: 11px 12px 12px; display: flex; flex-direction: column; gap: 6px; }
+.cl-bd b { font-weight: 620; line-height: 1.25; }
+.cl-bd p { font-size: var(--t-sm); color: var(--ink-2); line-height: 1.4; margin: 0; }
+.cl-so { display: flex; gap: 6px; flex-wrap: wrap; margin-top: auto; padding-top: 4px; align-items: center; }
 .cl-clip { display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.cl-cmore { position: absolute; top: 8px; right: 8px; z-index: 1; background: rgba(255,255,255,.92); }
-.cl-card .so { align-items: center; }
+.cl-cmore.p-button { position: absolute; top: 8px; right: 8px; z-index: 1; background: rgba(255,255,255,.92); }
 
-/* the grid item is the slot: it carries the drop mark, which has to stay outside the card (the card clips its content) */
+/* the grid item is the slot: it keeps the card in the grid cell */
 .cl-slot { position: relative; display: flex; }
-.cl-slot > .cl-card { flex: 1; min-width: 0; }
 
-/* reorder mode */
-.cl-rbar { position: sticky; top: 12px; z-index: 5; display: flex; align-items: center; gap: 10px; margin-bottom: 16px; padding: 10px 12px 10px 16px; background: var(--cy-50); border: 1px solid var(--cy-200); border-radius: var(--r-lg); color: var(--cy-dd); box-shadow: var(--sh-2); }
-.cl-rbar p { flex: 1; font-weight: 550; line-height: 1.35; }
-.cl-rcard { cursor: grab; user-select: none; -webkit-user-select: none; }
+/* reorder mode: the handle moves the card (mouse, finger, keyboard on it) */
+.cl-rbar { position: sticky; top: 12px; z-index: 5; margin-bottom: 16px; padding: 10px 12px 10px 16px; background: var(--cy-50); border: 1px solid var(--cy-200); border-radius: var(--r-lg); color: var(--cy-dd); box-shadow: var(--sh-2); gap: 10px; flex-wrap: nowrap; }
+.cl-rbar :deep(.p-toolbar-start) { flex: 1; gap: 10px; min-width: 0; }
+.cl-rbar :deep(.p-toolbar-end) { gap: 8px; }
+.cl-rbar p { font-weight: 550; line-height: 1.35; margin: 0; }
+.cl-rcard { user-select: none; -webkit-user-select: none; }
 .cl-rcard:hover { border-color: var(--cy); }
 .cl-slot.dragging .cl-card { opacity: .4; }
-.cl-slot.over-b::before, .cl-slot.over-a::after { content: ""; position: absolute; top: -4px; bottom: -4px; width: 4px; border-radius: 2px; background: var(--cy); z-index: 3; pointer-events: none; }
-.cl-slot.over-b::before { left: -9px; }
-.cl-slot.over-a::after { right: -9px; }
-.cl-pos { position: absolute; top: 8px; left: 8px; z-index: 1; min-width: 28px; height: 28px; padding: 0 8px; border-radius: 14px; display: grid; place-items: center; background: var(--cy); color: var(--brand-ink); font-size: var(--t-sm); font-weight: 650; font-variant-numeric: tabular-nums; box-shadow: 0 0 0 2px #fff; }
+.cl-pos.p-tag { position: absolute; top: 8px; left: 8px; z-index: 1; min-width: 28px; height: 28px; background: var(--cy); color: var(--brand-ink); font-size: var(--t-sm); font-weight: 650; font-variant-numeric: tabular-nums; box-shadow: 0 0 0 2px #fff; justify-content: center; }
 .cl-rmv { display: flex; align-items: center; gap: 2px; padding: 6px 8px 6px 12px; border-top: 1px solid var(--hair-2); background: var(--sheet-2); }
 .cl-grip { display: inline-flex; align-items: center; gap: 4px; margin-right: auto; color: var(--ink-3); font-size: var(--t-xs); font-weight: 560; }
-.cl-rmv .btn { cursor: pointer; }
-/* the shared spinner is white (for primary buttons); on the white «Изменить порядок» it needs the grey/cyan one */
-.page-h .btn.loading:not(.primary)::after { border-color: var(--hair); border-top-color: var(--cy); }
+.cl-handle.p-button { cursor: grab; touch-action: none; }
 
 /* search + filters */
-.cl-bar { align-items: flex-end; }
-.cl-bar .search { flex: none; width: 240px; }
-.cl-bar .search input { height: 32px; font-size: var(--t-sm); }
+.cl-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; padding: 12px 14px; border-bottom: 1px solid var(--hair); }
+.cl-qsearch { width: 240px; flex: none; }
 .cl-qi { display: flex; flex-direction: column; gap: 3px; }
 .lf-l { font-size: var(--t-xs); font-weight: 580; color: var(--ink-2); line-height: 1.2; }
-.cl-sortsel { width: auto; height: 32px; min-width: 170px; font-size: var(--t-sm); }
+.cl-sortbox.p-select { width: auto; min-width: 170px; }
 .cl-reset { align-self: flex-end; }
-.cl-bar .grow { align-self: center; }
-.cl-views { width: auto; align-self: flex-end; background: var(--hair-2); }
-.cl-views button { color: var(--ink-2); height: 28px; padding: 0 12px; }
-.cl-views button:hover { color: var(--ink); }
-.cl-views button[aria-pressed=true] { background: #fff; color: var(--brand-text); box-shadow: var(--sh-1); }
+.cl-bar .grow { align-self: center; margin-left: auto; color: var(--ink-2); font-size: var(--t-sm); }
+.cl-viewbox { align-self: flex-end; }
 .cl-busy { opacity: .6; transition: opacity var(--dur); pointer-events: none; }
+.cl-t :deep(.c-x) { white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+.cl-t :deep(.c-num) { text-align: right; }
+.cl-t :deep(.c-ck) { width: 44px; padding-right: 0; }
+.cl-picked, .cl-t :deep(tr.cl-picked) { background: var(--cy-50); }
+.cl-t :deep(tr.click) { cursor: pointer; }
+.cl-tgw { display: inline-flex; }
+.cl-cksel.p-checkbox { position: absolute; top: 8px; left: 8px; z-index: 2; background: rgba(255,255,255,.92); border-radius: 6px; }
 
-/* sortable column headers */
-.cl-t th .th-s { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; font: inherit; color: inherit; letter-spacing: inherit; }
-.cl-t th .th-s:hover { color: var(--brand-text); }
-.th-i { width: 8px; height: 10px; position: relative; flex: none; opacity: .35; }
-.th-i::before, .th-i::after { content: ""; position: absolute; left: 0; border: 4px solid transparent; }
-.th-i::before { top: -2px; border-bottom: 4px solid currentColor; border-top: 0; }
-.th-i::after { bottom: -2px; border-top: 4px solid currentColor; border-bottom: 0; }
-.th-i.asc, .th-i.desc { opacity: 1; color: var(--brand-text); }
-.th-i.asc::after, .th-i.desc::before { display: none; }
-.cl-t .c-x { white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
-.cl-t .c-num { text-align: right; }
-.cl-t .c-ck { width: 44px; padding-right: 0; }
-.cl-tw { overflow-x: auto; }
-
-/* ticks and the bar of ticked rows */
-.cl-ckl { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; cursor: pointer; }
-.cl-ckl input { width: 16px; height: 16px; accent-color: var(--cy); margin: 0; cursor: pointer; }
-.cl-picked, .cl-t tr.cl-picked { background: var(--cy-50); }
-.cl-sel { position: sticky; top: 12px; z-index: 5; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; padding: 8px 12px; background: var(--cy-50); border: 1px solid var(--cy-200); border-radius: var(--r-lg); color: var(--cy-dd); box-shadow: var(--sh-2); }
+/* the table of cards on a phone */
+.cl-pc { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 2px 44px 2px 0; cursor: pointer; }
+.cl-pc:has(.cl-pc-ck) { padding-left: 40px; }
+.cl-pc-ck { position: absolute; top: 0; left: 0; }
+.cl-pc-main { display: flex; gap: 10px; align-items: center; }
+.cl-pc-t { min-width: 0; }
+.cl-pc-f { font-size: var(--t-sm); color: var(--ink-2); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.cl-pc-l { color: var(--ink-3); }
+.cl-pc-s { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.cl-pc-more { position: absolute; top: -4px; right: -6px; }
+.cl-sel { position: sticky; top: 12px; z-index: 5; margin-bottom: 12px; padding: 8px 12px; background: var(--cy-50); border: 1px solid var(--cy-200); border-radius: var(--r-lg); color: var(--cy-dd); box-shadow: var(--sh-2); gap: 8px; flex-wrap: wrap; }
+.cl-sel :deep(.p-toolbar-end) { flex-wrap: wrap; gap: 8px; margin-left: auto; }
 .cl-sel b { margin-right: 6px; }
 .cl-sel-x { margin-left: auto; }
-.cl-cksel { position: absolute; top: 8px; left: 8px; z-index: 2; background: rgba(255,255,255,.92); border-radius: 6px; }
 
 /* phone */
 @media (max-width: 767px) {
-  .cl-t .c-name { max-width: none; width: auto; }
-  .cl-t .c-th, .cl-t .c-tg, .cl-t .c-up, .cl-t .c-ac, .cl-t .c-ck { width: auto; }
-  .cl-t .c-x { max-width: none; white-space: normal; }
-  .cl-t .c-lg { white-space: normal; }
-  .cl-t .c-lg :deep(.lcs) { flex-wrap: wrap; }
+  .page-h .actions { width: 100%; gap: 8px; }
+  .page-h .actions .p-button { flex: 1 1 auto; }
+  .cl-add { flex: 1 1 100%; align-items: stretch; order: -1; }
+  .cl-addnote { max-width: none; text-align: left; }
   .cl-link { white-space: normal; }
   .cl-t .thumb { width: 56px; height: 56px; }
-  .cl-bar { align-items: stretch; }
-  .cl-bar .cl-qi { flex: 1 1 100%; }
-  .cl-bar .search { width: 100%; }
-  .cl-bar .search input { height: 44px; font-size: 16px; }
-  .cl-bar .cl-views { align-self: stretch; flex: 1 1 100%; width: auto; }
-  .cl-bar .cl-views button { flex: 1; height: 44px; }
-  .cl-bar .cl-reset, .cl-bar .grow { align-self: center; }
+  .cl-bar { align-items: stretch; padding: 12px; }
+  .cl-bar .cl-qsearch { flex: 1 1 100%; width: auto; }
+  .cl-bar .cl-viewbox { align-self: stretch; flex: 1 1 100%; width: auto; display: flex; }
+  .cl-bar .cl-viewbox :deep(.p-togglebutton) { flex: 1; }
   .cl-bar .cl-reset { display: none; } /* the sheet has «Сбросить» */
   .cl-bar .grow { flex: 1 1 100%; margin-left: 0; }
-  .cl-sortsel { min-width: 0; width: 100%; height: 44px; font-size: 16px; }
-  .cl-add { flex: 1 1 100%; align-items: stretch; }
-  .cl-addnote { max-width: none; text-align: left; }
+  .cl-sortbox.p-select { min-width: 0; width: 100%; }
   .cl-key { padding: 8px 12px; }
   .cardgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 12px; }
-  .cl-card .bd { padding: 9px 10px 10px; }
-  .cl-ckl { width: 44px; height: 44px; }
-  .cl-ckl input { width: 20px; height: 20px; }
-  .cl-cksel { top: 2px; left: 2px; }
-  .cl-cmore { top: 4px; right: 4px; }
+  .cl-bd { padding: 9px 10px 10px; }
+  .cl-cksel.p-checkbox { top: 2px; left: 2px; }
+  .cl-cmore.p-button { top: 4px; right: 4px; }
   /* the ticked rows: a bar at the bottom edge, in reach of the thumb */
   .cl-sel { position: fixed; z-index: 120; left: 12px; right: 12px; top: auto; bottom: calc(14px + env(safe-area-inset-bottom)); margin: 0; padding: 10px 12px; box-shadow: var(--sh-3); }
-  .cl-sel b { flex: 1 1 100%; }
-  .cl-sel .btn { flex: 1 1 auto; }
+  .cl-sel :deep(.p-toolbar-start) { flex: 1 1 100%; }
+  .cl-sel :deep(.p-toolbar-end) { margin-left: 0; width: 100%; }
+  .cl-sel :deep(.p-button) { flex: 1 1 auto; }
   .cl-sel-x { margin-left: 0; }
   .cl-rbar { top: calc(60px + env(safe-area-inset-top)); flex-wrap: wrap; padding: 10px 12px; }
-  .cl-rbar p { flex: 1 1 100%; }
-  .cl-rbar .btn { flex: 1 1 auto; }
+  .cl-rbar :deep(.p-toolbar-start) { flex: 1 1 100%; }
+  .cl-rbar :deep(.p-toolbar-end) { width: 100%; }
+  .cl-rbar :deep(.p-button) { flex: 1 1 auto; }
   .cl-rmv { padding: 4px 6px 4px 10px; }
   .cl-tree { padding: 10px; }
   .cl-tn { flex-wrap: wrap; gap: 2px 8px; }

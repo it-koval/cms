@@ -160,5 +160,18 @@
     .rep:is(.tpl,.dup)>.p-accordion>.rep-i>.rep-h .rep-tx{flex:1 1 0;min-height:44px}
     .rep:is(.tpl,.dup)>.p-accordion>.rep-i>.rep-h .acts{flex:0 0 100%;justify-content:flex-end}
   }
-}
 
+  /* Э5: collections, requests, «Сегодня», history, notifications, trash, health */
+  /* a struck-through Tag: the work status «Спам» (workTag.js) */
+  .p-tag.line-through{text-decoration:line-through;text-decoration-thickness:1px}
+  /* the bell on the rail and in the top bar: the Button is a pill on the colour of the rail, the Badge sits in its corner (NotificationBell) */
+  .bell.p-button{background:color-mix(in srgb,var(--brand-ink) 10%,transparent);color:var(--brand-ink);border:0}
+  .bell.p-button:hover,.bell.p-button:focus-visible{background:color-mix(in srgb,var(--brand-ink) 20%,transparent);color:var(--brand-ink)}
+  .itk-bell-n.p-badge{position:absolute;top:-5px;right:-5px;min-width:18px;height:18px;padding:0 5px;background:var(--mag);color:var(--accent-ink);font-size:11px;font-weight:700;font-variant-numeric:tabular-nums;box-shadow:0 0 0 2px var(--cy)}
+  .appbar .itk-bell-n.p-badge{top:2px;right:0}
+  /* the publish popover of a record and of the matrix (PublishPopover): a Popover from 768 px, the sheet takes the width of the phone */
+  .p-popover.cl-pubpop{width:380px}
+  .p-popover.cl-pubpop.cl-pubpop-lang{width:440px}
+  .p-popover.cl-pubpop .p-popover-content{padding:0}
+  .p-drawer.itk-sheet.cl-pubpop .p-drawer-content{padding:0 0 4px}
+}
