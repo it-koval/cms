@@ -10,6 +10,10 @@ describe('the contract version', () => {
   it('is a semver', () => {
     expect(ITK_VERSION).toMatch(/^\d+\.\d+\.\d+$/)
   })
+
+  it('is 2.0.0', () => {
+    expect(ITK_VERSION).toBe('2.0.0')
+  })
 })
 
 describe('registerPlugin', () => {

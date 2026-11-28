@@ -3,7 +3,13 @@
 // `pages` are the pages that have a version in the menu's language ({ value: address, label: title, draft }); `flag` is the amber warning
 // of a link to a page that is not on the site in that language (draft or missing): it never blocks saving.
 import { computed } from 'vue'
+import Button from 'primevue/button'
+import InputText from 'primevue/inputtext'
+import Message from 'primevue/message'
+import Select from 'primevue/select'
+import SelectButton from 'primevue/selectbutton'
 import Icon from '@/components/ui/Icon.vue'
+import { tip } from '@/primevue/tip.js'
 import { itemError } from './menuModel.js'
 import { t } from '@/i18n/index.js'
 
@@ -28,46 +34,59 @@ const pageOpts = computed(() => {
   return link.value.page && !list.some((p) => p.value === link.value.page) ? [...list, { value: link.value.page, label: t('settings.page_missing_option', { page: link.value.page }) }] : list
 })
 const setLink = (patch) => emit('patch', { link: { ...link.value, ...patch } })
+const KINDS = computed(() => [{ value: 'page', label: t('settings.menu_kind_page') }, { value: 'url', label: t('settings.menu_kind_url') }])
+// SelectButton turns a click on the chosen kind into `null`, Select announces the same page again as a change: neither is a new value
+const pickKind = (v) => { if (v != null && v !== link.value.kind) setLink({ kind: v }) }
+const pickPage = (v) => { if (v != null && v !== link.value.page) setLink({ page: v }) }
+const pagePlaceholder = computed(() => (pageOpts.value.length ? t('settings.menu_choose_page') : props.noPagesText))
 </script>
-
 <template>
   <div :class="['mr', { child, bad: !!error, flagged: !!flag && !error }]">
     <div class="mr-main">
       <span class="mr-mv">
-        <button type="button" class="btn ghost icon sm" :aria-label="t('settings.move_up', { label: item.label })" :disabled="!canUp" @click="emit('up')"><Icon name="up" size="s14" /></button>
-        <button type="button" class="btn ghost icon sm" :aria-label="t('settings.move_down', { label: item.label })" :disabled="!canDown" @click="emit('down')"><Icon name="down" size="s14" /></button>
+        <Button type="button" variant="text" severity="secondary" size="small" :aria-label="t('settings.move_up', { label: item.label })" :disabled="!canUp" @click="emit('up')">
+          <template #icon="slot"><Icon :class="slot.class" name="up" size="s14" /></template>
+        </Button>
+        <Button type="button" variant="text" severity="secondary" size="small" :aria-label="t('settings.move_down', { label: item.label })" :disabled="!canDown" @click="emit('down')">
+          <template #icon="slot"><Icon :class="slot.class" name="down" size="s14" /></template>
+        </Button>
       </span>
       <div class="mr-f mr-name">
         <label class="sr" :for="idBase + '-l'">{{ t('settings.menu_item_name') }}</label>
-        <input :id="idBase + '-l'" type="text" :value="item.label" maxlength="30" :placeholder="t('settings.menu_item_name')" autocomplete="off" :aria-invalid="error && !item.label.trim() ? 'true' : undefined" @input="emit('patch', { label: $event.target.value })">
+        <InputText :id="idBase + '-l'" type="text" :model-value="item.label" maxlength="30" :placeholder="t('settings.menu_item_name')" autocomplete="off" fluid :invalid="!!error && !item.label.trim()" :aria-invalid="error && !item.label.trim() ? 'true' : undefined" @update:model-value="emit('patch', { label: $event ?? '' })" />
       </div>
       <div class="mr-f mr-kind">
-        <label class="sr" :for="idBase + '-k'">{{ t('settings.menu_link_kind') }}</label>
-        <select :id="idBase + '-k'" :value="link.kind" @change="setLink({ kind: $event.target.value })">
-          <option value="page">{{ t('settings.menu_kind_page') }}</option>
-          <option value="url">{{ t('settings.menu_kind_url') }}</option>
-        </select>
+        <span :id="idBase + '-k'" class="sr">{{ t('settings.menu_link_kind') }}</span>
+        <SelectButton :model-value="link.kind" :options="KINDS" option-label="label" option-value="value" :allow-empty="false" :aria-labelledby="idBase + '-k'" @update:model-value="pickKind" />
       </div>
       <div class="mr-f mr-to">
         <template v-if="link.kind === 'page'">
-          <label class="sr" :for="idBase + '-p'">{{ t('settings.menu_page') }}</label>
-          <select :id="idBase + '-p'" :value="link.page" :aria-invalid="flag ? 'true' : undefined" @change="setLink({ page: $event.target.value })">
-            <option v-if="!link.page" value="">{{ pageOpts.length ? t('settings.menu_choose_page') : noPagesText }}</option>
-            <option v-for="p in pageOpts" :key="p.value" :value="p.value">{{ p.label }}</option>
-          </select>
+          <label :id="idBase + '-p_l'" class="sr" :for="idBase + '-p'">{{ t('settings.menu_page') }}</label>
+          <Select
+            :label-id="idBase + '-p'" :aria-labelledby="idBase + '-p_l'" :model-value="link.page || null" :options="pageOpts" option-label="label" option-value="value" :placeholder="pagePlaceholder"
+            filter append-to="body" scroll-height="50vh" fluid :invalid="!!flag" @update:model-value="pickPage"
+          />
         </template>
         <template v-else>
           <label class="sr" :for="idBase + '-u'">{{ t('settings.menu_address') }}</label>
-          <input :id="idBase + '-u'" type="text" :value="link.url" :placeholder="t('settings.menu_address_placeholder')" autocomplete="off" @input="setLink({ url: $event.target.value })">
+          <InputText :id="idBase + '-u'" type="text" :model-value="link.url" :placeholder="t('settings.menu_address_placeholder')" autocomplete="off" fluid @update:model-value="setLink({ url: $event ?? '' })" />
         </template>
       </div>
       <span class="mr-acts">
-        <button v-if="child" type="button" class="btn ghost icon sm" :aria-label="t('settings.outdent_aria', { label: item.label })" :title="t('settings.outdent')" @click="emit('outdent')"><Icon name="chevL" size="s14" /></button>
-        <button v-else type="button" class="btn ghost icon sm" :aria-label="t('settings.indent_aria', { label: item.label })" :title="indentHint || t('settings.indent')" :disabled="!canIndent" @click="emit('indent')"><Icon name="chevR" size="s14" /></button>
-        <button type="button" class="btn ghost icon sm" :aria-label="t('settings.menu_item_delete_aria', { label: item.label })" :title="t('settings.delete')" @click="emit('remove')"><Icon name="trash" size="s14" /></button>
+        <Button v-if="child" v-tooltip.bottom="tip(t('settings.outdent'))" type="button" variant="text" severity="secondary" size="small" :aria-label="t('settings.outdent_aria', { label: item.label })" @click="emit('outdent')">
+          <template #icon="slot"><Icon :class="slot.class" name="chevL" size="s14" /></template>
+        </Button>
+        <span v-else v-tooltip.bottom="tip(indentHint || t('settings.indent'))" class="mr-ind">
+          <Button type="button" variant="text" severity="secondary" size="small" :aria-label="t('settings.indent_aria', { label: item.label })" :disabled="!canIndent" @click="emit('indent')">
+            <template #icon="slot"><Icon :class="slot.class" name="chevR" size="s14" /></template>
+          </Button>
+        </span>
+        <Button v-tooltip.bottom="tip(t('settings.delete'))" type="button" variant="text" severity="secondary" size="small" :aria-label="t('settings.menu_item_delete_aria', { label: item.label })" @click="emit('remove')">
+          <template #icon="slot"><Icon :class="slot.class" name="trash" size="s14" /></template>
+        </Button>
       </span>
     </div>
-    <div v-if="error" class="err mr-err" role="alert"><Icon name="alert" size="s16" /><span>{{ error }}</span></div>
+    <div v-if="error" class="err mr-err"><Message severity="error" variant="simple" size="small"><template #icon><Icon name="alert" size="s16" /></template>{{ error }}</Message></div>
     <div v-else-if="flag" class="mr-warn"><Icon name="warn" size="s16" /><span>{{ flag }}</span></div>
   </div>
 </template>
@@ -77,24 +96,23 @@ const setLink = (patch) => emit('patch', { link: { ...link.value, ...patch } })
 .mr.child{background:var(--sheet-2)}
 .mr.bad{border-color:var(--red)}
 .mr.flagged{border-color:#E3C07A}
-.mr-f select[aria-invalid=true]{border-color:#C79A3E;background:var(--amber-50)}
+.mr.flagged :deep(.mr-to .p-select){border-color:#C79A3E;background:var(--amber-50)}
 .mr-main{display:flex;align-items:center;gap:8px}
 .mr-mv{display:flex;flex:none}
 .mr-name{flex:0 0 210px}
 .mr-kind{flex:0 0 176px}
 .mr-to{flex:1;min-width:0}
-.mr-f input,.mr-f select{height:34px}
-.mr-f input[aria-invalid=true]{border-color:var(--red);background:#FFFAFA}
+.mr-kind :deep(.p-selectbutton){display:flex;width:100%}
+.mr-kind :deep(.p-togglebutton){flex:1}
 .mr-acts{display:flex;flex:none}
 .mr-err{padding:4px 4px 2px 36px}
 .mr-warn{display:flex;gap:8px;align-items:flex-start;padding:6px 8px 3px 36px;font-size:var(--t-sm);line-height:1.4;color:#5C3A00}
-.mr-warn svg{flex:none;color:var(--amber);margin-top:1px}
+.mr-warn .ic{flex:none;color:var(--amber);margin-top:1px}
 /* phone: the fields stand one under another, the buttons in a row below */
 @media (max-width:767px){
   .mr{padding:10px}
   .mr-main{flex-wrap:wrap;gap:8px}
   .mr-name,.mr-kind,.mr-to{flex:1 1 100%}
-  .mr-f input,.mr-f select{height:44px}
   .mr-mv{order:5}
   .mr-acts{order:6;margin-left:auto}
   .mr-err,.mr-warn{padding-left:2px}

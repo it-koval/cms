@@ -46,3 +46,34 @@ it('keeps late responses under their requested language and finishes a refused l
   expect(relationLoaded('categories')).toBe(true)
   expect(relationOptions('categories')).toEqual([])
 })
+
+it('peek reads only the cache: no request until load is asked for; state follows the request', async () => {
+  mocks.list.mockResolvedValueOnce([{ id: '1', title: 'Один' }])
+  const { peekRelationOptions, loadRelationOptions, relationState } = await import('./relationOptions.js')
+  expect(peekRelationOptions('authors')).toEqual([])
+  expect(mocks.list).not.toHaveBeenCalled()
+  expect(relationState('authors')).toEqual({ busy: false, error: false })
+  const p = loadRelationOptions('authors')
+  expect(relationState('authors').busy).toBe(true)
+  loadRelationOptions('authors') // a second ask does not start a second request
+  expect(mocks.list).toHaveBeenCalledTimes(1)
+  await p
+  expect(relationState('authors')).toEqual({ busy: false, error: false })
+  expect(peekRelationOptions('authors')).toEqual([['1', 'Один']])
+  await loadRelationOptions('authors') // cached: still one request
+  expect(mocks.list).toHaveBeenCalledTimes(1)
+})
+
+it('an error caches [] for the forms, sets error for the filter, and retry loads again', async () => {
+  mocks.list.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce([{ id: '2', title: 'Два' }])
+  const { relationOptions, relationLoaded, loadRelationOptions, retryRelationOptions, relationState, peekRelationOptions } = await import('./relationOptions.js')
+  await loadRelationOptions('authors')
+  expect(relationState('authors')).toEqual({ busy: false, error: true })
+  expect(relationLoaded('authors')).toBe(true)
+  expect(relationOptions('authors')).toEqual([])
+  expect(mocks.list).toHaveBeenCalledTimes(1)
+  await retryRelationOptions('authors')
+  expect(mocks.list).toHaveBeenCalledTimes(2)
+  expect(relationState('authors')).toEqual({ busy: false, error: false })
+  expect(peekRelationOptions('authors')).toEqual([['2', 'Два']])
+})

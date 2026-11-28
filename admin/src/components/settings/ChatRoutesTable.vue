@@ -2,7 +2,13 @@
 // The table «form → chat» of one messenger (Telegram, MAX): a row per form plus «Остальные формы» (FALLBACK_ROUTE), a «Проверить» button per row.
 // The screen owns the data: `routes` ({ '*': ids, '<form key>': ids }) comes in, the whole next object goes out with 'set'.
 import { computed, reactive } from 'vue'
+import Button from 'primevue/button'
+import Column from 'primevue/column'
+import InputText from 'primevue/inputtext'
+import Message from 'primevue/message'
 import Icon from '@/components/ui/Icon.vue'
+import AdaptiveTable from '@/components/ui/AdaptiveTable.vue'
+import { STATUS_PT } from './messagePt.js'
 import { useToast } from '@/components/ui/useToast.js'
 import { FALLBACK_ROUTE, needsFallbackChat } from './settingsSchema.js'
 import { t } from '@/i18n/index.js'
@@ -21,6 +27,7 @@ const props = defineProps({
   placeholder: { type: String, required: true }, // an example id for the «Остальные формы» row
   validate: { type: Function, required: true }, // (value) => '' | error text
   send: { type: Function, required: true }, // ({ form, chatId }) => Promise: a test message
+  readonly: { type: Boolean, default: false }, // a role without «Править»: no «Проверить» buttons
 })
 const emit = defineEmits(['set'])
 const toast = useToast()
@@ -36,6 +43,8 @@ const errorOf = (r) => {
 // the chat for the other forms may stay empty: the requests of forms without a chat then reach no messenger, so the row warns but saving is not blocked
 const warningOf = (r) => (r.main && props.on && props.ready && !errorOf(r) && needsFallbackChat(props.routes, props.forms, props.serverChat) ? t('settings.notif_chat_missing') : '')
 const changed = (k) => (props.saved[k] || '') !== valueOf(k)
+const rowClass = (r) => ({ chg: changed(r.key), off: !props.on })
+const fieldPlaceholder = (r) => (r.main ? (props.serverChat ? t('settings.notif_placeholder_server') : props.placeholder) : t('settings.notif_placeholder_like_others'))
 const canTest = (r) => props.on && props.ready && !!effective(r.key) && !props.validate(effective(r.key))
 
 function setRoute(k, v) {
@@ -57,52 +66,63 @@ async function test(r) {
   }
 }
 </script>
-
 <template>
-  <div class="tn-table" role="table" :aria-label="tableLabel">
-    <div class="tn-row tn-head" role="row"><span role="columnheader">{{ t('settings.notif_col_form') }}</span><span role="columnheader">{{ colLabel }}</span><span role="columnheader" class="sr">{{ t('settings.notif_col_test') }}</span></div>
-    <div v-for="r in rows" :key="r.key" :class="['tn-row', { chg: changed(r.key), off: !on }]" role="row">
-      <div class="tn-name" role="cell">
-        <b>{{ r.label }}</b>
-        <span v-if="r.hint" class="muted">{{ r.hint }}</span>
+  <AdaptiveTable class="tn-table" :value="rows" data-key="key" size="small" :row-class="rowClass" :table-props="{ 'aria-label': tableLabel }">
+    <Column :header="t('settings.notif_col_form')">
+      <template #body="{ data: r }">
+        <div class="tn-name"><b>{{ r.label }}</b><span v-if="r.hint" class="muted">{{ r.hint }}</span></div>
+      </template>
+    </Column>
+    <Column :header="colLabel">
+      <template #body="{ data: r }">
+        <div class="tn-in">
+          <label class="sr" :for="id + '-' + r.key">{{ chatLabel(r.label) }}</label>
+          <InputText
+            :id="id + '-' + r.key" type="text" :model-value="valueOf(r.key)" :disabled="!on" :placeholder="fieldPlaceholder(r)" autocomplete="off" fluid
+            :invalid="!!errorOf(r)" :aria-invalid="errorOf(r) ? 'true' : undefined" :aria-describedby="errorOf(r) ? id + '-error-' + r.key : undefined" @update:model-value="setRoute(r.key, String($event ?? '').trim())"
+          />
+          <div v-if="errorOf(r)" :id="id + '-error-' + r.key" class="err"><Message severity="error" variant="simple" size="small"><template #icon><Icon name="alert" size="s16" /></template>{{ errorOf(r) }}</Message></div>
+          <div v-else-if="warningOf(r)" class="tn-warn"><Message severity="warn" variant="simple" size="small" :pt="STATUS_PT"><template #icon><Icon name="warn" size="s16" /></template>{{ warningOf(r) }}</Message></div>
+        </div>
+      </template>
+    </Column>
+    <Column v-if="!readonly">
+      <template #header><span class="sr">{{ t('settings.notif_col_test') }}</span></template>
+      <template #body="{ data: r }">
+        <Button type="button" size="small" variant="outlined" severity="secondary" :loading="!!testing[r.key]" :disabled="!canTest(r)" :label="t('settings.notif_test')" @click="test(r)">
+          <template #icon="slot"><Icon :class="slot.class" name="send" size="s14" /></template>
+        </Button>
+      </template>
+    </Column>
+    <template #card="{ data: r }">
+      <div :class="['tn-card', rowClass(r)]">
+        <div class="tn-name"><b>{{ r.label }}</b><span v-if="r.hint" class="muted">{{ r.hint }}</span></div>
+        <div class="tn-in">
+          <label class="sr" :for="id + '-' + r.key">{{ chatLabel(r.label) }}</label>
+          <InputText
+            :id="id + '-' + r.key" type="text" :model-value="valueOf(r.key)" :disabled="!on" :placeholder="fieldPlaceholder(r)" autocomplete="off" fluid
+            :invalid="!!errorOf(r)" :aria-invalid="errorOf(r) ? 'true' : undefined" :aria-describedby="errorOf(r) ? id + '-error-' + r.key : undefined" @update:model-value="setRoute(r.key, String($event ?? '').trim())"
+          />
+          <div v-if="errorOf(r)" :id="id + '-error-' + r.key" class="err"><Message severity="error" variant="simple" size="small"><template #icon><Icon name="alert" size="s16" /></template>{{ errorOf(r) }}</Message></div>
+          <div v-else-if="warningOf(r)" class="tn-warn"><Message severity="warn" variant="simple" size="small" :pt="STATUS_PT"><template #icon><Icon name="warn" size="s16" /></template>{{ warningOf(r) }}</Message></div>
+        </div>
+        <Button v-if="!readonly" type="button" size="small" variant="outlined" severity="secondary" :loading="!!testing[r.key]" :disabled="!canTest(r)" :label="t('settings.notif_test')" @click="test(r)">
+          <template #icon="slot"><Icon :class="slot.class" name="send" size="s14" /></template>
+        </Button>
       </div>
-      <div class="tn-in" role="cell">
-        <label class="sr" :for="id + '-' + r.key">{{ chatLabel(r.label) }}</label>
-        <input
-          :id="id + '-' + r.key" type="text" :value="valueOf(r.key)" :disabled="!on" :placeholder="r.main ? (serverChat ? t('settings.notif_placeholder_server') : placeholder) : t('settings.notif_placeholder_like_others')"
-          autocomplete="off" :aria-invalid="errorOf(r) ? 'true' : undefined" :aria-describedby="errorOf(r) ? id + '-error-' + r.key : undefined" @input="setRoute(r.key, $event.target.value.trim())"
-        >
-        <div v-if="errorOf(r)" :id="id + '-error-' + r.key" class="err" role="alert"><Icon name="alert" size="s16" /><span>{{ errorOf(r) }}</span></div>
-        <div v-else-if="warningOf(r)" class="tn-warn" role="status"><Icon name="warn" size="s16" /><span>{{ warningOf(r) }}</span></div>
-      </div>
-      <div class="tn-btn" role="cell">
-        <button type="button" :class="['btn', 'sm', { loading: testing[r.key] }]" :disabled="!canTest(r)" @click="test(r)"><Icon name="send" size="s14" />{{ t('settings.notif_test') }}</button>
-      </div>
-    </div>
-  </div>
+    </template>
+  </AdaptiveTable>
 </template>
 
-<style>
-/* not scoped: the e-mail table of NotificationsPanel wears the same rows */
-.set-sec .tn-table{display:flex;flex-direction:column;margin:6px 0 4px}
-.set-sec .tn-row{display:grid;grid-template-columns:minmax(0,1fr) 300px 120px;gap:14px;align-items:start;padding:10px 0;border-bottom:1px solid var(--hair-2)}
-.set-sec .tn-row:last-child{border-bottom:0}
-.set-sec .tn-head{font-size:var(--t-xs);font-weight:620;color:var(--ink-2);padding:6px 0;border-bottom:1px solid var(--hair)}
-.set-sec .tn-name{display:flex;flex-direction:column;gap:2px;padding-top:6px}
-.set-sec .tn-name b{font-weight:600}
-.set-sec .tn-name span{font-size:var(--t-sm)}
-.set-sec .tn-in{display:flex;flex-direction:column;gap:5px}
-.set-sec .tn-in input[aria-invalid=true]{border-color:var(--red);background:#FFFAFA}
-.set-sec .tn-row.chg .tn-in input:not([aria-invalid=true]){border-color:var(--mag)}
-.set-sec .tn-row.chg .tn-in input:not([aria-invalid=true]):focus{box-shadow:0 0 0 3px var(--mag-100)}
-.set-sec .tn-warn{display:flex;gap:6px;align-items:flex-start;font-size:var(--t-sm);line-height:1.4;color:var(--amber)}
-.set-sec .tn-btn{padding-top:1px}
-.set-sec .tn-btn .btn{width:100%}
-/* phone: a form's name, its field and the check button one under another (the head row of the columns goes away) */
-@media (max-width:767px){
-  .set-sec .tn-row{grid-template-columns:minmax(0,1fr);gap:6px;padding:12px 0}
-  .set-sec .tn-head{display:none}
-  .set-sec .tn-name{padding-top:0}
-  .set-sec .tn-btn .btn{width:auto}
-}
+<style scoped>
+.tn-name{display:flex;flex-direction:column;gap:2px;padding-top:6px}
+.tn-name b{font-weight:600}
+.tn-name span{font-size:var(--t-sm)}
+.tn-in{display:flex;flex-direction:column;gap:5px;min-width:260px}
+.tn-card{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.tn-card .tn-name{padding-top:0}
+.tn-card .tn-in{width:100%;min-width:0}
+:deep(.p-datatable-tbody > tr.chg .p-inputtext:not(.p-invalid)){border-color:var(--mag)}
+.tn-card.chg :deep(.p-inputtext:not(.p-invalid)){border-color:var(--mag)}
+:deep(.p-datatable-tbody > tr > td){vertical-align:top}
 </style>

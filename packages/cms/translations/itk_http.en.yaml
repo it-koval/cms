@@ -116,6 +116,8 @@
 'http.media_too_big': 'The file is larger than {max} MB'
 'http.media_bad_type': 'This file cannot be uploaded: photos (JPG, PNG, WebP, GIF, AVIF) and PDF files are accepted'
 'http.media_no_dir': 'Could not create the folder for files'
+'http.media_unreadable': 'The file does not exist or cannot be read'
+'http.media_not_saved': 'The file could not be saved to the media library'
 'http.media_focus_photo_only': 'A focal point and a crop can only be set for a photo'
 'http.media_used_page': 'Page “{title}”'
 'http.media_used_settings': 'Site settings'

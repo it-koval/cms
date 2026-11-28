@@ -64,7 +64,9 @@ final class Chunker
 
         $out = [];
         foreach ($chunks as $ordinal => $c) {
-            $text = \implode("\n", \array_values(\array_unique($c['lines'])));
+            /** @var list<string> $lines */
+            $lines = $c['lines'];
+            $text = \implode("\n", \array_values(\array_unique($lines)));
             $input = $source->title . "\n" . ($c['heading'] ?? '') . "\n\n" . $text;
             $out[] = new Chunk($ordinal, $c['section'], $c['type'], $c['field'], $c['heading'], $text, $input, \hash('sha256', $input));
         }

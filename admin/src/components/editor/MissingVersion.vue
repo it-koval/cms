@@ -3,6 +3,7 @@
 //   «Английской версии этой страницы ещё нет. На сайте её не видно на английском.»  + «Скопировать с русского» / «Начать с пустой страницы».
 // Both make a DRAFT of this language (everything counts as unpublished); the page appears on the site in that language only after «Опубликовать».
 import { computed, inject } from 'vue'
+import Button from 'primevue/button'
 import VersionChoice from '@/components/ui/VersionChoice.vue'
 import { toast } from '@/components/ui/useToast.js'
 import { t } from '@/i18n/index.js'
@@ -53,13 +54,14 @@ async function make(from) {
 
 <template>
   <VersionChoice
-    class="stage-empty sheet" :title="cap(t('editor.missing_title', { ver: versionNone(ed.locale) }))" :sub="t('editor.missing_sub', { lang: onLang(ed.locale) })" :options="options" :busy="busy"
+    class="stage-empty mv-sheet" :title="cap(t('editor.missing_title', { ver: versionNone(ed.locale) }))" :sub="t('editor.missing_sub', { lang: onLang(ed.locale) })" :options="options" :busy="busy"
     :note="capParam('editor.missing_note', { ver: mainVer.nom, title: mainTitle }, 'ver')" @pick="pick"
   >
-    <button type="button" class="btn ghost sm mv-back" @click="switchContentLocale(main)">{{ t('editor.missing_back', { lang: onLang(main) }) }}</button>
+    <Button type="button" variant="text" size="small" class="mv-back" :label="t('editor.missing_back', { lang: onLang(main) })" @click="switchContentLocale(main)" />
   </VersionChoice>
 </template>
 
 <style scoped>
 .mv-back { margin-top: 14px; }
+.mv-sheet { background: var(--sheet); border: 1px solid var(--hair); border-radius: var(--r-lg); box-shadow: var(--sh-1); }
 </style>

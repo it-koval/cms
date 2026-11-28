@@ -321,7 +321,7 @@ final class AdminTheme
 
         return [
             'd' => $d, 'dd' => $dd, '50' => $raw[50], '100' => $raw[100], '200' => $raw[200], 'rail' => $rail, 'rail2' => $rail2,
-            'ink' => $ink, 'text' => Palette::textOn($hex, [Palette::WHITE, $raw[50]]), 'textD' => Palette::textOn($d, [Palette::WHITE, $raw[50]]),
+            'ink' => $ink, 'text' => Palette::textOn($hex, [Palette::WHITE, $raw[50], Palette::GROUND]), 'textD' => Palette::textOn($d, [Palette::WHITE, $raw[50], Palette::GROUND]),
             'shade' => $light ? 'rgba(0,0,0,.2)' : 'rgba(20,24,28,.12)', 'shade2' => $light ? 'rgba(0,0,0,.3)' : 'rgba(20,24,28,.2)',
         ];
     }

@@ -6,7 +6,7 @@ English | [Русский](README.ru.md)
 
 A site describes its structure in PHP (the `config/itk/schema.php` file or resource classes) and renders it with its own Twig templates. The bundle knows nothing about a specific site. The built admin panel ships inside the package, so the site does not need Node.
 
-Version 0.3.0, MIT license. Source code: [github.com/it-koval/cms](https://github.com/it-koval/cms).
+Version 0.4.0, MIT license. Source code: [github.com/it-koval/cms](https://github.com/it-koval/cms).
 
 ## Contents
 
@@ -472,6 +472,39 @@ The `Itk\Cms\Support\Url` class gives these checks to site code: `safeLocalPath(
 return new RedirectResponse(Url::safeLocalPath($request->getPathInfo()) . '?' . $query, 301);
 ```
 
+### Recipes for site code
+
+Redirect from the admin list in your own controller. `ContentReader::redirect()` returns `{from, to, code}` or `null`; check the target yourself. Do not build `Location` from the request `Host` header: without `framework.trusted_hosts` the client sets it, which gives an open redirect. Use the configured `itk_cms.public_url` (injected as `$publicUrl`, for example with `#[Autowire('%itk_cms.public_url%')]`), or the relative path when it is not set:
+
+```php
+$found = $reader->redirect($request->getPathInfo(), $request->getQueryString());
+if (null !== $found && Url::isLocalPath($found['to'])) {
+    $base = null !== $publicUrl ? rtrim($publicUrl, '/') : '';
+    return new RedirectResponse($base . $found['to'], $found['code']);
+}
+```
+
+Put a file of the server into the media library. The source file stays where it is:
+
+```php
+$file = $mediaLibrary->import('/var/data/cover.jpg', 'Cover'); // ['id' => …, 'src' => '/uploads/media/2026/11/cover-a1b2c3.jpg', …]
+$all = $mediaLibrary->list();                                   // newest first
+```
+
+Repoint your own links when a page changes its address. `previousUrl` in `RecordPublished` is the address before this publication:
+
+```php
+#[AsEventListener]
+public function onPublished(RecordPublished $event): void
+{
+    $old = $event->data['previousUrl'] ?? null;
+    $new = $event->record?->meta['url'] ?? null;
+    if ('page' === $event->kind && null !== $old && $old !== $new) {
+        // replace $old with $new in your own menus, links or caches
+    }
+}
+```
+
 ## Fields
 
 A field is an object from `Itk\Cms\Field\` with chained methods. The label comes first and the key second: `Text::make('Title', 'title')`. Every field that holds data needs a key. Only `Note` has no key. In `schema.php`, the short form `Itk\Cms\Schema\Field` creates the same field with the key first: `Field::text('title', 'Title')`. It returns the same object.
@@ -616,6 +649,7 @@ Each object lifecycle operation on a collection record or a page goes like this:
 - The core removes `readonly()` fields and fields hidden by `canSee()` from the person's data before the events. Values added by a hook are saved.
 - Page data in `beforeCreating` and `beforeUpdating` is nested: `{title, url, seo, parentId, template, sections, fields: {...}}`. An update brings only the changing keys. An unknown top-level key is ignored.
 - A move in the tree goes through `beforeUpdating` with the data `{parentId}`. A hook can cancel the move with an exception, but cannot change it. **Discard edits** does not call the update hooks.
+- The publish events of a page carry `data['previousUrl']`: the address of the language version's last saved publication before this one (live or unpublished), as stored, or `null` on the first publication. Records of collections do not have the key.
 - Returning an unpublished page to the site calls `RecordPublished` and `afterPublished` without `before…`.
 
 ```php
@@ -910,6 +944,8 @@ itk_cms:
 - The saved appearance is stored in the `adminTheme` setting. **Reset** returns the developer's configuration.
 - Variables for plugin styles: `--brand`, `--brand-ink`, `--brand-text`, `--brand-50` … `--brand-950`, `--accent`, `--accent-ink`, `--accent-text`, `--accent-50` … `--accent-950`, `--r`, `--r-lg`.
 - API: `GET admin-theme`, `POST admin-theme/preview`, `PUT admin-theme`, `DELETE admin-theme`.
+- The admin draws its controls with PrimeVue 4.5.5 on these variables: a saved appearance restyles it without a reload. The variables for plugins above keep their names and meaning in the plugin contract 2.0. CSS of a plugin outside any layer is stronger than the admin's own (layers `itk-reset, primevue, itk-admin, itk-plugins`).
+- **CSP.** The admin only gets `Content-Security-Policy: frame-ancestors 'self'`, `style-src` is not restricted. PrimeVue inserts `<style>` elements and sets inline `style` attributes (z-index and position of overlays) at run time. If the site sets a strict `style-src` for the admin, it needs `'unsafe-inline'` for `style` attributes and a nonce for `<style>` elements. PrimeVue accepts a nonce in `app.use(PrimeVue, { csp: { nonce } })`, but the admin does not take a nonce for `<style>` elements yet, so a strict `style-src` needs `'unsafe-inline'`.
 
 ### Admin language
 
@@ -1810,7 +1846,7 @@ final class ToursExtension implements ItkExtensionInterface
 - Each extension registers on first use of `Registry`, once per registry instance. Classes come from the container if they are there, otherwise they are created without arguments.
 - `twigPaths()` adds folders to Twig, including for the console and `lint:twig`.
 - `NavItem` is an admin menu item that is not a collection. `to` is a route of the admin client. The default group is **Plugins** (`order` 800).
-- `adminAssets()` adds CSS after the main admin stylesheet in `<head>`; its module scripts start after the interface language and `window.ITK` are ready, before the main admin app mounts. It accepts `/…` and `http(s)://…` URLs. A plugin calls `window.ITK.registerPlugin({ fields, panels, actions, previews })` and gets `window.ITK.vue`, `http`, `toast`, `confirm`, `i18n`, `ui` (including `SortableTree` and `KanbanBoard`). Details are in [admin/src/README.md](https://github.com/it-koval/cms/blob/main/admin/src/README.md).
+- `adminAssets()` adds CSS after the main admin stylesheet in `<head>`; its module scripts start after the interface language and `window.ITK` are ready, before the main admin app mounts. It accepts `/…` and `http(s)://…` URLs. A plugin calls `window.ITK.registerPlugin({ fields, panels, actions, previews })` and gets `window.ITK.vue`, `http`, `toast`, `confirm`, `i18n`, `ui` (the PrimeVue components, `Icon`, the form fields, `SortableTree`, `KanbanBoard`, `useLayer`; `ITK.loadUi()` for late code). `adminAssets(css)` of a plugin may use the layer `itk-plugins`. The contract is version 2.0.0: what changed from 1.1.0 is in the table of [UPGRADE.md](https://github.com/it-koval/cms/blob/main/UPGRADE.md#admin-plugin-contract-20). Details are in [admin/src/README.md](https://github.com/it-koval/cms/blob/main/admin/src/README.md).
 
 ### Code generators
 

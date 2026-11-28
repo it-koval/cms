@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
-import { createApp, h, nextTick, reactive } from 'vue'
+import { nextTick, reactive } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import RichText from './RichText.vue'
+import { mountWithPrimeVue } from '@/test/mountWithPrimeVue.js'
+import './fieldTestKit.js' // the stubs PrimeVue asks the browser for
 import { sanitizeHtml, setHeadlineMarks } from '@/utils/html.js'
 import { t } from '@/i18n/index.js'
 
@@ -17,11 +19,10 @@ const settle = async () => {
 async function mountEditor(options = {}) {
   const props = reactive({ mode: 'article', modelValue: '', ...options })
   const changes = vi.fn((value) => { props.modelValue = value })
-  const box = document.createElement('div')
-  document.body.append(box)
-  const app = createApp({ render: () => h(RichText, { ...props, 'onUpdate:modelValue': changes }) })
-  app.mount(box)
-  mounted.push(() => { app.unmount(); box.remove() })
+  props['onUpdate:modelValue'] = changes
+  const mount = await mountWithPrimeVue(RichText, { props })
+  const box = mount.root
+  mounted.push(() => mount.unmount())
   await settle()
   const editor = box.querySelector('.tiptap').editor
   // jsdom has no layout/Range geometry. Keep content commands real and skip their scrolling.
@@ -184,4 +185,112 @@ it('updates validation on the actual rich textbox while preserving content and c
   expect(textbox.getAttribute('aria-describedby')).toBe('hint')
   expect(editor.getText()).toBe('Keep my words')
   expect(changes).not.toHaveBeenCalled()
+})
+
+describe('RichText: the toolbar on PrimeVue (SPEC 4.5.2 №20, 21)', () => {
+  it('is a Toolbar with real buttons: ToggleButton for states (aria-pressed), Button for actions, no title attributes and no raw rt-b buttons', async () => {
+    const { box } = await mountEditor({ mode: 'article' })
+    expect(box.querySelector('[role=toolbar][aria-label]')).toBeTruthy()
+    expect(box.querySelectorAll('.p-toolbar').length).toBeGreaterThanOrEqual(1)
+    const bold = [...box.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === t('forms.rt_bold'))
+    expect(bold.classList.contains('p-togglebutton')).toBe(true)
+    expect(['true', 'false']).toContain(bold.getAttribute('aria-pressed'))
+    const undo = [...box.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === t('forms.rt_undo'))
+    expect(undo.classList.contains('p-button')).toBe(true)
+    expect(undo.hasAttribute('aria-pressed')).toBe(false)
+    expect(box.querySelector('[title]')).toBeNull()
+    expect(box.querySelector('.rt-b')).toBeNull()
+    expect(box.querySelectorAll('.rt-sep').length).toBeGreaterThan(0)
+  })
+
+  it('the headline panel stays a group, not a toolbar, and the text panel has its own name', async () => {
+    const headline = await mountEditor({ mode: 'headline', modelValue: 'One' })
+    expect(headline.box.querySelector('.p-toolbar').getAttribute('role')).toBe('group')
+    const rich = await mountEditor({ mode: 'rich', modelValue: '<p>Text</p>' })
+    expect(rich.box.querySelector('.p-toolbar').getAttribute('aria-label')).toBe(t('forms.rt_toolbar_text'))
+  })
+
+  it('aria-pressed follows the editor, also when a click leaves the state as it was (paragraph on a paragraph, link with the caret in a link)', async () => {
+    const { editor, button, click } = await mountEditor({ modelValue: '<p>Text</p>' })
+    editor.commands.setTextSelection(2)
+    await settle()
+    expect(button('forms.rt_paragraph_title').getAttribute('aria-pressed')).toBe('true')
+    await click('forms.rt_paragraph_title') // «Абзац» on a paragraph: nothing changes in the editor
+    await expect.poll(() => button('forms.rt_paragraph_title').getAttribute('aria-pressed')).toBe('true')
+    await click('forms.rt_h2_label')
+    await expect.poll(() => button('forms.rt_h2_label').getAttribute('aria-pressed')).toBe('true')
+    expect(button('forms.rt_paragraph_title').getAttribute('aria-pressed')).toBe('false')
+    editor.commands.setContent('<p><a href="/x">Text</a></p>')
+    editor.commands.setTextSelection(2)
+    await settle()
+    expect(button('forms.rt_link').getAttribute('aria-pressed')).toBe('true')
+    await click('forms.rt_link') // opens the row: the link state is still «a link»
+    await expect.poll(() => button('forms.rt_link').getAttribute('aria-pressed')).toBe('true')
+    await click('forms.rt_link') // closes it
+    await expect.poll(() => button('forms.rt_link').getAttribute('aria-pressed')).toBe('true')
+    editor.commands.setTextSelection(1)
+    editor.commands.setContent('<p>Plain</p>')
+    editor.commands.setTextSelection(2)
+    await settle()
+    await expect.poll(() => button('forms.rt_link').getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('bold on and off keeps aria-pressed equal to editor.isActive and sends the same HTML as before', async () => {
+    const { editor, changes, button, click } = await mountEditor({ mode: 'rich', modelValue: '<p>Word</p>' })
+    editor.commands.setTextSelection({ from: 1, to: 5 })
+    await settle()
+    await click('forms.rt_bold')
+    expect(changes.mock.lastCall[0]).toBe('<p><strong>Word</strong></p>')
+    expect(button('forms.rt_bold').getAttribute('aria-pressed')).toBe(String(editor.isActive('bold')))
+    await click('forms.rt_bold')
+    expect(changes.mock.lastCall[0]).toBe('<p>Word</p>')
+    expect(button('forms.rt_bold').getAttribute('aria-pressed')).toBe(String(editor.isActive('bold')))
+    expect(button('forms.rt_bold').getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('the link row is an InputGroup under the toolbar: Enter applies, Escape closes only the row, the unlink button waits for a link', async () => {
+    const { editor, box, changes, click, button } = await mountEditor({ mode: 'rich', modelValue: '<p>Text</p>' })
+    editor.commands.setTextSelection({ from: 1, to: 5 })
+    await click('forms.rt_link')
+    const row = box.querySelector('.rt-link')
+    expect(row.classList.contains('p-inputgroup')).toBe(true)
+    const input = row.querySelector('input')
+    expect(row.querySelectorAll('button')).toHaveLength(2)
+    expect(button('forms.rt_unlink').disabled).toBe(true)
+    input.value = 'example.com'
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    await settle()
+    expect(changes.mock.lastCall[0]).toContain('href="https://example.com"')
+    expect(box.querySelector('.rt-link')).toBeNull()
+    await click('forms.rt_link')
+    const again = box.querySelector('.rt-link input')
+    const esc = new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true })
+    again.dispatchEvent(esc)
+    await settle()
+    expect(esc.defaultPrevented).toBe(true)
+    expect(box.querySelector('.rt-link')).toBeNull()
+  })
+
+  it('says aria-required on the textbox of a required editor, and takes it away when the field stops being required', async () => {
+    const { props, box } = await mountEditor({ mode: 'rich', modelValue: '', required: true })
+    const textbox = box.querySelector('.tiptap')
+    expect(textbox.getAttribute('aria-required')).toBe('true')
+    props.required = false
+    await settle()
+    expect(textbox.hasAttribute('aria-required')).toBe(false)
+  })
+
+  it('tooltips are off on a touch screen and a click through a tooltip button works', async () => {
+    const { vp } = await import('@/utils/viewport.js')
+    const { tip } = await import('@/primevue/tip.js')
+    vp.touch = true
+    expect(tip('x').disabled).toBe(true)
+    vp.touch = false
+    expect(tip('x').disabled).toBe(false)
+    const { editor, changes, click } = await mountEditor({ modelValue: '<p>Text</p>' })
+    editor.commands.setTextSelection({ from: 1, to: 5 })
+    await click('forms.rt_italic')
+    expect(changes.mock.lastCall[0]).toBe('<p><em>Text</em></p>')
+  })
 })

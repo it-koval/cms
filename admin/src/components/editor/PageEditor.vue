@@ -8,9 +8,15 @@
 // a version that waits for publication says so above the page (and who sent it); a draft that someone changed meanwhile stops the autosave and asks what to do with the edits on screen (EditConflict).
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import Button from 'primevue/button'
+import Card from 'primevue/card'
+import Message from 'primevue/message'
+import Skeleton from 'primevue/skeleton'
 import Icon from '@/components/ui/Icon.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
-import Skeleton from '@/components/ui/Skeleton.vue'
+import { hasOpenOverlay } from '@/components/ui/overlayStack.js'
+import { tip } from '@/primevue/tip.js'
+import { skeletonRows } from '@/components/ui/skeletonRows.js'
 import { toast } from '@/components/ui/useToast.js'
 import EditorTopBar from './EditorTopBar.vue'
 import MissingVersion from './MissingVersion.vue'
@@ -179,6 +185,11 @@ function moveSec(id, dir, fromSb) {
     revealSoon(id)
   })
 }
+/** The handle of «Структура» moved section `from` to the place of section `to`: show it on the page (the focus stays on the handle). */
+function reorderSec(from, to) {
+  if (!ed.reorder(from, to)) return
+  nextTick(() => revealSoon(from))
+}
 function dupSec(id) {
   const c = ed.dupSec(id)
   if (!c) return
@@ -261,7 +272,7 @@ const openSettings = () => { settingsOpen.value = true }
 
 provide(EDITOR_UI_KEY, {
   selectSec, openForm, openTpl, showListing, goSb, collapseSb, reopenSb, toggleFull, setPane, toggleSb, stepSection, gotoChange, gotoError,
-  moveSec, dupSec, delSec, toggleHide, addAt, pickType, step, setDevice, openPreview, openSettings,
+  moveSec, reorderSec, dupSec, delSec, toggleHide, addAt, pickType, step, setDevice, openPreview, openSettings,
 })
 
 watch(() => ed.loading, async (v) => {
@@ -282,7 +293,8 @@ function onKey(e) {
     step(k === 'z' || k === 'я' ? (e.shiftKey ? 1 : -1) : 1) // i18n-ignore
     return
   }
-  if (e.key === 'Escape' && !e.defaultPrevented && ed.sb) {
+  // the sidebar is a layer of the coordinator (it takes Escape first); this is for the moment it is not the top layer of its stack: an unregistered panel or a plugin overlay counts as open
+  if (e.key === 'Escape' && !e.defaultPrevented && !hasOpenOverlay() && ed.sb) {
     e.preventDefault()
     if (ed.sbFull) toggleFull() // Esc first brings the sidebar back to its usual size
     else if (ed.sb === 'outline') collapseSb(true)
@@ -318,17 +330,17 @@ const showHint = computed(() => !(ed.readOnly || ed.awaiting || (ed.returned && 
   <div class="ed-root">
     <!-- loading -->
     <div v-if="ed.loading" id="editor" class="editor" data-sb="off">
-      <header class="ed-top"><router-link class="tb-back" to="/pages"><Icon name="chevL" size="s16" /><span>{{ t('editor.back_pages') }}</span></router-link></header>
-      <div class="ed-main"><div class="stage"><div class="cv-wrap ed-sk"><Skeleton :rows="8" /></div></div></div>
+      <header class="ed-top"><Button as="router-link" to="/pages" class="tb-back" variant="text" severity="secondary" :label="vp.phone ? undefined : t('editor.back_pages')" :aria-label="t('editor.back_to', { label: t('editor.back_pages') })"><template #icon><Icon name="chevL" size="s16" /></template></Button></header>
+      <div class="ed-main"><div class="stage"><div class="cv-wrap ed-sk"><div class="itk-sk" aria-busy="true" :aria-label="t('ui.loading')"><Skeleton v-for="r in skeletonRows(8)" :key="r.key" :width="r.width" :height="r.height" /></div></div></div></div>
     </div>
 
     <!-- page not found -->
     <div v-else-if="ed.error" id="editor" class="editor" data-sb="off">
-      <header class="ed-top"><router-link class="tb-back" to="/pages"><Icon name="chevL" size="s16" /><span>{{ t('editor.back_pages') }}</span></router-link></header>
+      <header class="ed-top"><Button as="router-link" to="/pages" class="tb-back" variant="text" severity="secondary" :label="vp.phone ? undefined : t('editor.back_pages')" :aria-label="t('editor.back_to', { label: t('editor.back_pages') })"><template #icon><Icon name="chevL" size="s16" /></template></Button></header>
       <div class="ed-main">
-        <div class="stage"><div class="stage-empty sheet">
-          <EmptyState icon="pages" :title="t('editor.err_open_page')" :text="ed.error"><router-link class="btn primary" to="/pages">{{ t('editor.to_pages_list') }}</router-link></EmptyState>
-        </div></div>
+        <div class="stage"><Card class="stage-empty"><template #content>
+          <EmptyState icon="pages" :title="t('editor.err_open_page')" :text="ed.error"><Button as="router-link" to="/pages" :label="t('editor.to_pages_list')" /></EmptyState>
+        </template></Card></div>
       </div>
     </div>
 
@@ -340,7 +352,7 @@ const showHint = computed(() => !(ed.readOnly || ed.awaiting || (ed.returned && 
       <EditorTopBar />
       <div class="ed-main"><div class="stage">
         <MissingVersion v-if="!ed.readOnly" />
-        <div v-else class="stage-empty sheet"><EmptyState icon="globe" :title="t('editor.empty_version_title')" :text="t('editor.empty_version_text')" /></div>
+        <Card v-else class="stage-empty"><template #content><EmptyState icon="globe" :title="t('editor.empty_version_title')" :text="t('editor.empty_version_text')" /></template></Card>
       </div></div>
     </div>
 
@@ -352,24 +364,25 @@ const showHint = computed(() => !(ed.readOnly || ed.awaiting || (ed.returned && 
       <div v-if="ed.conflict" class="ed-conflict"><EditConflict what="page" :current="ed.conflict" @show="choose(() => ed.showNewVersion())" @keep="choose(() => ed.keepMine())" :busy="choosing" /></div>
       <div class="ed-main">
         <EditorSidebar ref="sidebar" />
-        <button v-if="!ed.sb && !vp.phone" type="button" class="btn sb-open" aria-controls="sb" :title="t('editor.show_sidebar_title')" @click="reopenSb"><Icon name="panelL" size="s16" />{{ t('editor.show_sidebar') }}</button>
-        <div v-if="vp.compact && !vp.phone && ed.sb" class="sb-scrim" @click="collapseSb(true)" />
+        <Button
+          v-if="!ed.sb && !vp.phone" v-tooltip.bottom="tip(t('editor.show_sidebar_title'))" type="button" class="sb-open" severity="secondary" variant="outlined" aria-controls="sb" :label="t('editor.show_sidebar')" @click="reopenSb"
+        ><template #icon><Icon name="panelL" size="s16" /></template></Button>
         <div class="stage-col">
           <div id="stage" ref="stage" class="stage has-frame">
             <div v-if="ed.readOnly" class="ed-note"><ReadOnlyNote :text="t('editor.readonly_note')" /></div>
             <div v-else-if="ed.awaiting" class="ed-note">
-              <div class="alert warn-a" role="status">
-                <Icon name="clock" size="s16" />
+              <Message severity="warn" size="small" :pt="{ root: { role: 'status', 'aria-live': 'polite' } }">
+                <template #icon><Icon name="clock" size="s16" /></template>
                 <span v-if="ed.canPublish"><b>{{ t('editor.awaiting_lead') }}</b> {{ t('editor.awaiting_publisher', { by: ed.awaiting.by, at: fmtUpdated(ed.awaiting.at) }) }}</span>
                 <span v-else><b>{{ t('editor.awaiting_lead') }}</b> {{ app.user && ed.awaiting.by === app.user.name ? t('editor.awaiting_mine', { at: fmtUpdated(ed.awaiting.at) }) : t('editor.awaiting_other', { by: ed.awaiting.by, at: fmtUpdated(ed.awaiting.at) }) }}</span>
-              </div>
+              </Message>
             </div>
             <div v-else-if="ed.returned && !ed.canPublish" class="ed-note">
-              <div class="alert warn-a" role="status"><Icon name="undo" size="s16" /><span><b>{{ t('editor.returned_lead') }}</b> {{ t('editor.returned_rest', { by: ed.returned.by, at: fmtUpdated(ed.returned.at) }) }}</span></div>
+              <Message severity="warn" size="small" :pt="{ root: { role: 'status', 'aria-live': 'polite' } }"><template #icon><Icon name="undo" size="s16" /></template><span><b>{{ t('editor.returned_lead') }}</b> {{ t('editor.returned_rest', { by: ed.returned.by, at: fmtUpdated(ed.returned.at) }) }}</span></Message>
             </div>
             <div class="ed-hint-row">
               <p v-if="showHint" class="ed-hint">{{ hint }}</p>
-              <button v-if="ed.canAdd" id="endAdd" type="button" class="btn add-end" @click="addAt(ed.sections.length)"><Icon name="plus" size="s16" />{{ t('editor.add_section') }}</button>
+              <Button v-if="ed.canAdd" id="endAdd" type="button" class="add-end" severity="secondary" variant="outlined" :label="t('editor.add_section')" @click="addAt(ed.sections.length)"><template #icon><Icon name="plus" size="s16" /></template></Button>
             </div>
             <PreviewFrame
               v-if="ed.sections.length || ed.hasFields || ed.listing" ref="preview" :page-id="pageId" :locale="ed.locale" :reload-key="ed.rev"
@@ -390,7 +403,9 @@ const showHint = computed(() => !(ed.readOnly || ed.awaiting || (ed.returned && 
 
 <style scoped>
 .ed-note { width: min(100%, 1280px); margin: 0 auto 14px; }
-.ed-note :deep(.ro-note), .ed-note .alert { margin-bottom: 0; }
+/* phone: the page has the whole width (responsive.css, layer itk-admin); this scoped rule is outside any layer and would win, so it repeats the override */
+@media (max-width:767px) { :global(.stage.has-frame) .ed-note { margin: 0 12px 8px; } }
+.ed-note :deep(.ro-note), .ed-note :deep(.p-message) { margin-bottom: 0; }
 .ed-sk { padding-top: 20px; }
 .ed-empty { padding: 30px 0; background: var(--sheet); border-radius: 4px; }
 .add-end { margin-left: auto; flex: none; }

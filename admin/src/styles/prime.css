@@ -1,0 +1,344 @@
+/* Point rules for PrimeVue components (SPEC 3.1, 3.3): what the preset cannot say. Layer itk-admin: above PrimeVue's own layer, so no !important is needed.
+   Sizes come from the variables of tokens.css (--itk-btn-h, --itk-field-h, ...): 44 px on a phone and a touch tablet, 34/28 px buttons and 36 px fields with a mouse. */
+@layer itk-admin{
+  /* buttons: min-height is the size; the block padding goes, so the label is centered in it and 34/28 px hold (the padding alone makes a 15 px button about 40 px high) */
+  .p-button{min-height:var(--itk-btn-h);font-size:var(--itk-btn-fs);padding-block:0}
+  .p-button.p-button-sm{min-height:var(--itk-btn-sm-h);font-size:var(--itk-btn-sm-fs)}
+  .p-button-icon-only{width:var(--itk-btn-h)}
+  .p-button-icon-only.p-button-sm{width:var(--itk-btn-sm-h)}
+
+  /* fields: the height, and 16 px text where iOS would zoom into a smaller one (the condition of the buttons) */
+  .p-inputtext,.p-select,.p-multiselect,.p-datepicker-input,.p-password-input,.p-autocomplete-input{min-height:var(--itk-field-h);font-size:var(--itk-field-fs)}
+  .p-textarea{font-size:var(--itk-field-fs)}
+  .p-select-label,.p-multiselect-label{padding-block:0}
+  /* The focusable combobox of a Select is its label. It sat inside the 1 px border of the root: 42 px on a phone, a target smaller than the 44 px of the rule. The label is as high as the field
+     (line-height, one line) and its margin takes the two borders back, so the root stays --itk-field-h and the combobox is --itk-field-h too (D9 of the browser acceptance) */
+  .p-select-label{margin-block:-1px;line-height:var(--itk-field-h)}
+
+  /* Aura has no background token for an outlined button: outlined secondary sits on the sheet, like the old .btn */
+  .p-button-outlined.p-button-secondary{background:var(--sheet)}
+
+  /* Aura has no border token for Card: a card is flat with a hairline, as the old .sheet (shadow, radius and padding come from the preset) */
+  .p-card{border:1px solid var(--hair)}
+
+  /* a draft: Tag severity="secondary" plus this class, as the old .chip.draft */
+  .tag-draft{background:var(--mag-50);color:var(--accent-text-d)}
+  .tag-draft .dot{background:var(--mag)}
+
+  /* toasts of PrimeVue stand where the old ones did: above the floating save bar and the home indicator on a phone and a tablet (responsive.css).
+     Toast writes position, bottom and left INLINE on its root (inlineStyles of the Toast style), so only !important can move it: the second place where it is allowed (SPEC 4.4.1 P1). */
+  @media (max-width:1199px){
+    .p-toast{bottom:calc(16px + env(safe-area-inset-bottom))!important}
+    body:has(.savebar) .p-toast{bottom:calc(86px + env(safe-area-inset-bottom))!important}
+  }
+  /* on a phone a toast takes the width with 12 px at the sides (the old .toasts), and stands above the footer of an open dialog (the buttons «Закрыть» / «Сохранить» stay free) */
+  @media (max-width:767px){
+    .p-toast.p-toast-bottom-center{left:12px!important;right:12px!important;width:auto;transform:none!important}
+    body:has(.p-dialog-mask,.p-drawer-mask) .p-toast.p-toast-bottom-center{bottom:calc(88px + env(safe-area-inset-bottom))!important}
+  }
+  /* the message of AppOverlays: an icon, the text, the «undo» button (the #message slot), then the cross of PrimeVue */
+  .p-toast-message-content{align-items:center}
+  .itk-toast-icon{flex:none}
+  .itk-toast-text{flex:1 1 auto;min-width:0}
+  .p-toast-message-success .itk-toast-icon{color:var(--green)}
+  .p-toast-message-error .itk-toast-icon{color:var(--red)}
+
+  /* The links inside the menus of PrimeVue (.p-menu-item-link is an <a>): the global `a{color}` and `a:hover{color}` of base.css sit in this layer, above the layer of PrimeVue,
+     and would paint every menu row in the link color. The row takes the color of its content, as PrimeVue says (color:inherit). The global rules stay (they serve the plain links of the pages). */
+  .p-menu-item-link,.p-menu-item-link:hover,.p-menu-item-link:visited{color:inherit}
+  /* A Button of PrimeVue drawn as a link (as="a" with href: «Call», «Open site», «Download»): the global `a{color}` and `a:hover{color}` of base.css sit in this layer, above PrimeVue's, and would
+     paint its text with the link color (the ground of a filled button, so the label vanishes). revert-layer gives back the value of the layer below (primevue), so every severity and variant keeps its own color. */
+  a.p-button,a.p-button:hover,a.p-button:visited,a.p-button:focus-visible{color:revert-layer}
+  /* no browser underline on a button drawn as a link («Trash», «Open site»): revert-layer would give the user-agent underline back; only the link variant keeps the underline PrimeVue gives it */
+  a.p-button:not(.p-button-link){text-decoration:none}
+  /* a dangerous row of ActionMenu: model item class 'itk-danger' */
+  .p-menu-item.itk-danger .p-menu-item-content,.p-menu-item.itk-danger .p-menu-item-icon{color:var(--red)}
+
+  /* the sheet from the bottom: Drawer position=bottom class=itk-sheet (ActionMenu, PopoverSheet, FilterSheet, SPEC 7.2). The theme gives such a Drawer a fixed 10rem height: it takes its content here. */
+  .p-drawer.itk-sheet{height:auto;max-height:calc(var(--vvh,100dvh) - 48px);border-radius:16px 16px 0 0;padding-bottom:env(safe-area-inset-bottom);margin:0 auto;width:calc(100% - 24px)}
+  .p-drawer.itk-sheet .p-drawer-content{overflow-y:auto}
+  /* the list of ActionMenu inside the sheet: no frame of its own, rows 48 px high, scrolls inside */
+  .itk-action-sheet .p-menu{width:100%;min-width:0;border:0;background:transparent}
+  .itk-action-sheet .p-menu-list{max-height:75dvh;overflow-y:auto}
+  .itk-action-sheet .p-menu-item-link{min-height:48px}
+
+  /* Dialog, Drawer and the sheets on a phone (SPEC 7.2). Dialog and Drawer write position:fixed, height:100%, top:0 and align-items INLINE on their mask, and the theme gives the Drawer panel
+     its own height, so a plain rule loses: the height of the visible part of the screen (--vvh, --vvt: the iOS keyboard, vp.js) goes on the MASK with !important, the panel then fills it
+     (right, left) or sits at its bottom (the sheet). This is the one place where !important is allowed (SPEC 4.4.1 P1). */
+  @media (max-width:767px){
+    .p-dialog-mask,.p-drawer-mask{top:var(--vvt,0)!important;height:var(--vvh,100dvh)!important}
+    .p-dialog-mask{align-items:flex-end!important}
+    .p-dialog{width:100%!important;max-width:none;margin:0;border-radius:16px 16px 0 0;max-height:calc(var(--vvh,100dvh) - 24px - env(safe-area-inset-top))}
+    .p-dialog .p-dialog-footer{padding-bottom:max(12px,env(safe-area-inset-bottom))}
+    .p-drawer-right .p-drawer{width:100%!important}
+  }
+
+  /* an icon of the Icon component that is a PrimeIcons glyph: the box of the old SVG (18/14/16/20 px), the glyph a little smaller inside it; color is currentColor */
+  .ic.pi{display:inline-flex;align-items:center;justify-content:center;flex:none;font-size:16px;line-height:1}
+  .ic.pi.s14{font-size:12.5px}
+  .ic.pi.s16{font-size:14.5px}
+  .ic.pi.s20{font-size:18px}
+  /* checkbox, radio, switch: the drawn box stays small, the tap area is 44x44 px where the finger sizes hold (the condition of tokens.css: not a desktop, not a tablet with a mouse).
+     The click lands on the hidden <input> (PrimeVue has no handler on the root), so the input itself is made 44 px and centered on the box: an ::after on the root would swallow the clicks. */
+  @media (max-width:1199px) and (not ((min-width:768px) and (pointer:fine))){
+    .p-checkbox,.p-radiobutton,.p-toggleswitch{position:relative}
+    .p-checkbox-input,.p-radiobutton-input,.p-toggleswitch-input{inset-block-start:50%;inset-inline-start:50%;top:50%;left:50%;width:44px;height:44px;transform:translate(-50%,-50%)}
+    .p-toggleswitch-input{width:max(100%,44px)}
+    /* the colour swatch of ColorPicker (the readonly preview input, 24 px wide) and reaches 44 px as well (the jump plates of the settings are below, after their own rule) */
+    .p-colorpicker-preview{min-width:44px;min-height:44px}
+  }
+  /* StatusChip: the dot of published, draft, changed (slot #icon of Tag): 7 px, the colour of the text; the draft dot is magenta (.tag-draft .dot above) */
+  .p-tag .dot{width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}
+  .p-tag.tag-draft .p-tag-icon.dot{background:var(--mag)}
+  /* the small language tag of lists («EN»): Tag secondary with class lg, as the old LangTag */
+  .p-tag.lg{margin-left:8px;padding:1px 6px;font-size:var(--t-xs);font-weight:700;letter-spacing:.04em;line-height:1.2;vertical-align:1px;white-space:nowrap}
+
+  /* a loading placeholder: the Skeleton rows of skeletonRows() in a container with aria-busy (the old .sk-wrap) */
+  .itk-sk{display:flex;flex-direction:column;gap:14px;padding:6px 0}
+  /* Avatar of PrimeVue: the cyan ground of the old Avatar, a muted one (class itk-muted) for a blocked or not yet active person */
+  .p-avatar{background:var(--cy-100);color:var(--cy-dd);font-weight:650;letter-spacing:.02em;flex:none}
+  .p-avatar.itk-muted{background:var(--hair-2);color:var(--ink-3)}
+
+  /* ---- the shell (AppLayout, RailContent, SPEC 4.4.5) ---- */
+  /* the top bar of a compact window: a Toolbar of PrimeVue without its own frame; the burger, the title (one line), the language of a phone and the bell */
+  .appbar .p-toolbar{flex:1;min-width:0;gap:6px;padding:0;border:0;border-radius:0;background:transparent;color:inherit;flex-wrap:nowrap}
+  .appbar .p-toolbar-start,.appbar .p-toolbar-end{display:flex;align-items:center;gap:4px;flex:none}
+  .appbar .p-toolbar-center{display:flex;align-items:center;flex:1;min-width:0}
+  .appbar .p-toolbar-end{min-width:0}
+  .appbar .appbar-b.p-button{color:inherit}
+  /* the rail as a Drawer from the left (a phone and a tablet): the cyan rail, the width of the old off-canvas rail, the cross of PrimeVue where .rail-x stood */
+  .p-drawer.itk-rail-drawer{width:min(320px,calc(100vw - 48px));background:var(--cy);color:var(--rail-ink);border:0}
+  .itk-rail-drawer .p-drawer-header{position:absolute;top:calc(8px + env(safe-area-inset-top));right:8px;padding:0;z-index:1;background:transparent}
+  .itk-rail-drawer .p-drawer-close-button{width:44px;height:44px;color:var(--rail-ink)}
+  .itk-rail-drawer .p-drawer-close-button:hover{background:color-mix(in srgb,var(--brand-ink) 14%,transparent);color:var(--brand-ink)}
+  .itk-rail-drawer .p-drawer-content{padding:calc(18px + env(safe-area-inset-top)) 12px calc(14px + env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));overscroll-behavior:contain}
+  .itk-rail-col{display:flex;flex-direction:column;gap:6px;min-height:100%}
+  .itk-rail-drawer a{text-decoration:none}
+  .itk-rail-drawer :focus-visible{outline-color:var(--brand-ink)}
+  .itk-rail-drawer .site-id .open{min-height:44px;padding:0 12px}
+  /* «Открыть сайт» is a Button (text, <a>) with the class open: the pill of the old link comes from `.site-id .open` of base.css */
+  /* the number of a menu item: Badge of PrimeVue on the colours of the old .badge */
+  .nav .p-badge{margin-left:auto;background:var(--cy-100);color:var(--cy-dd);font-weight:650;font-variant-numeric:tabular-nums}
+  .nav>a[aria-current=page] .p-badge{background:var(--cy);color:var(--brand-ink)}
+  /* the buttons of the user line sit on the rail: no frame, the colour of the rail */
+  .userline .p-button{background:none;border:0;color:var(--rail-ink-2)}
+  .userline .p-button:hover{color:var(--brand-ink);background:none}
+  .userline .p-button.who{color:var(--rail-ink)}
+
+  /* ---- fields of forms (stage 3: FieldShell, the fields of components/form, RichText) ---- */
+  /* the star of a required field: hidden from a screen reader, the control says aria-required */
+  .field .req{color:var(--red);margin-left:3px;font-weight:600}
+  /* the error of a field is a Message of PrimeVue (variant simple) without a frame of its own: the line of .err */
+  .err .p-message{background:none;border:0;outline:0;box-shadow:none}
+  .err .p-message-content{padding:0;gap:6px;align-items:flex-start}
+  .err .p-message-text{font-size:inherit;font-weight:inherit}
+  /* «Отменить изменение» is a link Button in the label row: the old small underlined line, not a field-high button */
+  .field .revert.p-button{min-height:0;height:auto;padding:2px 0;gap:4px;font-size:var(--t-xs);font-weight:560}
+  @media (max-width:1199px) and (not ((min-width:768px) and (pointer:fine))){.field .revert.p-button{min-height:32px}}
+  /* the changed mark: the border of every field control is magenta (the component variables: a semantic one set here would not reach them), an error keeps its red (the invalid state of the control) */
+  .field.is-changed{
+    --p-inputtext-border-color:var(--mag);--p-inputtext-hover-border-color:var(--mag);--p-inputtext-focus-border-color:var(--mag);--p-inputtext-focus-ring-shadow:0 0 0 3px var(--mag-100);
+    --p-select-border-color:var(--mag);--p-select-hover-border-color:var(--mag);--p-select-focus-border-color:var(--mag);--p-select-focus-ring-shadow:0 0 0 3px var(--mag-100);
+    --p-multiselect-border-color:var(--mag);--p-listbox-border-color:var(--mag);
+  }
+  .field.is-error.is-changed{--p-inputtext-focus-ring-shadow:0 0 0 3px var(--red-50);--p-select-focus-ring-shadow:0 0 0 3px var(--red-50)}
+  /* a read-only form: the buttons that change things are not drawn (the form is inert as well) */
+  .ro-zone .ro-hide{display:none}
+  /* the controls fill the field; a number stays narrow (.num-field), the frame of a select inside a row of a field is as high as its neighbours */
+  .field .p-select,.field .p-datepicker,.field .p-listbox{max-width:100%}
+  .field .p-listbox{width:100%}
+
+  /* RepeaterField: an item is an AccordionPanel with our own frame; the handle and the buttons stand beside the header */
+  .rep .p-accordion{display:flex;flex-direction:column;gap:6px}
+  .rep .p-accordionpanel{border:1px solid var(--hair);border-radius:var(--r);background:#fff;overflow:hidden}
+  .rep .p-accordioncontent-content{padding:0;border:0;background:none}
+  .rep-h.dragging{opacity:.4}
+  .rep-h .rep-grip.p-button{flex:none;color:var(--ink-3);cursor:grab}
+  .rep-h .rep-grip.p-button:active{cursor:grabbing}
+  .rep-h .rep-tx.p-accordionheader{flex:1;min-width:0;justify-content:space-between;gap:6px;text-align:left;background:none;border:0;box-shadow:none;padding:3px 4px;border-radius:4px;color:inherit;font-weight:inherit}
+  .rep-h .rep-tx.p-accordionheader:hover{background:var(--sheet-2)}
+  .rep-h .rep-tx.p-accordionheader .p-accordionheader-toggle-icon{flex:none;color:var(--ink-3)}
+  .rep-tt{display:block;min-width:0;flex:1}
+  .rep-tt b,.rep-tx b{display:block;font-weight:580;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.25}
+  .rep.tpl .rep-tt b,.rep.tpl .rep-tx b{white-space:normal;overflow-wrap:anywhere}
+  .rep-tt span,.rep-tx>span{display:block;font-size:var(--t-xs);color:var(--ink-2);font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .rep-list{display:flex;flex-direction:column;gap:6px}
+  .rep-h .rep-tx:not(.p-accordionheader){flex:1;min-width:0;padding:3px 4px}
+  @media (max-width:767px),(pointer:coarse){
+    .rep-h .rep-tx.p-accordionheader{min-height:44px}
+  }
+  @media (max-width:767px){
+    .rep:is(.tpl,.dup)>.p-accordion>.rep-i>.rep-h{flex-wrap:wrap}
+    .rep:is(.tpl,.dup)>.p-accordion>.rep-i>.rep-h .rep-tx{flex:1 1 0;min-height:44px}
+    .rep:is(.tpl,.dup)>.p-accordion>.rep-i>.rep-h .acts{flex:0 0 100%;justify-content:flex-end}
+  }
+
+  /* Э4: the page editor and the pages */
+  /* the top bar of the editor: Toolbars of PrimeVue without a frame of their own; the old ed-l / ed-c / ed-r classes sit on their start / center / end (pt of EditorTopBar) */
+  .ed-top .p-toolbar{flex:1 1 auto;min-width:0;padding:0;border:0;border-radius:0;background:transparent;color:inherit;gap:12px;flex-wrap:wrap}
+  .ed-top .p-toolbar-start,.ed-top .p-toolbar-center,.ed-top .p-toolbar-end{display:flex;align-items:center}
+  .ed-top .ed-sub-r{display:flex;align-items:center;gap:4px;flex:none}
+  .ed-top .p-buttongroup{display:inline-flex}
+  /* the toggles that hold only an icon (the label stays for PrimeVue, the name is the aria-label) */
+  .itk-icon-toggle .p-togglebutton-label{display:none}
+  .itk-icon-toggle.p-togglebutton{gap:0}
+  @media (max-width:767px){
+    .ed-top .p-toolbar{flex:1 0 100%;flex-wrap:nowrap;gap:4px}
+    .ed-top .p-toolbar.ed-sub{order:3;padding:0 0 8px}
+    .ed-top .p-toolbar.ed-sub .p-selectbutton{display:flex;width:100%}
+    .ed-top .p-toolbar.ed-sub .p-togglebutton{flex:1 1 auto;min-width:0}
+    .ed-top .p-toolbar.ed-sub .p-selectbutton{min-width:0}
+    .ed-top .p-toolbar.ed-sub .p-togglebutton-content{min-width:0;max-width:100%}
+    .ed-top .p-toolbar.ed-sub .ed-pane{flex:1 1 0;min-width:0}
+    .ed-top .p-toolbar.ed-sub .ed-sub-r{gap:0}
+    /* «Форма | Предпросмотр» shows icons only (the label has .sr, the name is the aria-label). responsive.css gives `.ed-pane button` padding 0 8px and gap 5px (the old
+       segmented switch): here the toggles of PrimeVue get back the inset of Aura (4 px around the pill, 4 px 12 px inside it), and no gap is left for the hidden label.
+       320 px: .ed-top takes 8 px a side (responsive.css) = 304; the end is 4 buttons of 44 = 176, the gap of the Toolbar 4 = 124 for the switch; one toggle at least
+       1 + 4 + 12 + 16 (icon) + 12 + 4 + 1 = 50, two = 100 <= 124 */
+    .ed-top .p-toolbar.ed-sub .ed-pane .p-togglebutton{height:44px;padding:4px;gap:0}
+    .ed-top .p-toolbar.ed-sub .ed-pane .p-togglebutton-content{align-self:stretch;padding:4px 12px}
+    .ed-top .p-toolbar.ed-sub .ed-pane-o{display:inline-flex;align-items:center}
+    /* undo, redo, settings, «⋯»: 44 x 44 px, the finger size (SPEC 5.1) */
+    .ed-top .p-toolbar.ed-sub .ed-sub-r .ed-ib{flex:none;width:44px;min-width:44px;height:44px;padding:0}
+  }
+  /* the sidebar of the editor: a Drawer without a mask (SPEC 13.3 I20). Its mask is a transparent full-window layer that lets every click through (pointer-events:none inline);
+     the mask starts under the top bar (--ed-top-h is measured by EditorSidebar) and, on a phone, follows the visible part of the screen like .ed-root */
+  .p-drawer-mask.itk-ed-sb-mask{top:var(--ed-top-h,56px)!important;height:calc(100dvh - var(--ed-top-h,56px))!important}
+  .p-drawer-mask.itk-ed-sb-off{display:none!important}
+  /* the mask gets z-index 1100 from PrimeVue (inline); the overlays of the editor not yet on PrimeVue (history, the media picker, the plugins' ITK.ui layers) are 150-200 and must stay above the sidebar */
+  .p-drawer-mask.itk-ed-sb-mask{z-index:45!important}
+  .p-drawer.itk-ed-sb{width:var(--sb-w,400px);max-width:100%;height:100%;border-radius:0;border:0;border-right:1px solid var(--hair);background:var(--sheet);color:var(--ink);box-shadow:none;display:flex;flex-direction:column;min-height:0}
+  .p-drawer.itk-ed-sb.is-full{width:100%;border-right:0}
+  .itk-ed-sb .sb-root{flex:1;min-height:0;display:flex;flex-direction:column}
+  .itk-ed-sb .sb-body{padding-bottom:28px}
+  .itk-ed-sb.is-form .sb-body{padding:6px 22px 90px}
+  .itk-ed-sb.is-full .sb-h,.itk-ed-sb.is-full .sb-body{padding-left:max(22px,calc((100% - 860px)/2));padding-right:max(22px,calc((100% - 860px)/2))}
+  .itk-ed-sb.is-full .tcard{max-width:400px}
+  .itk-ed-sb .sb-back.p-button{margin-left:-6px;padding:0 10px 0 4px;gap:2px}
+  .itk-ed-sb .sb-up .ic{transform:rotate(180deg)}
+  .itk-ed-sb .sb-tool.p-button,.itk-ed-sb .sb-tool.p-togglebutton{color:var(--ink-2)}
+  @media (max-width:767px){
+    .p-drawer-mask.itk-ed-sb-mask{top:calc(var(--vvt,0px) + var(--ed-top-h,56px))!important;height:calc(var(--vvh,100dvh) - var(--ed-top-h,56px))!important}
+    .p-drawer.itk-ed-sb{width:100%;border-right:0}
+    .itk-ed-sb .sb-h{padding:8px 8px 10px 12px}
+    .itk-ed-sb .sb-body,.itk-ed-sb.is-form .sb-body{padding-left:16px;padding-right:16px;padding-bottom:calc(90px + env(safe-area-inset-bottom))}
+  }
+  /* the structure rows: the handle on the left, the row opens the form */
+  .ol-row .ol-go.p-button{justify-content:flex-start;text-align:left}
+  /* the library: a category bar that scrolls sideways, cards of sections */
+  .lib-tabs .p-selectbutton{flex-wrap:nowrap}
+  .lib-tabs .p-togglebutton{flex:none;white-space:nowrap}
+  .lib-i.p-button{display:grid;justify-content:stretch;text-align:left;height:auto;padding:8px;color:var(--ink)}
+  .lib-i.p-button:hover{border-color:var(--cy);background:var(--cy-50)}
+  @media (max-width:767px){.lib-tabs .p-togglebutton{height:44px}}
+  /* publication: a popover of 400 px under the button, a sheet on a phone (PopoverSheet class pub-pop) */
+  .p-popover.pub-pop{width:400px;max-width:calc(100vw - 24px)}
+  .pub-pop .p-popover-content{padding:0}
+  .p-drawer.pub-pop .p-drawer-content{padding:0 0 12px}
+  .pub-pop .pp-l .p-menu-list{max-height:260px;overflow:auto;padding:0}
+  @media (max-width:767px){.pub-pop .pp-l .p-menu-list{max-height:40dvh}}
+  /* the list of pages in the name menu: a child is indented by its level (--lvl of the item), the current page is bold, the note under a disabled item is small text */
+  .p-menu.itk-pg-menu{width:310px;max-height:min(62vh,440px);overflow-y:auto}
+  .itk-pg-menu .itk-pg-row .p-menu-item-link{padding-left:calc(12px + var(--lvl,0) * 16px)}
+  .itk-pg-menu .itk-cur .p-menu-item-label{font-weight:650;color:var(--brand-text)}
+  .p-menu-item.itk-note{opacity:1}
+  .p-menu-item.itk-note .p-menu-item-label{white-space:normal;font-size:var(--t-xs);line-height:1.4;color:var(--ink-2)}
+  .p-menu-item.itk-note .p-menu-item-link{min-height:0}
+  /* the full preview: a Dialog over the whole window (class fp-dialog; the content is the frame on a grey ground) */
+  .p-dialog.fp-dialog{width:100vw;height:var(--vvh,100dvh);max-height:none;margin:0;border-radius:0}
+  .fp-dialog .p-dialog-header{padding:0;display:block}
+  .fp-dialog .fp-bar{flex:1}
+  .p-dialog-content.fp-content{flex:1;min-height:0;padding:0;overflow:hidden}
+  @media (max-width:767px){
+    .p-dialog.fp-dialog{width:100%!important;border-radius:0}
+    .fp-dialog .fp-bar{flex-wrap:nowrap;padding:calc(8px + env(safe-area-inset-top)) 12px 8px}
+  }
+  /* Э5: collections, requests, «Сегодня», history, notifications, trash, health */
+  /* a struck-through Tag: the work status «Спам» (workTag.js) */
+  .p-tag.line-through{text-decoration:line-through;text-decoration-thickness:1px}
+  /* the bell on the rail and in the top bar: the Button is a pill on the colour of the rail, the Badge sits in its corner (NotificationBell) */
+  .bell.p-button{background:color-mix(in srgb,var(--brand-ink) 10%,transparent);color:var(--brand-ink);border:0}
+  .bell.p-button:hover,.bell.p-button:focus-visible{background:color-mix(in srgb,var(--brand-ink) 20%,transparent);color:var(--brand-ink)}
+  .itk-bell-n.p-badge{position:absolute;top:-5px;right:-5px;min-width:18px;height:18px;padding:0 5px;background:var(--mag);color:var(--accent-ink);font-size:11px;font-weight:700;font-variant-numeric:tabular-nums;box-shadow:0 0 0 2px var(--cy)}
+  .appbar .itk-bell-n.p-badge{top:2px;right:0}
+  /* the publish popover of a record and of the matrix (PublishPopover): a Popover from 768 px, the sheet takes the width of the phone */
+  .p-popover.cl-pubpop{width:380px}
+  .p-popover.cl-pubpop.cl-pubpop-lang{width:440px}
+  .p-popover.cl-pubpop .p-popover-content{padding:0}
+  .p-drawer.itk-sheet.cl-pubpop .p-drawer-content{padding:0 0 4px}
+  /* Э6: медиатека (MediaView, FolderTree, MediaDrawer, ImageEditorDialog, MediaPickerDialog) */
+  /* a tile of the grid (the library and the picker) is a Button with its own content: the column of the picture and the caption, none of the padding and height of a button */
+  .p-button.mdi{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:0;min-height:0;padding:0;font-weight:inherit;color:inherit;text-align:left;border-radius:var(--r)}
+  .p-button.mdi:not(:disabled):hover{background:#fff;border-color:var(--ctl)}
+  .p-button.mdi:focus-visible{outline-offset:2px}
+  .mdi .pic .pdf.p-tag{background:none;color:var(--red);flex-direction:column;gap:4px;padding:0;font-weight:650}
+  /* the mode switch of the image editor: the buttons are as high as the small ones, and on a phone the switch takes the whole width */
+  /* the card of the MediaDrawer (the Drawer is teleported to body, so the rule is global, by the class of its root): the content is a column with gaps, the footer a row pressed to the right */
+  .p-drawer.md-drawer .p-drawer-content{display:flex;flex-direction:column;gap:18px}
+  .p-drawer.md-drawer .p-drawer-footer{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;width:100%}
+  .ie-mode .p-togglebutton{min-height:var(--itk-btn-sm-h);gap:6px}
+  @media (max-width:767px){.ie-mode{display:flex}.ie-mode .p-togglebutton{flex:1}}
+  /* the image editor is a full-screen window on a phone (SPEC Т4, 7.5): the visible part of the screen, the footer stays above the keyboard */
+  @media (max-width:767px){
+    .p-dialog.itk-dialog-full{height:var(--vvh,100dvh);max-height:none;border-radius:0;padding-top:env(safe-area-inset-top)}
+  }
+  /* Э7: settings and profile (SettingsView, components/settings, components/profile, ProfileDialog). The card of a panel, the save bar, the navigation, the slider of the theme. */
+  /* the card of a settings panel (Card with class st-card): the padding, the title and the subtitle of the old .sheet.set-sec; the heading inside #title is a real h2 or h3 */
+  .p-card.st-card{margin-bottom:16px;scroll-margin-top:16px}
+  .st-card.set-card{scroll-margin-top:24px}
+  .st-card .p-card-body{padding:20px 22px 12px}
+  .st-card .p-card-caption{gap:0}
+  .st-card .p-card-title{font-size:var(--t-md);font-weight:650;margin:0 0 2px;display:block}
+  .st-card .p-card-title :is(h2,h3){font:inherit;margin:0;display:flex;align-items:center;gap:10px}
+  .st-card h3[tabindex='-1']:focus{outline:0} /* the title takes focus after a jump from the links: no ring around a heading */
+  .st-card .p-card-subtitle{color:var(--ink-2);font-size:var(--t-sm);font-weight:400;margin:0 0 8px;max-width:64ch}
+  .st-card .p-card-content{padding:0}
+  /* a note, a readiness line or a warning inside a card keeps a calm distance from what is around it */
+  .st-card .p-card-content>.p-message{margin:6px 0 10px}
+  /* a panel that failed to load: the text and «Повторить» in one line */
+  .st-err.p-message{margin-bottom:12px}
+  .st-err .p-message-text{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  @media (max-width:767px){
+    .st-card .p-card-body{padding:12px 12px 8px}
+  }
+
+  /* the save bar (Toolbar with classes savebar set-bar | rl-bar): dark, fixed (views.css), the buttons are light on it. On a phone it is one line: the mark, «Отменить все», «Сохранить» */
+  .savebar.p-toolbar{align-items:center;flex-wrap:nowrap;gap:10px;padding:10px 12px 10px 16px;border:0;border-radius:var(--r-lg);background:var(--ink);color:#fff}
+  .savebar .p-toolbar-start,.savebar .p-toolbar-end{display:flex;align-items:center;gap:10px}
+  .savebar .p-toolbar-start{flex:1;min-width:0}
+  .savebar .p-toolbar-end{flex:none}
+  .savebar .pmark{background:none}
+  .savebar .sb-b{background:transparent;border-color:rgba(255,255,255,.35);color:#fff;box-shadow:none}
+  .savebar .sb-b:not(:disabled):hover{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.35);color:#fff}
+  .savebar .sb-b.sb-main{background:#fff;border-color:#fff;color:var(--cy-dd)}
+  .savebar .sb-b.sb-main:not(:disabled):hover{background:var(--cy-100);border-color:var(--cy-100);color:var(--cy-dd)}
+  .savebar .sb-b:disabled{opacity:.55}
+  .savebar .set-bar-t,.savebar .rl-bar-t{min-width:0}
+  @media (max-width:767px){
+    .savebar.savebar.p-toolbar{flex-wrap:nowrap;gap:8px;padding:6px 6px 6px 12px}
+    .savebar .p-toolbar-end{gap:6px}
+    .savebar .set-bar-t,.savebar .rl-bar-t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--t-sm)}
+  }
+
+  /* the navigation of the settings: the counters are Badge, the links of the cards are text Buttons */
+  .snav a .p-badge{margin-left:auto;flex:none}
+  .snav-sub .sn-b{width:100%;justify-content:flex-start;gap:8px;min-height:0;padding:4px 8px;border-radius:var(--r);font-size:var(--t-sm);font-weight:500;line-height:1.3;text-align:left;color:var(--ink-2)}
+  .snav-sub .sn-b:not(:disabled):hover{background:var(--hair-2);color:var(--ink)}
+  .snav-sub .sn-b[aria-current=true]{color:var(--brand-text);font-weight:620}
+  .snav-sub .sn-b .p-badge{margin-left:auto;flex:none}
+  .snav-sub .sn-b .p-button-label{text-align:left}
+  .set-jump .sj-b{min-height:30px;gap:6px}
+  @media (max-width:1199px) and (not ((min-width:768px) and (pointer:fine))){.set-jump .sj-b{min-height:44px}} /* the plates «Сайт», «Аналитика»: a finger target (P2-3) */
+  /* the two segments («Пользователи / Роли», «Правила / Файлы»): the whole width on a phone */
+  @media (max-width:767px){
+    .set-seg.p-selectbutton,.seo-seg.p-selectbutton{display:flex;width:100%}
+    .set-seg .p-togglebutton,.seo-seg .p-togglebutton{flex:1}
+  }
+  .seo-seg.p-selectbutton{display:flex}
+  .seo-seg .p-togglebutton{flex:1}
+
+  /* the slider of the corner radius: a 44 px touch target around the 20 px handle where the finger sizes hold (the condition of tokens.css) */
+  @media (max-width:1199px) and (not ((min-width:768px) and (pointer:fine))){
+    .th-range .p-slider-handle::after{content:'';position:absolute;inset:-12px;border-radius:50%} /* ::after, never ::before: the ::before IS the visible dot of the handle (a 44 px dot looked like a solid block, P2-2) */
+  }
+}

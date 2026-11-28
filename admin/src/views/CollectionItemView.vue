@@ -14,18 +14,28 @@ import { api } from '@/api/index.js'
 import { app, can, refreshCounters, switchContentLocale, useLocaleGuard } from '@/stores/app.js'
 import { getCollectionConfig } from '@/schema/collections.js'
 import SchemaForm from '@/components/form/SchemaForm.vue'
+import Button from 'primevue/button'
+import Card from 'primevue/card'
+import Message from 'primevue/message'
+import Tab from 'primevue/tab'
+import TabList from 'primevue/tablist'
+import TabPanel from 'primevue/tabpanel'
+import TabPanels from 'primevue/tabpanels'
+import Tabs from 'primevue/tabs'
 import Icon from '@/components/ui/Icon.vue'
+import ActionMenu from '@/components/ui/ActionMenu.vue'
+import { tip } from '@/primevue/tip.js'
 import LanguageSelect from '@/components/ui/LanguageSelect.vue'
 import StatusChip from '@/components/ui/StatusChip.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import ReadOnlyNote from '@/components/ui/ReadOnlyNote.vue'
-import Skeleton from '@/components/ui/Skeleton.vue'
+import Skeleton from 'primevue/skeleton'
+import { skeletonRows } from '@/components/ui/skeletonRows.js'
 import { useConfirm } from '@/components/ui/useConfirm.js'
 import { useToast } from '@/components/ui/useToast.js'
 import CatalogCard from '@/components/collections/CatalogCard.vue'
 import ActionDialog from '@/components/collections/actions/ActionDialog.vue'
 import { useActions } from '@/components/collections/actions/useActions.js'
-import Popover from '@/components/ui/Popover.vue'
 import HistoryDrawer from '@/components/history/HistoryDrawer.vue'
 import PublishPopover from '@/components/collections/PublishPopover.vue'
 import { isConflict, useDraftSave } from '@/components/collections/useDraftSave.js'
@@ -138,12 +148,13 @@ const actions = useActions(() => cfg.value || { key: '', actions: [] }, { onDone
 // an action of «Действия» that runs (its answer may reload the record, also through a modal or a plugin) locks the form like any other write that ends in a reload; the flags are cleared by the actions themselves
 const locked = computed(() => working.value || !!actions.busy.value || actions.dialog.busy)
 const formActions = computed(() => (cfg.value ? actions.at('form') : []))
-const actMenu = ref({ open: false, anchor: null })
+const actMenu = ref({ open: false })
+const actMenuRef = ref(null)
 const runFormAction = async (a) => {
-  actMenu.value = { ...actMenu.value, open: false }
   if (!(await settled())) return
   actions.start(a, [route.params.id])
 }
+const formActionItems = computed(() => formActions.value.map((a) => ({ label: a.label, icon: a.icon || (a.danger ? 'trash' : 'chevR'), class: a.danger ? 'itk-danger' : undefined, command: () => runFormAction(a) })))
 
 /* ---------- loading ---------- */
 async function load({ silent = false, focus = false } = {}) {
@@ -195,7 +206,7 @@ onMounted(async () => {
 
 watch(() => [route.params.col, route.params.id], async ([col, id], [oc, oi]) => {
   if (route.name !== 'collection-item' || (col === oc && id === oi)) return
-  popOpen.value = false
+  closePop()
   // The route guard has already saved or explicitly discarded the previous record.
   saver.reset()
   tab.value = ''
@@ -285,16 +296,6 @@ function onEdit(next) {
 }
 const saveText = computed(() => ({ dirty: t('collections.saving'), saving: t('collections.saving'), saved: t('collections.saved_to_draft'), error: t('collections.not_saved'), idle: '' }[saver.state.value]))
 
-function onTabKey(e) {
-  const i = tabs.value.findIndex((x) => x.key === activeTab.value.key)
-  const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
-  if (!d) return
-  const next = tabs.value[(i + d + tabs.value.length) % tabs.value.length]
-  tab.value = next.key
-  e.preventDefault()
-  nextTick(() => { const el = document.getElementById('cl-tab-' + next.key); if (el) el.focus() })
-}
-
 async function focusError(path) {
   const root = String(path).split('.')[0]
   const owner = tabs.value.find((x) => x.fields.some((f) => f.k === root))
@@ -317,12 +318,14 @@ watch([loading, () => route.query.field, () => route.query.rows], async ([busy, 
 })
 
 /* ---------- publish / revert / delete ---------- */
-const pubBtn = ref(null)
-const popOpen = ref(false)
+const pop = ref(null)
+const popOpen = ref(false) // follows the show / hide of the popover: aria-expanded of the button
+const closePop = () => pop.value?.hide()
 const working = ref(false) // a write whose answer reloads the record is on its way (publish, submit, return, revert, accept, delete, restore): the form stands still, a late edit would be saved over the new version
 
-async function onPublishClick() {
-  if (popOpen.value) { popOpen.value = false; return }
+async function onPublishClick(event) {
+  if (popOpen.value) { closePop(); return }
+  const anchor = event && event.currentTarget // read before the first await: the event forgets its target afterwards
   quiet.value = false
   const errs = validate(fields.value, draft.value)
   if (errs.length) {
@@ -330,24 +333,24 @@ async function onPublishClick() {
     await focusError(errs[0].path)
     return
   }
-  popOpen.value = true
+  pop.value?.show({ currentTarget: anchor }, anchor || undefined)
 }
 async function doPublish() {
   const record = target
   working.value = true
   try {
-    if (!(await settled())) { popOpen.value = false; return }
+    if (!(await settled())) { closePop(); return }
     if (record !== target) return
     await api.collections.publish(record.col, record.id, LOC, saver.version())
     if (record !== target) return
-    popOpen.value = false
+    closePop()
     saver.reset() // «сохранено в черновик» is no longer true: the draft is now the live version
     await load({ silent: true })
     refreshCounters()
     toast.show(MULTI ? t('collections.version_published', { version: up(verNom(LOC)) }) : t('collections.published'))
   } catch (e) {
     if (record !== target) return
-    popOpen.value = false
+    closePop()
     if (isConflict(e)) {
       saver.publishConflict(e, { col: target.col, id: target.id, data: pickFields(cfg.value, draft.value) })
       toast.error(t('collections.iv_conflict'))
@@ -363,14 +366,14 @@ async function doPublish() {
 async function doSubmit() {
   working.value = true
   try {
-    if (!(await settled())) { popOpen.value = false; return }
+    if (!(await settled())) { closePop(); return }
     await api.collections.submit(target.col, target.id, LOC)
-    popOpen.value = false
+    closePop()
     saver.reset()
     await load({ silent: true })
     toast.show(t('collections.submitted'))
   } catch (e) {
-    popOpen.value = false
+    closePop()
     if (e.status === 422 && Array.isArray(e.details) && e.details.length) {
       toast.error(e.message)
       await focusError(e.details[0].path)
@@ -484,7 +487,7 @@ async function removeVersion() {
   if (!ok) return
   working.value = true
   try {
-    popOpen.value = false
+    closePop()
     await api.collections.removeTranslation(target.col, target.id, LOC)
     saver.reset()
     await load({ silent: true })
@@ -499,7 +502,7 @@ async function removeVersion() {
 // switching the tab IS switching the content language (the same switch as in the rail): the screen re-mounts in the other language.
 // Both ways go through the guard: the edits of this version are saved under their own language and the open tab is carried over to the new screen.
 useLocaleGuard(async () => {
-  popOpen.value = false
+  closePop()
   if (!(await mayLeave())) return false
   if (!draft.value || !translated.value) return true
   carryTab(target.col, target.id, activeTab.value && activeTab.value.key)
@@ -514,11 +517,13 @@ const pickLang = (code) => switchContentLocale(code)
   <div v-if="!cfg" class="page" />
 
   <div v-else-if="notFound || failed" class="page">
-    <div class="sheet">
-      <EmptyState :icon="notFound ? 'search' : 'alert'" :title="notFound ? t('collections.iv_not_found') : t('collections.iv_not_loaded')" :text="notFound ? t('collections.iv_deleted_hint') : failed">
-        <router-link class="btn" :to="'/collections/' + cfg.key">{{ t('collections.iv_back_to_list', { title: cfg.title }) }}</router-link>
-      </EmptyState>
-    </div>
+    <Card>
+      <template #content>
+        <EmptyState :icon="notFound ? 'search' : 'alert'" :title="notFound ? t('collections.iv_not_found') : t('collections.iv_not_loaded')" :text="notFound ? t('collections.iv_deleted_hint') : failed">
+          <Button as="router-link" :to="'/collections/' + cfg.key" variant="outlined" severity="secondary" :label="t('collections.iv_back_to_list', { title: cfg.title })" />
+        </EmptyState>
+      </template>
+    </Card>
   </div>
 
   <div v-else class="page">
@@ -537,107 +542,124 @@ const pickLang = (code) => switchContentLocale(code)
           <Icon v-if="saver.state.value === 'saved'" name="check" size="s14" />{{ saveText }}
         </span>
         <StatusChip v-bind="chip" />
-        <button
-          v-if="formActions.length" type="button" class="btn" aria-haspopup="menu" :aria-expanded="actMenu.open" :class="{ loading: !!actions.busy.value }"
-          @click="actMenu = { open: !actMenu.open, anchor: $event.currentTarget }"
-        >{{ t('collections.iv_actions') }}<Icon name="chevD" size="s14" /></button>
-        <StatusChip v-if="awaiting" status="warn" :label="t('collections.awaiting')" :title="t('collections.sent_for_publishing_by', { by: awaiting.by })" />
-        <button type="button" class="btn" @click="openHistory"><Icon name="clock" size="s16" />{{ t('collections.iv_history') }}</button>
+        <Button
+          v-if="formActions.length" variant="outlined" severity="secondary" aria-haspopup="menu" :aria-expanded="actMenu.open" :loading="!!actions.busy.value" icon-pos="right" :label="t('collections.iv_actions')"
+          @click="actMenuRef && actMenuRef.toggle($event)"
+        ><template #icon><Icon name="chevD" size="s14" /></template></Button>
+        <StatusChip v-if="awaiting" status="warn" :label="t('collections.awaiting')" v-tooltip.top="tip(t('collections.sent_for_publishing_by', { by: awaiting.by }))" />
+        <Button variant="outlined" severity="secondary" :label="t('collections.iv_history')" @click="openHistory"><template #icon><Icon name="clock" size="s16" /></template></Button>
         <template v-if="cfg.pageKind">
-          <a v-if="!isNew" class="btn" :href="siteUrl" target="_blank" rel="noopener">{{ t('collections.iv_open_on_site') }}<Icon name="external" size="s14" /></a>
+          <Button v-if="!isNew" as="a" :href="siteUrl" target="_blank" rel="noopener" variant="outlined" severity="secondary" icon-pos="right" :label="t('collections.iv_open_on_site')"><template #icon><Icon name="external" size="s14" /></template></Button>
         </template>
-        <button v-if="canEdit && !isNew && count" type="button" class="btn ghost" @click="doRevert"><Icon name="undo" size="s16" />{{ t('collections.revert_edits') }}</button>
-        <button v-if="canEdit && canPublish && awaiting" type="button" class="btn" @click="doReturn">{{ t('collections.return_to_author') }}</button>
-        <button
-          v-if="canEdit" ref="pubBtn" type="button" class="btn primary" :disabled="!count || (!canPublish && !!awaiting)" :title="canPublish && MULTI ? cap(t('collections.pp_publish_version', { version: verAcc(LOC) })) : undefined"
-          :aria-expanded="popOpen" aria-haspopup="dialog" @click="onPublishClick"
-        >{{ canPublish ? t('collections.publish') : awaiting ? t('collections.awaiting') : t('collections.pp_send') }}<span v-if="count && (canPublish || !awaiting)" class="cnt">{{ count }}</span></button>
+        <Button v-if="canEdit && !isNew && count" variant="text" :label="t('collections.revert_edits')" @click="doRevert"><template #icon><Icon name="undo" size="s16" /></template></Button>
+        <Button v-if="canEdit && canPublish && awaiting" variant="outlined" severity="secondary" :label="t('collections.return_to_author')" @click="doReturn" />
+        <span v-if="canEdit" v-tooltip.top="tip(canPublish && MULTI ? cap(t('collections.pp_publish_version', { version: verAcc(LOC) })) : '')" class="act-main">
+          <Button
+            :disabled="!count || (!canPublish && !!awaiting)" :aria-expanded="popOpen" aria-haspopup="dialog" :badge="count && (canPublish || !awaiting) ? String(count) : undefined" badge-severity="secondary"
+            :label="canPublish ? t('collections.publish') : awaiting ? t('collections.awaiting') : t('collections.pp_send')" @click="onPublishClick"
+          />
+        </span>
       </div>
     </div>
 
     <!-- no version in this language: nothing to edit, two ways to start -->
-    <div v-if="!loading && !translated" class="sheet cl-miss">
-      <MissingVersion v-if="canEdit" :cfg="cfg" :locale="LOC" :busy="startBusy" @copy="startTranslation(app.languages.main)" @blank="startTranslation(null)" />
-      <EmptyState v-else icon="globe" :title="t('collections.iv_missing_title')" :text="t('collections.iv_missing_text')" />
-    </div>
+    <Card v-if="!loading && !translated" class="cl-miss">
+      <template #content>
+        <MissingVersion v-if="canEdit" :cfg="cfg" :locale="LOC" :busy="startBusy" @copy="startTranslation(app.languages.main)" @blank="startTranslation(null)" />
+        <EmptyState v-else icon="globe" :title="t('collections.iv_missing_title')" :text="t('collections.iv_missing_text')" />
+      </template>
+    </Card>
 
     <div v-else class="prod-form">
-      <div class="sheet">
-        <div v-if="loading || !draft" class="cl-sk"><Skeleton :rows="9" /></div>
-        <template v-else>
-          <EditConflict v-if="saver.conflict.value" class="cl-note" what="item" :current="saver.conflict.value" @show="choose(showNewVersion)" @keep="choose(keepMine)" :busy="choosing" />
-          <ReadOnlyNote v-if="!canEdit" class="cl-note" :what="t('collections.iv_readonly_what', { title: cfg.title })" />
-          <div v-else-if="awaiting" class="alert warn-a cl-note" role="status">
-            <Icon name="clock" size="s16" />
-            <span v-if="canPublish"><b>{{ t('collections.awaiting_label') }}</b> {{ t('collections.iv_awaiting_publisher', { by: awaiting.by, when: fmtUpdated(awaiting.at) }) }}</span>
-            <span v-else><b>{{ t('collections.awaiting_label') }}</b> {{ app.user && awaiting.by === app.user.name ? t('collections.awaiting_mine', { when: fmtUpdated(awaiting.at) }) : t('collections.awaiting_other', { by: awaiting.by, when: fmtUpdated(awaiting.at) }) }}</span>
-          </div>
-          <div v-else-if="returned && !canPublish" class="alert warn-a cl-note" role="status">
-            <Icon name="undo" size="s16" />
-            <span><b>{{ t('collections.returned_label') }}</b> {{ t('collections.returned_rest', { by: returned.by, when: fmtUpdated(returned.at) }) }}</span>
-          </div>
-          <div v-if="tabs.length > 1" class="tabs cl-tabs" role="tablist" :aria-label="t('collections.iv_sections')" @keydown="onTabKey">
-            <button
-              v-for="tb in tabs" :id="'cl-tab-' + tb.key" :key="tb.key" type="button" role="tab" :aria-selected="tb.key === activeTab.key"
-              :tabindex="tb.key === activeTab.key ? 0 : -1" aria-controls="cl-panel" @click="tab = tb.key"
-            >{{ tb.label }}<span v-if="tabErrors[tb.key]" class="cl-dot" :title="t('collections.iv_tab_errors')" /></button>
-          </div>
-          <div id="cl-panel" :class="['cl-panel', { 'ro-zone': !canEdit }]" :inert="!canEdit || locked" role="tabpanel" :aria-labelledby="tabs.length > 1 ? 'cl-tab-' + activeTab.key : undefined">
-            <AddressField
-              v-if="addrField" :key="'adr:' + activeTab.key" :field="addrField" :path="addrField.k" :model-value="draft[addrField.k]" top :changed="addrChanged" :error="addrError"
-              :locale="LOC" :mode="addrField.k === 'slug' ? 'slug' : 'url'" @update:model-value="setAddr" @revert="revertAddr"
-            />
-            <SchemaForm
-              :key="draft.id + ':' + activeTab.key" ref="form" :schema="formSchema" :model-value="draft" :published="published" :quiet="quiet" :readonly="!canEdit"
-              @update:model-value="onEdit"
-            />
-            <div v-if="activeTab.key === 'seo'" class="field">
-              <div class="lbl"><span>{{ t('collections.iv_seo_preview') }}</span></div>
-              <div class="seo-prev">
-                <div class="su">{{ seo.url }}</div>
-                <div class="st">{{ seo.title }}</div>
-                <div class="sd">{{ seo.desc }}</div>
-              </div>
+      <Card class="cl-main">
+        <template #content>
+          <div v-if="loading || !draft" class="cl-sk"><div class="itk-sk" aria-busy="true" :aria-label="t('ui.loading')"><Skeleton v-for="r in skeletonRows(9)" :key="r.key" :width="r.width" :height="r.height" /></div></div>
+          <template v-else>
+            <EditConflict v-if="saver.conflict.value" class="cl-note" what="item" :current="saver.conflict.value" @show="choose(showNewVersion)" @keep="choose(keepMine)" :busy="choosing" />
+            <ReadOnlyNote v-if="!canEdit" class="cl-note" :what="t('collections.iv_readonly_what', { title: cfg.title })" />
+            <Message v-else-if="awaiting" class="cl-note" severity="warn" :closable="false" :pt="{ root: { role: 'status', 'aria-live': 'polite' } }">
+              <template #icon><Icon name="clock" size="s16" /></template>
+              <span v-if="canPublish"><b>{{ t('collections.awaiting_label') }}</b> {{ t('collections.iv_awaiting_publisher', { by: awaiting.by, when: fmtUpdated(awaiting.at) }) }}</span>
+              <span v-else><b>{{ t('collections.awaiting_label') }}</b> {{ app.user && awaiting.by === app.user.name ? t('collections.awaiting_mine', { when: fmtUpdated(awaiting.at) }) : t('collections.awaiting_other', { by: awaiting.by, when: fmtUpdated(awaiting.at) }) }}</span>
+            </Message>
+            <Message v-else-if="returned && !canPublish" class="cl-note" severity="warn" :closable="false" :pt="{ root: { role: 'status', 'aria-live': 'polite' } }">
+              <template #icon><Icon name="undo" size="s16" /></template>
+              <span><b>{{ t('collections.returned_label') }}</b> {{ t('collections.returned_rest', { by: returned.by, when: fmtUpdated(returned.at) }) }}</span>
+            </Message>
+            <Tabs :value="activeTab.key" :select-on-focus="true" scrollable lazy class="cl-tabs-root" @update:value="(v) => (tab = String(v))">
+              <TabList v-if="tabs.length > 1" class="cl-tabs" :pt="{ tabList: { 'aria-label': t('collections.iv_sections') } }">
+                <Tab v-for="tb in tabs" :key="tb.key" :value="tb.key">{{ tb.label }}<template v-if="tabErrors[tb.key]"><span class="cl-dot" aria-hidden="true" /><span class="sr"> ({{ t('collections.iv_tab_errors') }})</span></template></Tab>
+              </TabList>
+              <TabPanels :class="['cl-panel', { 'ro-zone': !canEdit }]" :inert="!canEdit || locked">
+                <TabPanel v-for="tb in tabs" :key="tb.key" :value="tb.key">
+                  <template v-if="tb.key === activeTab.key">
+                    <AddressField
+                      v-if="addrField" :key="'adr:' + activeTab.key" :field="addrField" :path="addrField.k" :model-value="draft[addrField.k]" top :changed="addrChanged" :error="addrError"
+                      :locale="LOC" :mode="addrField.k === 'slug' ? 'slug' : 'url'" @update:model-value="setAddr" @revert="revertAddr"
+                    />
+                    <SchemaForm
+                      :key="draft.id + ':' + activeTab.key" :ref="(el) => { form = el }" :schema="formSchema" :model-value="draft" :published="published" :quiet="quiet" :readonly="!canEdit"
+                      @update:model-value="onEdit"
+                    />
+                    <div v-if="activeTab.key === 'seo'" class="field">
+                      <div class="lbl"><span>{{ t('collections.iv_seo_preview') }}</span></div>
+                      <div class="seo-prev">
+                        <div class="su">{{ seo.url }}</div>
+                        <div class="st">{{ seo.title }}</div>
+                        <div class="sd">{{ seo.desc }}</div>
+                      </div>
+                    </div>
+                  </template>
+                </TabPanel>
+              </TabPanels>
+            </Tabs>
+            <div v-if="canDelete" class="cl-foot">
+              <!-- the main version is the record itself: deleting it deletes the record; another language removes only its own version -->
+              <Button v-if="IS_MAIN" size="small" severity="danger" variant="outlined" :label="L.del" @click="doDelete"><template #icon><Icon name="trash" size="s14" /></template></Button>
+              <template v-else>
+                <Button size="small" severity="danger" variant="outlined" :label="cap(t('collections.delete_version', { version: verAcc(LOC) }))" @click="removeVersion"><template #icon><Icon name="trash" size="s14" /></template></Button>
+                <span class="muted cl-foot-n">{{ t('collections.iv_foot', { lang: langName(app.languages.main) }) }}</span>
+              </template>
             </div>
-          </div>
-          <div v-if="canDelete" class="cl-foot">
-            <!-- the main version is the record itself: deleting it deletes the record; another language removes only its own version -->
-            <button v-if="IS_MAIN" type="button" class="btn danger sm" @click="doDelete"><Icon name="trash" size="s14" />{{ L.del }}</button>
-            <template v-else>
-              <button type="button" class="btn danger sm" @click="removeVersion"><Icon name="trash" size="s14" />{{ cap(t('collections.delete_version', { version: verAcc(LOC) })) }}</button>
-              <span class="muted cl-foot-n">{{ t('collections.iv_foot', { lang: langName(app.languages.main) }) }}</span>
-            </template>
-          </div>
+          </template>
         </template>
-      </div>
+      </Card>
 
       <aside class="cl-aside" :aria-label="t('collections.iv_aside')">
-        <div class="sheet cl-aside-sheet">
-          <div class="cl-aside-t">{{ L.asideTitle }}</div>
-          <Skeleton v-if="loading || !draft" :rows="4" />
-          <template v-else>
-            <CatalogCard :cfg="cfg" :data="draft" />
-            <p class="muted cl-hint">{{ L.asideHint }}</p>
+        <Card class="cl-aside-sheet">
+          <template #title><div class="cl-aside-t">{{ L.asideTitle }}</div></template>
+          <template #content>
+            <div v-if="loading || !draft" class="itk-sk" aria-busy="true" :aria-label="t('ui.loading')"><Skeleton v-for="r in skeletonRows(4)" :key="r.key" :width="r.width" :height="r.height" /></div>
+            <template v-else>
+              <CatalogCard :cfg="cfg" :data="draft" />
+              <p class="muted cl-hint">{{ L.asideHint }}</p>
+            </template>
           </template>
-        </div>
+        </Card>
       </aside>
     </div>
 
-    <Popover :open="actMenu.open" :anchor="actMenu.anchor" align="right" :width="240" @update:open="(v) => (actMenu = { ...actMenu, open: v })">
-      <button v-for="a in formActions" :key="a.key" type="button" :class="['mi', { danger: a.danger }]" @click="runFormAction(a)"><Icon :name="a.icon || (a.danger ? 'trash' : 'chevR')" size="s16" />{{ a.label }}</button>
-    </Popover>
+    <ActionMenu ref="actMenuRef" :model="formActionItems" :label="t('collections.iv_actions')" @show="actMenu.open = true" @hide="actMenu.open = false" />
     <ActionDialog :actions="actions" />
     <HistoryDrawer v-if="draft" v-model:open="histOpen" kind="item" :resource-id="String(route.params.id)" :locale="LOC" :can-restore="canEdit" @restored="onRestored" />
 
-    <PublishPopover v-model:open="popOpen" :anchor="pubBtn" :changes="changeList" :busy="working" :lang-code="MULTI ? LOC : ''" :send="!canPublish" @confirm="canPublish ? doPublish() : doSubmit()" />
+    <PublishPopover ref="pop" :changes="changeList" :busy="working" :lang-code="MULTI ? LOC : ''" :send="!canPublish" @show="popOpen = true" @hide="popOpen = false" @confirm="canPublish ? doPublish() : doSubmit()" />
   </div>
 </template>
 
 <style scoped>
+/* the main action of this screen comes first on a phone (it was .btn.primary in responsive.css); the rule is scoped: the headers of the other screens stay as they are */
+@media (max-width: 767px) {
+  .page-h .actions { width: 100%; gap: 8px; }
+  .page-h .actions .p-button { flex: 1 1 auto; }
+  .page-h .actions .act-main { order: -1; flex: 1 1 100%; display: flex; }
+  .page-h .actions .act-main .p-button { flex: 1; }
+}
 .cl-hd { min-width: 240px; flex: 1 1 0; }
 .cl-hd h1 { overflow-wrap: anywhere; }
 .cl-h1 { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 2px; }
-.cl-miss { padding: 0; }
+.cl-miss :deep(.p-card-body) { padding: 0; }
+.cl-main :deep(.p-card-body) { padding: 6px 22px 18px; }
 .cl-note { margin: 14px 0 0; }
 .cl-foot-n { font-size: var(--t-sm); }
 .cl-h-sk { min-height: 1.15em; }
@@ -647,13 +669,14 @@ const pickLang = (code) => switchContentLocale(code)
 .cl-save.saved { color: var(--green); }
 .cl-save.error { color: var(--red); font-weight: 600; }
 .cl-sk { padding: 18px 0; }
-.cl-tabs { margin: 0 -22px; padding: 0 14px; }
-.cl-tabs button { display: inline-flex; align-items: center; gap: 6px; }
+.cl-tabs-root :deep(.p-tablist) { margin: 0 -22px; padding: 0 14px; }
+.cl-tabs-root :deep(.p-tab) { display: inline-flex; align-items: center; gap: 6px; }
+.cl-tabs-root :deep(.p-tabpanels) { padding: 0; background: transparent; }
 .cl-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--red); }
 .cl-panel { padding-top: 8px; }
 .cl-foot { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--hair-2); display: flex; justify-content: flex-start; align-items: center; gap: 14px; flex-wrap: wrap; }
 .cl-aside { position: sticky; top: 20px; }
-.prod-form .cl-aside-sheet { padding: 14px; }
+.cl-aside-sheet :deep(.p-card-body) { padding: 14px; }
 .cl-aside-t { font-weight: 620; margin-bottom: 10px; }
 .cl-hint { font-size: var(--t-sm); margin-top: 10px; }
 </style>

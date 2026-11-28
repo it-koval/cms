@@ -6,7 +6,7 @@
 
 Сайт описывает свою структуру в PHP (файл `config/itk/schema.php` или классы-ресурсы) и выводит её своими Twig-шаблонами. Бандл не знает ничего о конкретном сайте. Собранная админка лежит в пакете, поэтому сайту не нужен Node.
 
-Версия 0.3.0, лицензия MIT. Исходный код: [github.com/it-koval/cms](https://github.com/it-koval/cms).
+Версия 0.4.0, лицензия MIT. Исходный код: [github.com/it-koval/cms](https://github.com/it-koval/cms).
 
 ## Содержание
 
@@ -472,6 +472,39 @@ $settings->all();                         // все настройки язык�
 return new RedirectResponse(Url::safeLocalPath($request->getPathInfo()) . '?' . $query, 301);
 ```
 
+### Рецепты для кода сайта
+
+Переадресация из списка админки в своём контроллере. `ContentReader::redirect()` возвращает `{from, to, code}` или `null`; цель проверьте сами. Не собирайте `Location` из заголовка `Host` запроса: без `framework.trusted_hosts` его задаёт клиент, и получится открытая переадресация. Берите настроенный `itk_cms.public_url` (внедрите как `$publicUrl`, например через `#[Autowire('%itk_cms.public_url%')]`), а если он не задан, отдавайте относительный путь:
+
+```php
+$found = $reader->redirect($request->getPathInfo(), $request->getQueryString());
+if (null !== $found && Url::isLocalPath($found['to'])) {
+    $base = null !== $publicUrl ? rtrim($publicUrl, '/') : '';
+    return new RedirectResponse($base . $found['to'], $found['code']);
+}
+```
+
+Файл с сервера в медиатеку. Исходный файл остаётся на месте:
+
+```php
+$file = $mediaLibrary->import('/var/data/cover.jpg', 'Обложка'); // ['id' => …, 'src' => '/uploads/media/2026/11/cover-a1b2c3.jpg', …]
+$all = $mediaLibrary->list();                                     // новые первыми
+```
+
+Перенацелить свои ссылки, когда страница сменила адрес. `previousUrl` в `RecordPublished` это адрес до этой публикации:
+
+```php
+#[AsEventListener]
+public function onPublished(RecordPublished $event): void
+{
+    $old = $event->data['previousUrl'] ?? null;
+    $new = $event->record?->meta['url'] ?? null;
+    if ('page' === $event->kind && null !== $old && $old !== $new) {
+        // замените $old на $new в своих меню, ссылках или кэшах
+    }
+}
+```
+
 ## Поля
 
 Поле это объект из `Itk\Cms\Field\` с цепочкой методов. Подпись идёт первой, ключ вторым: `Text::make('Title', 'title')`. Ключ обязателен у любого поля с данными, без ключа бывает только `Note`. В `schema.php` то же поле создаёт короткая запись `Itk\Cms\Schema\Field` с ключом первым: `Field::text('title', 'Title')`. Она возвращает тот же объект.
@@ -616,6 +649,7 @@ final class ToursCollection extends CollectionResource
 - Поля `readonly()` и закрытые `canSee()` ядро убирает из данных человека до событий. Значения, которые добавил хук, сохраняются.
 - Данные страницы в `beforeCreating` и `beforeUpdating` вложенные: `{title, url, seo, parentId, template, sections, fields: {...}}`. При изменении приходят только меняющиеся ключи. Неизвестный ключ верхнего уровня игнорируется.
 - Перенос по дереву проходит через `beforeUpdating` с данными `{parentId}`. Хук может отменить перенос исключением, но не изменить его. «Отменить правки» хуков изменения не вызывает.
+- События публикации страницы несут `data['previousUrl']`: адрес последней сохранённой публикации этой языковой версии до текущей (живой или снятой), как он хранится, или `null` при первой публикации. У записей коллекций такого ключа нет.
 - Возврат снятой страницы на сайт вызывает `RecordPublished` и `afterPublished` без `before…`.
 
 ```php
@@ -910,6 +944,8 @@ itk_cms:
 - Сохранённый вид хранится в настройке `adminTheme`. «Сбросить» возвращает конфигурацию разработчика.
 - Переменные для стилей плагинов: `--brand`, `--brand-ink`, `--brand-text`, `--brand-50` … `--brand-950`, `--accent`, `--accent-ink`, `--accent-text`, `--accent-50` … `--accent-950`, `--r`, `--r-lg`.
 - API: `GET admin-theme`, `POST admin-theme/preview`, `PUT admin-theme`, `DELETE admin-theme`.
+- Элементы админки рисует PrimeVue 4.5.5 на этих переменных: сохранённый вид перекрашивает её без перезагрузки. Переменные для плагинов выше в контракте плагинов 2.0 сохраняют имена и смысл. CSS плагина вне любого слоя сильнее собственных стилей админки (слои `itk-reset, primevue, itk-admin, itk-plugins`).
+- **CSP.** Админка получает только `Content-Security-Policy: frame-ancestors 'self'`, `style-src` не ограничен. PrimeVue во время работы вставляет элементы `<style>` и ставит inline-атрибуты `style` (z-index и позиция оверлеев). Если сайт задаёт для админки строгий `style-src`, нужны `'unsafe-inline'` для атрибутов `style` и nonce для элементов `<style>`. PrimeVue принимает nonce в `app.use(PrimeVue, { csp: { nonce } })`, но админка пока не принимает nonce для элементов `<style>`, поэтому строгому `style-src` нужен `'unsafe-inline'`.
 
 ### Язык админки
 
@@ -1810,7 +1846,7 @@ final class ToursExtension implements ItkExtensionInterface
 - Каждое расширение регистрируется при первом обращении к `Registry`, один раз на экземпляр реестра. Классы берутся из контейнера, если они там есть, иначе создаются без аргументов.
 - `twigPaths()` добавляет папки в Twig, в том числе для консоли и `lint:twig`.
 - `NavItem` это пункт меню админки, который не коллекция. `to` это маршрут клиента админки. Группа по умолчанию «Плагины» (`order` 800).
-- `adminAssets()` добавляет CSS после основных стилей админки в `<head>`; модульные скрипты запускаются после загрузки языка интерфейса и готовности `window.ITK`, до монтирования основного приложения админки. Принимаются адреса `/…` и `http(s)://…`. Плагин вызывает `window.ITK.registerPlugin({ fields, panels, actions, previews })` и получает `window.ITK.vue`, `http`, `toast`, `confirm`, `i18n`, `ui` (в том числе `SortableTree` и `KanbanBoard`). Подробности в [admin/src/README.md](https://github.com/it-koval/cms/blob/main/admin/src/README.md).
+- `adminAssets()` добавляет CSS после основных стилей админки в `<head>`; модульные скрипты запускаются после загрузки языка интерфейса и готовности `window.ITK`, до монтирования основного приложения админки. Принимаются адреса `/…` и `http(s)://…`. Плагин вызывает `window.ITK.registerPlugin({ fields, panels, actions, previews })` и получает `window.ITK.vue`, `http`, `toast`, `confirm`, `i18n`, `ui` (компоненты PrimeVue, `Icon`, поля форм, `SortableTree`, `KanbanBoard`, `useLayer`; `ITK.loadUi()` для позднего кода). CSS плагина через `adminAssets(css)` может использовать слой `itk-plugins`. Контракт версии 2.0.0: что изменилось по сравнению с 1.1.0, сказано в таблице [UPGRADE.ru.md](https://github.com/it-koval/cms/blob/main/UPGRADE.ru.md#контракт-плагинов-админки-20). Подробности в [admin/src/README.md](https://github.com/it-koval/cms/blob/main/admin/src/README.md).
 
 ### Генераторы кода
 

@@ -9,7 +9,20 @@ import { api } from '@/api/index.js'
 import { thumbUrl } from '@/utils/media.js'
 import Icon from '@/components/ui/Icon.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
-import Skeleton from '@/components/ui/Skeleton.vue'
+import Button from 'primevue/button'
+import Card from 'primevue/card'
+import Checkbox from 'primevue/checkbox'
+import Drawer from 'primevue/drawer'
+import FileUpload from 'primevue/fileupload'
+import IconField from 'primevue/iconfield'
+import InputIcon from 'primevue/inputicon'
+import InputText from 'primevue/inputtext'
+import Message from 'primevue/message'
+import ProgressBar from 'primevue/progressbar'
+import Select from 'primevue/select'
+import Skeleton from 'primevue/skeleton'
+import Tag from 'primevue/tag'
+import Toolbar from 'primevue/toolbar'
 import ListPager from '@/components/collections/list/ListPager.vue'
 import { useListCursor } from '@/composables/useListCursor.js'
 import MediaDrawer from '@/components/media/MediaDrawer.vue'
@@ -19,7 +32,7 @@ import { FILES, hasDrag, startDrag } from '@/components/media/mediaDrag.js'
 import { fileSize } from '@/components/media/fileSize.js'
 import { useToast } from '@/components/ui/useToast.js'
 import { can } from '@/stores/app.js'
-import Modal from '@/components/ui/Modal.vue'
+import { useLayer } from '@/components/ui/overlayStack.js'
 import { vp } from '@/utils/viewport.js'
 import { t } from '@/i18n/index.js'
 
@@ -33,7 +46,7 @@ const page = ref(1)
 const perPage = ref(50)
 const tree = ref({ folders: [], total: 0, unfiled: 0, ratios: undefined })
 const picked = ref([]) // ids ticked for moving
-const moveTarget = ref('')
+const moveTarget = ref(null) // the value of the «Перенести в…» list: null nothing chosen, 'none' the top level, or a folder id
 const folder = computed({
   get: () => String(route.query.folder || ''),
   set: (v) => { router.replace({ query: { ...route.query, folder: v || undefined } }) },
@@ -50,10 +63,20 @@ const selectedId = computed(() => selected.value?.id ?? null)
 const { usage, usageError, retryUsage } = useMediaUsage(selectedId, (id) => api.media.usage(id))
 const dragging = ref(false)
 const progress = ref(null) // { done, total } while uploading
-const fileInput = ref(null)
-const camInput = ref(null)
+const fu = ref(null) // the FileUpload of «Загрузить»
+const cam = ref(null) // the FileUpload of «Снять фото» (a phone)
 const foldersOpen = ref(false) // a phone: the folder tree is a sheet
 function chooseFolder(v) { folder.value = v; foldersOpen.value = false }
+const foldersLayer = useLayer({ close: () => { foldersOpen.value = false } })
+watch(() => vp.phone, (phone) => { if (!phone) foldersOpen.value = false }) // the sheet is a phone thing: a wider window closes it
+const NBSP = String.fromCharCode(160) // an empty Select label keeps the height of a line
+const typeOptions = computed(() => [
+  { value: '', label: t('forms.media_type_any') },
+  { value: 'img', label: t('forms.media_type_img') },
+  { value: 'pdf', label: t('forms.media_type_pdf') },
+])
+// Select of PrimeVue turns '' into «nothing chosen»: the option with the value '' shows its label through the #value slot (SPEC 13.6 П4, variant A)
+const typeShown = computed(() => typeOptions.value.find((o) => o.value === type.value)?.label)
 
 const countText = computed(() => t('forms.media_count', { shown: items.value.length, total: total.value }))
 const folderOptions = computed(() => {
@@ -155,11 +178,18 @@ async function uploadFiles(list) {
   else if (fails.length) toast.error(t('forms.media_fail_many', { count: fails.length, message: fails[0].message }))
   if (ok === 1 && !fails.length && last) selected.value = last // one new file: show its details
 }
-function onPick(e) {
-  const files = [...e.target.files]
-  e.target.value = ''
-  uploadFiles(files)
+/** FileUpload (basic, custom upload): take a copy of the files, forget them at once (so the same file can be chosen again), then upload. */
+function onUploader(event, which) {
+  const list = [...(event.files || [])]
+  ;(which === 'cam' ? cam : fu).value?.clear()
+  uploadFiles(list)
 }
+// the button of a basic FileUpload listens to Enter only: Space opens the chooser too
+const onSpace = (which) => (e) => { if (e.code === 'Space') (which === 'cam' ? cam : fu).value?.choose() }
+const uploadButton = computed(() => ({ severity: 'primary', loading: !!progress.value, onKeyup: onSpace('fu') }))
+const cameraButton = computed(() => ({ severity: 'secondary', variant: 'outlined', loading: !!progress.value, onKeyup: onSpace('cam') }))
+const progressText = computed(() => (progress.value ? t('forms.media_progress', { current: Math.min(progress.value.done + 1, progress.value.total), total: progress.value.total }) : ''))
+const progressPercent = computed(() => (progress.value ? Math.round((progress.value.done / progress.value.total) * 100) : 0))
 function onDrop(e) {
   dragging.value = false
   uploadFiles(e.dataTransfer && e.dataTransfer.files)
@@ -189,15 +219,22 @@ async function moveFiles(ids, folderId) {
     const many = folderId && !name ? t('forms.media_moved_many_folder', { count: r.moved }) : t('forms.media_moved_many', { count: r.moved, to })
     toast.show(r.moved === 1 ? one : many)
     picked.value = []
-    moveTarget.value = ''
+    moveTarget.value = null
     await refresh()
   } catch (e) {
+    moveTarget.value = null // the list does not roll back by itself: it must not show a folder the files did not reach
     toast.error(e.message || t('forms.media_move_failed'))
   }
 }
-function moveChosen() {
-  if (moveTarget.value === '') return
-  moveFiles(picked.value, moveTarget.value === 'none' ? null : moveTarget.value)
+const moveOptions = computed(() => [{ value: 'none', label: t('forms.no_folder') }, ...folderOptions.value.map((f) => ({ value: f.id, label: f.label }))])
+/** The list «Перенести в…» chose `value`: null nothing, 'none' the top level, otherwise a folder id. The list is emptied after the move, so the same item can be chosen again. */
+function moveChosen(value) {
+  if (value === null || value === undefined) return
+  moveFiles(picked.value, value === 'none' ? null : value)
+}
+function onTile(e, m) {
+  if ((e.ctrlKey || e.metaKey) && canEdit.value) togglePick(m.id)
+  else selected.value = m
 }
 </script>
 
@@ -209,118 +246,163 @@ function moveChosen() {
         <p class="sub">{{ t('forms.media_sub') }}</p>
       </div>
       <div class="actions">
-        <button v-if="canEdit" type="button" class="btn primary" :disabled="!!progress" @click="fileInput && fileInput.click()"><Icon name="upload" size="s16" />{{ vp.phone ? t('forms.media_upload_phone') : t('forms.media_upload') }}</button>
-        <button v-if="canEdit && vp.phone" type="button" class="btn" :disabled="!!progress" @click="camInput && camInput.click()"><Icon name="image" size="s16" />{{ t('forms.media_camera') }}</button>
-        <input v-if="canEdit && vp.phone" ref="camInput" type="file" accept="image/*" capture="environment" class="sr" tabindex="-1" aria-hidden="true" @change="onPick">
+        <FileUpload
+          v-if="canEdit" ref="fu" mode="basic" custom-upload auto multiple :disabled="!!progress" :choose-label="vp.phone ? t('forms.media_upload_phone') : t('forms.media_upload')"
+          :pt="{ input: { accept: 'image/*,.pdf,application/pdf', tabindex: -1 } }" :choose-button-props="uploadButton" @uploader="onUploader($event, 'fu')"
+        >
+          <template #chooseicon><Icon name="upload" size="s16" /></template>
+        </FileUpload>
+        <FileUpload
+          v-if="canEdit && vp.phone" ref="cam" mode="basic" custom-upload auto :multiple="false" :disabled="!!progress" :choose-label="t('forms.media_camera')"
+          :pt="{ input: { accept: 'image/*', capture: 'environment', tabindex: -1 } }" :choose-button-props="cameraButton" @uploader="onUploader($event, 'cam')"
+        >
+          <template #chooseicon><Icon name="image" size="s16" /></template>
+        </FileUpload>
       </div>
     </div>
 
     <div class="ml">
-    <div v-if="!vp.phone" class="sheet ml-tree">
-      <FolderTree :model-value="folder" :folders="tree.folders" :total="tree.total" :unfiled="tree.unfiled" :can-edit="canEdit" @update:model-value="(v) => (folder = v)" @changed="refresh" @drop-files="moveFiles" />
+      <Card v-if="!vp.phone" class="ml-tree">
+        <template #content>
+          <FolderTree :model-value="folder" :folders="tree.folders" :total="tree.total" :unfiled="tree.unfiled" :can-edit="canEdit" @update:model-value="(v) => (folder = v)" @changed="refresh" @drop-files="moveFiles" />
+        </template>
+      </Card>
+
+      <Card class="ml-main" :aria-busy="loading">
+        <template #content>
+          <Toolbar class="ml-bar">
+            <template #start>
+              <h2 v-if="!vp.phone" class="ml-title">{{ folderTitle }}</h2>
+              <Button v-else class="ml-folders" variant="outlined" severity="secondary" fluid aria-haspopup="dialog" @click="foldersOpen = true">
+                <template #icon><Icon name="folder" size="s16" /></template>
+                <span class="nm">{{ folderTitle }}</span>
+                <Icon name="chevD" size="s14" />
+              </Button>
+            </template>
+            <template #center>
+              <IconField class="ml-find">
+                <InputIcon><Icon name="search" size="s16" /></InputIcon>
+                <InputText v-model="q" type="search" :placeholder="t('forms.media_search_placeholder')" :aria-label="t('forms.media_search')" autocomplete="off" fluid />
+              </IconField>
+            </template>
+            <template #end>
+              <Select v-model="type" :options="typeOptions" option-label="label" option-value="value" :aria-label="t('forms.media_type')" append-to="body">
+                <template #value="{ placeholder }">{{ typeShown ?? placeholder ?? NBSP }}</template>
+              </Select>
+              <span class="num ml-count" aria-live="polite">{{ replacing ? '' : countText }}</span>
+            </template>
+          </Toolbar>
+
+          <div v-if="canEdit && !vp.phone" :class="['drop', { on: dragging, busy: !!progress }]" @dragenter.prevent="onEnter" @dragover.prevent="onEnter" @dragleave.prevent="dragging = false" @drop.prevent="onDrop">
+            <Button class="drop-pick" type="button" variant="text" severity="secondary" fluid :disabled="!!progress" @click="fu && fu.choose()">
+              <span class="ill"><Icon name="upload" size="s20" /></span>
+              <span v-if="progress"><b>{{ progressText }}</b><br><span class="muted md-small">{{ t('forms.media_wait') }}</span></span>
+              <span v-else-if="vp.touch"><b>{{ t('forms.media_pick_touch') }}</b><br><span class="muted md-small">{{ t('forms.media_pick_touch_sub') }}</span></span>
+              <span v-else><b>{{ t('forms.media_drop') }}</b><br><span class="muted md-small">{{ t('forms.media_drop_sub') }}</span></span>
+            </Button>
+            <ProgressBar v-if="progress" :value="progressPercent" :show-value="false" />
+          </div>
+          <div v-else-if="progress" class="ml-progress" role="status">
+            <b>{{ progressText }}</b> <span class="muted md-small">{{ t('forms.media_wait') }}</span>
+            <ProgressBar :value="progressPercent" :show-value="false" />
+          </div>
+
+          <Toolbar v-if="picked.length && canEdit" class="ml-bulk" role="region" :aria-label="t('forms.media_selected_region')">
+            <template #start><b>{{ t('forms.media_selected', { count: picked.length }) }}</b></template>
+            <template #end>
+              <Select
+                v-model="moveTarget" :options="moveOptions" option-label="label" option-value="value" :placeholder="t('forms.media_move_placeholder')"
+                :aria-label="t('forms.media_move_label')" append-to="body" @change="(e) => moveChosen(e.value)"
+              />
+              <Button variant="text" severity="secondary" size="small" :label="t('forms.media_unselect')" @click="picked = []" />
+            </template>
+          </Toolbar>
+
+          <div v-if="loadError" class="md-pad">
+            <Message severity="error" :closable="false">
+              <template #icon><Icon name="alert" size="s16" /></template>
+              <span>{{ loadError }}</span>
+              <Button size="small" severity="secondary" variant="outlined" :label="t('forms.retry')" @click="load()" />
+            </Message>
+          </div>
+          <div v-if="replacing && loading" class="mgrid" role="status" aria-busy="true" :aria-label="t('ui.loading')">
+            <Skeleton v-for="n in 8" :key="n" class="mdi-sk" width="100%" height="auto" />
+          </div>
+          <div v-else-if="!replacing && items.length" class="mgrid">
+            <div v-for="m in items" :key="m.id" class="mcell">
+              <Button class="mdi" type="button" variant="text" severity="secondary" aria-haspopup="dialog" :aria-pressed="picked.includes(m.id)" :draggable="canEdit" @click="onTile($event, m)" @dragstart="onTileDrag($event, m)">
+                <span class="pic">
+                  <Tag v-if="m.type === 'pdf'" class="pdf" severity="danger" value="PDF"><template #icon><Icon name="doc" size="s20" /></template></Tag>
+                  <img v-else class="mdi-img" :src="m.thumb || thumbUrl(m.src)" :alt="''" loading="lazy" draggable="false">
+                </span>
+                <span class="nm">{{ m.name }}<small class="num">{{ fileSize(m.kb) }}</small></span>
+              </Button>
+              <Checkbox
+                v-if="canEdit" class="mpick" binary size="large" :model-value="picked.includes(m.id)" :aria-label="t('forms.media_pick_file', { name: m.name })"
+                :pt="{ input: { class: 'mpick-in' } }" @update:model-value="togglePick(m.id)"
+              />
+            </div>
+          </div>
+          <EmptyState v-else-if="!loadError && (q.trim() || type)" icon="search" :title="t('forms.media_none_title')" :text="t('forms.media_none_text')">
+            <Button severity="secondary" variant="outlined" :label="t('forms.media_reset')" @click="reset" />
+          </EmptyState>
+          <EmptyState v-else-if="!loadError && folder" icon="folder" :title="t('forms.media_folder_empty_title')" :text="canEdit ? t(vp.touch ? 'forms.media_folder_empty_edit_touch' : 'forms.media_folder_empty_edit') : t('forms.media_folder_empty_read')" />
+          <EmptyState v-else-if="!loadError" icon="image" :title="t('forms.media_empty_title')" :text="canEdit ? t(vp.touch ? 'forms.media_empty_edit_touch' : 'forms.media_empty_edit') : t('forms.media_empty_read')" />
+          <ListPager v-if="total" :page="page" :per-page="perPage" :sizes="[25, 50, 100]" :total="total" :cursors="cursors" :busy="replacing && loading" @update:page="go" @update:per-page="setPerPage" />
+        </template>
+      </Card>
     </div>
 
-    <div class="sheet ml-main" :aria-busy="loading">
-      <div class="toolbar">
-        <h2 v-if="!vp.phone" class="ml-title">{{ folderTitle }}</h2>
-        <button v-else type="button" class="btn ml-fold" aria-haspopup="dialog" @click="foldersOpen = true"><Icon name="folder" size="s16" /><span class="nm">{{ folderTitle }}</span><Icon name="chevD" size="s14" /></button>
-        <div class="search">
-          <label class="sr" for="mq">{{ t('forms.media_search') }}</label>
-          <Icon name="search" size="s16" />
-          <input id="mq" v-model="q" type="search" :placeholder="t('forms.media_search_placeholder')" autocomplete="off">
-        </div>
-        <select v-model="type" :aria-label="t('forms.media_type')">
-          <option value="">{{ t('forms.media_type_any') }}</option>
-          <option value="img">{{ t('forms.media_type_img') }}</option>
-          <option value="pdf">{{ t('forms.media_type_pdf') }}</option>
-        </select>
-        <span class="grow num" aria-live="polite">{{ replacing ? '' : countText }}</span>
-      </div>
-
-      <label
-        v-if="canEdit" :class="['drop', { on: dragging, busy: !!progress }]" for="mfile"
-        @dragenter.prevent="onEnter" @dragover.prevent="onEnter" @dragleave.prevent="dragging = false" @drop.prevent="onDrop"
-      >
-        <span class="ill"><Icon name="upload" size="s20" /></span>
-        <span v-if="progress"><b>{{ t('forms.media_progress', { current: progress.done + 1 > progress.total ? progress.total : progress.done + 1, total: progress.total }) }}</b><br><span class="muted md-small">{{ t('forms.media_wait') }}</span></span>
-        <span v-else-if="vp.touch"><b>{{ t('forms.media_pick_touch') }}</b><br><span class="muted md-small">{{ t('forms.media_pick_touch_sub') }}</span></span>
-        <span v-else><b>{{ t('forms.media_drop') }}</b><br><span class="muted md-small">{{ t('forms.media_drop_sub') }}</span></span>
-        <input id="mfile" ref="fileInput" type="file" accept="image/*,.pdf,application/pdf" multiple class="sr" :disabled="!!progress" @change="onPick">
-      </label>
-
-      <div v-if="picked.length && canEdit" class="ml-bulk" role="region" :aria-label="t('forms.media_selected_region')">
-        <b>{{ t('forms.media_selected', { count: picked.length }) }}</b>
-        <select v-model="moveTarget" :aria-label="t('forms.media_move_label')" @change="moveChosen">
-          <option value="" disabled>{{ t('forms.media_move_placeholder') }}</option>
-          <option value="none">{{ t('forms.no_folder') }}</option>
-          <option v-for="f in folderOptions" :key="f.id" :value="f.id">{{ f.label }}</option>
-        </select>
-        <button type="button" class="btn sm" @click="picked = []">{{ t('forms.media_unselect') }}</button>
-      </div>
-
-      <div v-if="loadError" class="md-pad"><div class="alert err-a" role="alert"><Icon name="alert" size="s16" /><span>{{ loadError }}</span><button type="button" class="btn sm" @click="load()">{{ t('forms.retry') }}</button></div></div>
-      <div v-if="replacing && loading" class="md-pad"><Skeleton :rows="5" /></div>
-      <div v-else-if="!replacing && items.length" class="mgrid">
-        <div v-for="m in items" :key="m.id" class="mcell">
-          <button
-            type="button" class="mdi" aria-haspopup="dialog" :aria-pressed="picked.includes(m.id)" :draggable="canEdit"
-            @click="($event.ctrlKey || $event.metaKey) && canEdit ? togglePick(m.id) : selected = m" @dragstart="onTileDrag($event, m)"
-          >
-            <span class="pic">
-              <span v-if="m.type === 'pdf'" class="pdf"><Icon name="doc" size="s20" />PDF</span>
-              <img v-else :src="m.thumb || thumbUrl(m.src)" alt="" loading="lazy" draggable="false">
-            </span>
-            <span class="nm">{{ m.name }}<small class="num">{{ fileSize(m.kb) }}</small></span>
-          </button>
-          <input v-if="canEdit" type="checkbox" class="mpick" :checked="picked.includes(m.id)" :aria-label="t('forms.media_pick_file', { name: m.name })" @change="togglePick(m.id)">
-        </div>
-      </div>
-      <EmptyState v-else-if="!loadError && (q.trim() || type)" icon="search" :title="t('forms.media_none_title')" :text="t('forms.media_none_text')">
-        <button type="button" class="btn" @click="reset">{{ t('forms.media_reset') }}</button>
-      </EmptyState>
-      <EmptyState v-else-if="!loadError && folder" icon="folder" :title="t('forms.media_folder_empty_title')" :text="canEdit ? t('forms.media_folder_empty_edit') : t('forms.media_folder_empty_read')" />
-      <EmptyState v-else-if="!loadError" icon="image" :title="t('forms.media_empty_title')" :text="canEdit ? t('forms.media_empty_edit') : t('forms.media_empty_read')" />
-      <ListPager v-if="total" :page="page" :per-page="perPage" :sizes="[25, 50, 100]" :total="total" :cursors="cursors" :busy="replacing && loading" @update:page="go" @update:per-page="setPerPage" />
-    </div>
-    </div>
-
-    <Modal v-model:open="foldersOpen" :title="t('forms.tree_title')" :width="420">
+    <Drawer
+      v-if="vp.phone" v-model:visible="foldersOpen" v-bind="foldersLayer.bind" position="bottom" class="itk-sheet" :header="t('forms.tree_title')" modal dismissable :close-on-escape="false" :block-scroll="true"
+    >
       <FolderTree :model-value="folder" :folders="tree.folders" :total="tree.total" :unfiled="tree.unfiled" :can-edit="canEdit" @update:model-value="chooseFolder" @changed="refresh" @drop-files="moveFiles" />
-    </Modal>
+    </Drawer>
     <MediaDrawer :item="selected" :usage="usage" :usage-error="usageError" :folders="tree.folders" :ratios="tree.ratios" @retry-usage="retryUsage" @close="selected = null" @changed="onChanged" @deleted="onDeleted" />
   </div>
 </template>
 
 <style scoped>
 .md-small{font-size:var(--t-sm)}
-.ml{display:grid;grid-template-columns:240px minmax(0,1fr);gap:16px;align-items:start}
+.ml{display:grid;grid-template-columns:minmax(220px,280px) minmax(0,1fr);gap:16px;align-items:start}
 .ml-tree{position:sticky;top:20px;max-height:calc(100vh - 40px);overflow:auto}
 .ml-main{min-width:0}
 .ml-title{font-size:var(--t-md);font-weight:650;margin:0 6px 0 0}
-.ml-bulk{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 14px;background:var(--cy-50);border-bottom:1px solid var(--cy-100)}
-.ml-bulk select{width:auto;min-width:200px}
+.ml-bar.p-toolbar{background:none;border:0;border-radius:0;padding:12px 14px;gap:10px;flex-wrap:wrap}
+.ml-bar :deep(.p-toolbar-start),.ml-bar :deep(.p-toolbar-center),.ml-bar :deep(.p-toolbar-end){gap:10px;align-items:center}
+.ml-bar :deep(.p-toolbar-center){flex:1 1 220px;justify-content:flex-start}
+.ml-find{flex:1;max-width:360px;min-width:0}
+.ml-count{color:var(--ink-2);white-space:nowrap}
+.ml-bulk.p-toolbar{border:0;border-bottom:1px solid var(--cy-100);border-radius:0;background:var(--cy-50);padding:8px 14px;gap:10px;flex-wrap:wrap}
+.ml-bulk :deep(.p-toolbar-end){gap:10px;flex-wrap:wrap}
+.ml-bulk .p-select{min-width:200px}
+.ml-progress{margin:12px 14px;display:flex;flex-direction:column;gap:6px}
 .mcell{position:relative;display:flex}
 .mcell .mdi{flex:1;min-width:0}
-.mpick{position:absolute;top:8px;left:8px;width:18px;height:18px;margin:0;opacity:0;cursor:pointer;accent-color:var(--cy)}
-.mcell:hover .mpick,.mpick:focus-visible,.mpick:checked,.ml-main:has(.mpick:checked) .mpick{opacity:1}
+.mdi-img{aspect-ratio:1/1;object-fit:cover}
+.mdi-sk{aspect-ratio:1/1}
+/* the tick: the Checkbox root is the 18 px box (24 px on a phone); the input is the touch area, centered on the box by prime.css where the finger sizes hold (an own top/left here once moved it 32 px off, P1-1) */
+.mpick{position:absolute;top:8px;left:8px;opacity:0;background:#fff;border-radius:4px}
+.mcell:hover .mpick,.mpick:focus-within,.mpick:has(:checked),.ml-main:has(.mpick :checked) .mpick{opacity:1}
 @media (hover:none){.mpick{opacity:1}}
-@media (max-width:767px){.ml{grid-template-columns:1fr}.ml-tree{position:static;max-height:none}}
-.ml-fold{max-width:100%;justify-content:flex-start;gap:8px}
-.ml-fold .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;font-weight:600}
 @media (max-width:767px){
+  .ml{grid-template-columns:1fr}
   .mgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:0 12px 14px}
-  /* the tick: a 24 px box inside a 44 px touch area */
-  .mpick{appearance:none;-webkit-appearance:none;width:44px;height:44px;top:0;left:0;opacity:1;background:none;border:0;border-radius:0}
-  .mpick::before{content:"";position:absolute;top:8px;left:8px;width:24px;height:24px;box-sizing:border-box;border:2px solid var(--ctl);border-radius:7px;background:#fff;box-shadow:0 1px 3px rgba(10,24,32,.25)}
-  .mpick:checked::before{border-color:var(--cy);background:var(--cy) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 8.5l3 3 6-6.5'/%3E%3C/svg%3E") center/16px no-repeat}
-  .mpick:focus-visible::before{outline:3px solid var(--cy-100);outline-offset:1px}
-  .ml-bulk{position:sticky;top:calc(52px + env(safe-area-inset-top));z-index:20;padding:8px 12px}
-  .ml-bulk select{flex:1 1 100%;min-width:0}
-  .ml-bulk .btn{flex:1 1 auto}
-  .drop{margin:12px;padding:14px}
+  .mpick{top:8px;left:8px;opacity:1;box-shadow:0 1px 3px rgba(10,24,32,.25)}
+  .ml-bar :deep(.p-toolbar-start),.ml-bar :deep(.p-toolbar-center),.ml-bar :deep(.p-toolbar-end){flex:1 1 100%;min-width:0}
+  .ml-bar :deep(.p-toolbar-end){justify-content:space-between}
+  .ml-bar.p-toolbar{padding:8px 12px}
+  .ml-bulk.p-toolbar{position:sticky;top:calc(52px + env(safe-area-inset-top));z-index:20;padding:8px 12px}
+  .ml-bulk .p-select{flex:1 1 100%;min-width:0}
+  .ml-bulk :deep(.p-toolbar-end){flex:1 1 100%}
 }
+.ml-folders.p-button{width:100%;max-width:100%;justify-content:flex-start;gap:8px}
+.ml-folders .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;font-weight:600}
 .md-pad{padding:14px}
 .drop.busy{opacity:.7;cursor:progress}
-.drop:focus-within{border-color:var(--cy);box-shadow:0 0 0 3px var(--cy-100)}
+.drop{flex-direction:column;align-items:stretch;gap:8px;padding:0}
+.drop-pick.p-button{justify-content:flex-start;gap:14px;padding:18px;min-height:0;text-align:left;font-weight:inherit;color:inherit;border-radius:var(--r-lg)}
+.drop .p-progressbar{margin:0 18px 14px}
+.drop-pick.p-button:focus-visible{outline:3px solid var(--cy-100);outline-offset:-3px;border-color:var(--cy)}
 .mdi:focus-visible{outline-offset:2px}
 </style>

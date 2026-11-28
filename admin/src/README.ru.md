@@ -164,14 +164,16 @@ window.ITK_ADMIN = {
 Как загружаются плагины:
 
 1. Оболочка объявляет заглушку `window.ITK = { plugins: [], registerPlugin }` до основного бандла и держит скрипты плагинов неактивными в `<template id="itk-plugins">`.
-2. Админка загружает язык и свой код, затем строит `window.ITK` (`plugins/registry.js` забирает то, что собрала заглушка).
+2. Админка загружает язык и свой код, затем строит `window.ITK` (`plugins/registry.js`, `installPlugins()` асинхронная, забирает то, что собрала заглушка). Если на странице есть скрипты плагинов или заглушка собрала регистрации, сначала загружается `plugins/uiKit.js` (компоненты PrimeVue и наши для `ITK.ui`), поэтому `ITK.ui` готов с первой строки скрипта. Если плагинов нет, `uiKit.js` не запрашивается вовсе, а `ITK.ui` появляется только после `ITK.loadUi()`.
 3. Админка запускает скрипты плагинов по порядку (`plugins/scripts.js`), поэтому плагин может читать `ITK.vue` уже в первой строке. `plugins/state.js` хранит то, что зарегистрировали плагины. Реестр реактивный, поэтому плагин, пришедший после первого экрана, тоже подхватывается.
 
 Первый экран ждёт скрипты плагинов. `start.js` строит приложение, когда загрузились (или упали) код админки и все скрипты плагинов. Зависший скрипт задерживает первый экран до таймаута `WAIT` в `plugins/scripts.js` (8000 мс). После этого админка стартует без него, а опоздавший скрипт всё равно зарегистрируется. `registerPlugin` работает сразу. Сломанное описание пропускается и не ломает админку. Плагин, виджет которого упал при отрисовке, пропадает с экрана, остальное работает.
 
 ### Версия контракта
 
-`ITK.version` это строка semver (`ITK_VERSION` в `plugins/state.js`). Минорная версия что-то добавляет. Мажорная меняет или убирает то, на что мог опираться плагин. Плагин может проверить версию перед стартом: `if (!window.ITK || parseInt(ITK.version) !== 1) return`.
+`ITK.version` это строка semver (`ITK_VERSION` в `plugins/state.js`), сейчас **2.0.0**. Минорная версия что-то добавляет. Мажорная меняет или убирает то, на что мог опираться плагин. Плагин может проверить версию перед стартом: `if (!window.ITK || parseInt(ITK.version) !== 2) return`.
+
+Версия 2.0.0 ломает совместимость: `ITK.ui` теперь отдаёт компоненты PrimeVue, прежние `Modal`, `Drawer`, `Popover`, `ConfirmDialog` и классы `.btn`, `.alert`, `.chip`, `.sheet` удалены. Таблица «было → стало» в [`UPGRADE.ru.md`](../../UPGRADE.ru.md#контракт-плагинов-админки-20), раздел «Заметки к версиям».
 
 `admin/types/itk.d.ts` описывает типы всего контракта. Пакет админки приватный и в `node_modules` плагина не попадает. Скопируйте файл в проект плагина (например, в `types/itk.d.ts`) и добавьте его в `include` в `tsconfig.json` или `jsconfig.json` либо добавьте `/// <reference path="../types/itk.d.ts" />` с относительным путём. После этого глобальная `ITK` и `window.ITK` типизированы во всём проекте без импорта.
 
@@ -192,7 +194,7 @@ window.ITK.registerPlugin({
   // Своя карточка записи на её странице, справа от формы, по ключу коллекции. Props: cfg (схема коллекции), data (черновик).
   // Без неё ядро рисует простую карточку: картинка (thumbField), заголовок (titleField), подзаголовок (subField).
   previews: { tours: TourCard },
-  // Блок на экране «Сегодня», под встроенными секциями. Компонент рисует свою карточку (.sheet). Props: locale.
+  // Блок на экране «Сегодня», под встроенными секциями. Компонент рисует свою карточку (`ITK.ui.Card`). Props: locale.
   // Блоки идут в порядке регистрации. Виджет, упавший при отрисовке, скрывается, причина остаётся в консоли.
   widgets: { stats: StatsCard },
   // Кнопка в шапке редактора страницы, после «Предпросмотр» (на телефоне в меню «⋯»).
@@ -225,19 +227,45 @@ const remove = window.ITK.addRoute({ path: '/reports/:id?', component: ReportPag
 - `ITK.vue`: весь Vue (`import * as Vue`): `h`, `ref`, `reactive`, `computed`, `watch`, `defineComponent` и всё, что импортируют собранные `.vue` (`openBlock`, `createElementBlock`, `createVNode`, `toDisplayString`, `withCtx`, `normalizeClass` и другие). Это тот же экземпляр Vue, что у админки, реактивность общая.
 - `ITK.http`: клиент API с CSRF (`get`, `post`, `put`, `patch`, `del`, `upload`). Также `ITK.toast` (`show`, `error`), `ITK.confirm({ title, message, confirmLabel, danger })`, который возвращает `Promise<boolean>`, и `ITK.addRoute`.
 - `ITK.i18n`: язык интерфейса. В нём есть `t(key, params)`, `locale` и `add(locale, messages)` для собственных текстов плагина, например `add('en', { 'reports.title': 'Reports' })` и `add('ru', { 'reports.title': 'Отчёты' })`. Форма числа задаётся объектом `{ one, few, many, other }`. При смене языка страница перезагружается, поэтому реактивность не нужна. Скрипты плагинов запускаются после загрузки языка и кода админки, поэтому `ITK` готов с первой строки плагина. По той же причине `add` может заменить ключ админки только для вызовов `t()` после старта: константы модулей (меню, схемы) уже вычислены.
-- `ITK.ui`: готовые компоненты админки. Их props и события смотрите в файлах компонентов в `components/ui/` и `components/form/`.
+- `ITK.ui`: компоненты PrimeVue, наши готовые блоки и несколько функций. В первой строке скрипта плагина он готов (на странице есть плагины, поэтому админка сначала загрузила `plugins/uiKit.js`). Код, который выполняется позже, например плагин, добавленный после старта, берёт его так: `const ui = await ITK.loadUi()`. Модуль загружается один раз, и каждый вызов возвращает один и тот же объект. Если модуль не загрузился (сбой сети), админка и скрипты плагинов всё равно стартуют, но `ITK.ui` не определён, а ошибка пишется в консоль; повторный вызов `ITK.loadUi()` повторяет загрузку. Props и события компонентов PrimeVue смотрите в документации PrimeVue (v4.5.5), наших компонентов в файлах `components/ui/` и `components/form/`.
 
+  <!-- itk-ui:start -->
   | Имя | Что это |
   |---|---|
-  | `Modal`, `Drawer`, `Popover` | Окно по центру (`v-model:open`, `title`, слот `footer`), правая боковая панель и меню у кнопки (`anchor`, `align`). |
-  | `ConfirmDialog` | Окно, которое открывает `ITK.confirm()`. Оно уже один раз стоит на странице. Вызывайте `ITK.confirm()`, а не рисуйте своё. |
-  | `SchemaForm` | Форма по описанию полей (`schema`, `v-model`, `published`, `readonly`), как формы записей и действий. |
-  | `FieldShell`, `FieldRenderer` | Обёртка поля (подпись, подсказка, ошибка) и выбор компонента по `field.t`, в том числе вашего типа. |
+  | `Button`, `ButtonGroup`, `InputText`, `Textarea`, `Password`, `InputOtp`, `Checkbox`, `RadioButton`, `ToggleSwitch`, `ToggleButton`, `Select`, `MultiSelect`, `Listbox`, `DatePicker`, `SelectButton`, `Slider`, `ColorPicker`, `IconField`, `InputIcon`, `InputGroup`, `InputGroupAddon`, `FileUpload`, `Fluid` | Элементы форм PrimeVue под своими именами PrimeVue. |
+  | `Message`, `Tag`, `Chip`, `Badge`, `Avatar`, `Skeleton`, `ProgressBar`, `Card`, `Fieldset`, `Divider`, `Toolbar`, `Timeline`, `Accordion`, `AccordionPanel`, `AccordionHeader`, `AccordionContent`, `Tabs`, `TabList`, `Tab`, `TabPanels`, `TabPanel` | Компоненты вывода PrimeVue: сообщения, метки, карточки, аккордеон, вкладки. |
+  | `Dialog`, `Drawer`, `Popover`, `Menu` | Оверлеи PrimeVue: окно, боковая панель, всплывающая панель, всплывающее меню. |
+  | `DataTable`, `Column`, `DataView`, `Paginator`, `Tree` | Компоненты данных PrimeVue: таблица, список карточек, пагинатор, дерево. |
+  | `Tooltip` | Директива подсказки PrimeVue: объект, используется как `withDirectives(h(...), [[ITK.ui.Tooltip, text]])`. |
+  | `SchemaForm` | Форма по описанию полей (props: schema, v-model, published, readonly), как формы записей и действий. |
+  | `FieldShell`, `FieldRenderer` | Обёртка поля (подпись, подсказка, ошибка, звёздочка обязательного поля) и выбор компонента по `field.t`, в том числе вашего типа. |
   | `TextField`, `TextareaField`, `HeadlineField`, `NumberField`, `ToggleField`, `SelectField`, `ImageField`, `LinkField` | Базовые поля. |
-  | `fieldProps`, `fieldEmits` | Props и события, которые принимает компонент поля. |
-  | `Icon`, `SortableTree`, `KanbanBoard` | Значок по имени (`components/ui/icons.js`), дерево и доска. |
+  | `Icon`, `KanbanBoard`, `SortableTree` | Значок по имени (`components/ui/icons.js`), доска и дерево с ручками перетаскивания. |
+  | `fieldProps`, `fieldEmits`, `fieldAria`, `fieldPt`, `domId` | Props и события, которые принимает компонент поля, aria-атрибуты и объект pt элемента поля, id поля. |
+  | `useLayer` | Регистрирует оверлей плагина в стеке слоёв админки (Escape, возврат фокуса). |
+  <!-- itk-ui:end -->
 
-- Классы из `styles/base.css` уже есть на странице: `.page` (экран внутри рельсы: `max-width` и отступы) с `.page-h` (шапка: `h1`, `.sub`, `.actions`), `.sheet` (белая карточка), `.btn` (с `primary`, `ghost`, `danger`, `sm`, `icon`), `.alert` (с `info-a`, `warn-a`, `err-a`), `.chip`, `.muted` и `.sr` (только для читалок экрана). Цвета и отступы берите токенами (`var(--ink)`, `var(--cy)`, `var(--hair)` и другие из `styles/tokens.css`), а не числами: тема сайта их меняет.
+  Компоненты PrimeVue это те же модули, что использует админка (`ITK.ui.Button` это экспорт по умолчанию `primevue/button`), поэтому они рисуются внутри приложения админки с её настройками, темой и текстами. Набор ровно тот, что импортирует админка: компонента, которого нет в таблице, нет и у плагина. `Toast` и `ConfirmDialog` не отдаются: они стоят на странице один раз, вызывайте `ITK.toast` и `ITK.confirm`. Плагин не должен создавать своё приложение Vue через `createApp`: в нём не будет настроек PrimeVue.
+
+- **Значки.** `ITK.ui.Icon` (props `name` и `size`, имена из `components/ui/icons.js`) рисует значок PrimeIcons 7 (десять имён, у которых там нет значка, например `bold` и `crop`, остаются встроенным SVG). Классы `pi pi-*` (например `<i class="pi pi-check">` или `icon="pi pi-check"` у `Button`) в плагине тоже работают.
+- **Слои оверлеев.** Одиночный оверлей плагина (`Dialog`, `Drawer`, `Popover`) работает без `useLayer`: верхний незарегистрированный оверлей закрывает себя сам по Escape. Оверлеи плагина, открывающиеся один поверх другого, регистрируются через `ITK.ui.useLayer` и получают `closeOnEscape: false`, иначе один Escape закроет оба. `useLayer({ close, initial?, restoreFocus? })` возвращает `{ bind, remember(el) }`: разверните `bind` в компонент, и `close` вызовется, когда Escape дойдёт до этого слоя.
+
+```js
+const { h, ref } = ITK.vue
+const { Drawer, Dialog, Button, useLayer } = ITK.ui
+setup() {
+  const panel = ref(false), ask = ref(false)
+  const outer = useLayer({ close: () => { panel.value = false } })
+  const inner = useLayer({ close: () => { ask.value = false }, restoreFocus: false })
+  return () => [
+    h(Drawer, { visible: panel.value, closeOnEscape: false, blockScroll: true, ...outer.bind, 'onUpdate:visible': (v) => { panel.value = v } }, () => h(Button, { label: 'Ask', onClick: () => { ask.value = true } })),
+    h(Dialog, { visible: ask.value, modal: true, closeOnEscape: false, ...inner.bind, 'onUpdate:visible': (v) => { ask.value = v } }, () => 'Sure?'),
+  ]
+}
+```
+
+- Классы раскладки из `styles/base.css` есть на странице: `.page` (экран внутри рельсы: `max-width` и отступы) с `.page-h` (шапка: `h1`, `.sub`, `.actions`), `.muted` (второстепенный текст) и `.sr` (только для читалок экрана). Кнопки, сообщения, метки и карточки теперь компоненты: `Button` (`severity`, `variant="outlined"` или `"text"`, `size="small"`), `Message` (`severity="info"`, `"warn"` или `"error"`), `Tag` или `Chip`, `Card`. Прежние классы `.btn`, `.alert`, `.chip` и `.sheet` удалены. Цвета и отступы берите токенами (`var(--ink)`, `var(--cy)`, `var(--hair)` и другие из `styles/tokens.css`), а не числами: тема сайта их меняет. Переменные `--p-*` PrimeVue и `--itk-*` в контракт не входят.
+- **CSS плагина и слои.** Стили админки лежат в слоях `itk-reset, primevue, itk-admin, itk-plugins` (см. раздел «Библиотека интерфейса»). Правило плагина вне любого слоя сильнее их всех. Глобальные селекторы элементов (`button`, `input`, `h2`) теперь задевают и компоненты PrimeVue: используйте свои классы или кладите CSS в `@layer itk-plugins { ... }`.
 
 ### Как собрать плагин из `.vue`
 
@@ -260,7 +288,7 @@ export default defineConfig({
 })
 ```
 
-`src/plugin.js` вызывает `window.ITK.registerPlugin({...})`. Не кладите Vue в бандл плагина: второй экземпляр Vue ломает реактивность и `provide` с `inject`.
+`src/plugin.js` вызывает `window.ITK.registerPlugin({...})`. Не кладите Vue в бандл плагина: второй экземпляр Vue ломает реактивность и `provide` с `inject`. То же с PrimeVue: **не** импортируйте `primevue/...` в плагине, берите компоненты из `ITK.ui` (для файлов `.vue`: `const { Button, Dialog } = ITK.ui` в `setup` или локальная `const` рядом с импортами). У второй копии PrimeVue нет настроек, темы и слоёв, а оверлеи двух копий не знают друг о друге.
 
 Опция `template:` без сборки не работает. Админка поставляется с Vue без компилятора шаблонов, поэтому `{ template: '<b>x</b>' }` ничего не нарисует. Админка пишет предупреждение в консоль, и в разработке, и в продакшене, и не регистрирует такой компонент. Напишите функцию `render()` на `h()` из `ITK.vue` или соберите `.vue`, как показано выше.
 
@@ -313,6 +341,18 @@ import { t, locale, formatDate, formatNumber, collator } from '@/i18n/index.js'
 - Предпросмотр страницы это заглушка, потому что обычно его рисуют шаблоны сайта.
 - Мок не попадает в `npm run build`: ветка в `main.js` вырезается, когда переменная не задана.
 - Обработчик это чистый код с тестами (`mock/handler.test.js`). Новый экран, которому нужен ответ, добавляется в `handler.js` и `fixtures.js`.
+
+## Библиотека интерфейса
+
+PrimeVue 4.5.5 (MIT). Репозиторий PrimeVue v4 получает только исправления безопасности (https://github.com/primefaces/primevue: no longer under active development and receives security fixes only). Это принятое решение: v5 под коммерческой лицензией несовместим с MIT-пакетом. Обновления в пределах 4.x только после проверки сборки и тестов.
+
+- **Одна установка.** `src/primevue/install.js` (`installPrimeVue(app)`) вызывается для обеих точек монтирования в `src/start.js` (приложение и экран обязательной 2FA) и тестовым помощником `src/test/mountWithPrimeVue.js`. Она ставит пресет (`preset.js`), тексты (`locale.js`), `ToastService`, `ConfirmationService` и директиву `tooltip`. Другого способа установки нет.
+- **Импорты.** Только явные `import Button from 'primevue/button'` в файле, который использует компонент. Не импортировать из `'primevue'`, не регистрировать глобально, без автоимпорта и Tailwind. Забытый импорт ловит ESLint (`vue/no-undef-components`).
+- **Тема.** `ItkPreset` это Aura на CSS-переменных темы сайта (`styles/tokens.css`, сервер задаёт их в `<style id="itk-theme">`): цвета и радиусы это `var(--имя)`, поэтому сохранённая тема перекрашивает PrimeVue без перезагрузки. Токен компонента меняется в `preset.js`, а не в CSS; точечные правила для `.p-*` лежат в `styles/prime.css`.
+- **Слои CSS.** `itk-reset, primevue, itk-admin, itk-plugins` (`styles/layers.css`, первым импортом в `main.js`). PrimeVue кладёт свои стили в `primevue`; собственные глобальные стили админки в `itk-admin`, вид нативных полей в `itk-reset`. CSS плагина вне слоёв сильнее всех.
+- **Иконки.** `components/ui/Icon.vue` рисует глиф PrimeIcons (`<i class="pi pi-…">`) по таблице `components/ui/icons.js` (наше имя в класс); несколько имён без аналога остались SVG. Плагин может использовать `Icon` или классы `pi pi-*` напрямую.
+- **Тексты.** PrimeVue получает `primelocale` языка интерфейса с нашими текстами поверх (`i18n/<язык>/primevue.json`); язык интерфейса выбирается один раз, при старте.
+- **Размер.** `make admin-size` сравнивает первый экран с `admin/build/bundle-baseline.json` (не больше +100 КиБ gzip JS и +30 КиБ gzip CSS). Рантайм PrimeVue лежит в своём чанке `primevue`, тексты едут в `i18n-<язык>`, из шрифта PrimeIcons собирается только файл woff2.
 
 ## Инструменты
 

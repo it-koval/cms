@@ -4,6 +4,8 @@
 // «Показать новую версию» drops the edits on screen and loads what the server has; «Оставить мои правки» saves them again over the new version.
 // `current` is what the server says about the change that got in first: { by, at, via, viaName } (any of them may be empty).
 import { computed } from 'vue'
+import Button from 'primevue/button'
+import Message from 'primevue/message'
 import Icon from './Icon.vue'
 import { fmtUpdated } from '@/utils/format.js'
 import { whoLabel } from '@/components/history/historyWords.js'
@@ -27,16 +29,16 @@ const who = computed(() => {
 </script>
 
 <template>
-  <div class="alert warn-a edit-conflict" role="alert">
-    <Icon name="clock" size="s16" />
+  <Message class="edit-conflict" severity="warn" :closable="false">
+    <template #icon><Icon name="clock" size="s16" /></template>
     <div class="ec-body">
       <span><b>{{ title }}.</b>{{ who ? ` ${who}.` : '' }} {{ t('ui.conflict_unsaved') }}</span>
       <span class="ec-act">
-        <button type="button" class="btn" :disabled="busy" @click="$emit('show')">{{ t('ui.conflict_show') }}</button>
-        <button type="button" class="btn primary" :disabled="busy" @click="$emit('keep')">{{ t('ui.conflict_keep') }}</button>
+        <Button size="small" variant="outlined" severity="secondary" :label="t('ui.conflict_show')" :disabled="busy" @click="$emit('show')" />
+        <Button size="small" :label="t('ui.conflict_keep')" :disabled="busy" @click="$emit('keep')" />
       </span>
     </div>
-  </div>
+  </Message>
 </template>
 
 <style scoped>
@@ -44,6 +46,6 @@ const who = computed(() => {
 .ec-act { display: flex; flex-wrap: wrap; gap: 8px; }
 @media (max-width: 767px) {
   .ec-act { flex: 1 1 100%; }
-  .ec-act .btn { flex: 1 1 auto; }
+  .ec-act .p-button { flex: 1 1 auto; }
 }
 </style>

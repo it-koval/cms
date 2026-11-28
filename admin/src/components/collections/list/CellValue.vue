@@ -9,6 +9,7 @@ import { thumbUrl } from '@/utils/media.js'
 import { pluginField } from '@/plugins/state.js'
 import { relationOptions } from '@/components/form/relationOptions.js'
 import Icon from '@/components/ui/Icon.vue'
+import { tip } from '@/primevue/tip.js'
 
 const props = defineProps({ field: { type: Object, required: true }, value: { default: undefined } })
 
@@ -52,7 +53,7 @@ const img = computed(() => {
 <template>
   <span v-if="kind === 'toggle'" :class="['cv-t', { on: !!value }]"><Icon v-if="value" name="check" size="s16" /><template v-else>—</template><span class="sr">{{ value ? t('collections.yes') : t('collections.no') }}</span></span>
   <img v-else-if="kind === 'image'" class="cv-i" :src="img ? thumbUrl(img.src) : ''" alt="" :hidden="!img">
-  <span v-else class="cv-x" :title="text">{{ text || '—' }}</span>
+  <span v-else class="cv-x" v-tooltip="tip(text)">{{ text || '—' }}</span>
 </template>
 
 <style scoped>

@@ -2,8 +2,14 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { api } from '@/api/index.js'
 import { can } from '@/stores/app.js'
+import Button from 'primevue/button'
+import Card from 'primevue/card'
+import Message from 'primevue/message'
+import Password from 'primevue/password'
 import Icon from '@/components/ui/Icon.vue'
-import Skeleton from '@/components/ui/Skeleton.vue'
+import PanelError from './PanelError.vue'
+import PanelLoading from './PanelLoading.vue'
+import { STATUS_PT } from './messagePt.js'
 import ReadOnlyNote from '@/components/ui/ReadOnlyNote.vue'
 import { useToast } from '@/components/ui/useToast.js'
 import { useConfirm } from '@/components/ui/useConfirm.js'
@@ -95,51 +101,63 @@ function discard(key) {
   delete errors[key]
 }
 </script>
-
 <template>
   <div class="bots">
     <ReadOnlyNote v-if="!loading && !loadError && !canEdit" :text="t('settings.bots_readonly')" />
-    <div v-if="loading" class="sheet set-sec"><Skeleton :rows="4" /></div>
-    <div v-else-if="loadError" class="alert err-a" role="alert"><Icon name="alert" size="s16" /><span>{{ loadError }}</span><button type="button" class="btn sm" @click="load">{{ t('settings.retry') }}</button></div>
+    <PanelLoading v-if="loading" :rows="4" />
+    <PanelError v-else-if="loadError" :text="loadError" @retry="load" />
     <template v-else>
-      <section v-for="key in channels" :key="key" class="sheet set-sec" :aria-labelledby="'bots-' + key + '-heading'">
-        <h2 :id="'bots-' + key + '-heading'">{{ labels[key] }}</h2>
-        <p class="d">{{ t('settings.bots_intro', { bot: labels[key] }) }}</p>
-        <p v-if="key === 'telegram'" class="help bots-hint">{{ t('settings.bots_telegram_hint') }} <a href="https://t.me/BotFather" target="_blank" rel="noopener noreferrer">@BotFather</a>.</p>
-        <p v-else class="help bots-hint">{{ t('settings.bots_max_hint') }} <a href="https://business.max.ru/" target="_blank" rel="noopener noreferrer">business.max.ru</a>, <a href="https://dev.max.ru/" target="_blank" rel="noopener noreferrer">dev.max.ru</a>.</p>
-        <div :class="['alert', state[key].ready ? 'info-a' : 'warn-a']" role="status">
-          <Icon :name="state[key].ready ? 'info' : 'alert'" size="s16" />
-          <span>{{ state[key].ready ? t('settings.bots_ready') : t('settings.bots_not_ready') }} {{ source(key) }}</span>
-        </div>
-        <div v-if="state[key].problem" class="alert warn-a bots-problem" role="status"><Icon name="alert" size="s16" /><span>{{ state[key].problem }}</span></div>
-        <div :class="{ 'ro-zone': !canEdit }" :inert="!canEdit || undefined">
-          <div :class="['field', { 'is-changed': tokens[key] !== '' || clearing[key], 'is-error': errors[key] }]">
-            <div class="lbl">
-              <label :for="'bots-' + key + '-token'">{{ t('settings.bots_token', { bot: labels[key] }) }}</label>
-              <span class="mark"><span class="pmark" aria-hidden="true"><i /></span>{{ t('settings.changed') }}</span>
+      <Card v-for="key in channels" :key="key" class="st-card" role="region" :aria-labelledby="'bots-' + key + '-heading'">
+        <template #title><h2 :id="'bots-' + key + '-heading'">{{ labels[key] }}</h2></template>
+        <template #subtitle>{{ t('settings.bots_intro', { bot: labels[key] }) }}</template>
+        <template #content>
+          <p v-if="key === 'telegram'" class="help bots-hint">{{ t('settings.bots_telegram_hint') }} <a href="https://t.me/BotFather" target="_blank" rel="noopener noreferrer">@BotFather</a>.</p>
+          <p v-else class="help bots-hint">{{ t('settings.bots_max_hint') }} <a href="https://business.max.ru/" target="_blank" rel="noopener noreferrer">business.max.ru</a>, <a href="https://dev.max.ru/" target="_blank" rel="noopener noreferrer">dev.max.ru</a>.</p>
+          <Message :severity="state[key].ready ? 'info' : 'warn'" :closable="false" :pt="STATUS_PT">
+            <template #icon><Icon :name="state[key].ready ? 'info' : 'alert'" size="s16" /></template>
+            {{ state[key].ready ? t('settings.bots_ready') : t('settings.bots_not_ready') }} {{ source(key) }}
+          </Message>
+          <Message v-if="state[key].problem" class="bots-problem" severity="warn" :closable="false" :pt="STATUS_PT">
+            <template #icon><Icon name="alert" size="s16" /></template>
+            {{ state[key].problem }}
+          </Message>
+          <div :class="{ 'ro-zone': !canEdit }" :inert="!canEdit || undefined">
+            <div :class="['field', { 'is-changed': tokens[key] !== '' || clearing[key], 'is-error': errors[key] }]">
+              <div class="lbl">
+                <label :for="'bots-' + key + '-token'">{{ t('settings.bots_token', { bot: labels[key] }) }}</label>
+                <span class="mark"><span class="pmark" aria-hidden="true"><i /></span>{{ t('settings.changed') }}</span>
+              </div>
+              <div class="bots-token">
+                <Password
+                  :input-id="'bots-' + key + '-token'" :model-value="tokens[key]" :feedback="false" fluid :disabled="saving" :placeholder="placeholder(key)" :invalid="!!errors[key]"
+                  :input-props="{ autocomplete: 'new-password', spellcheck: false, 'aria-invalid': errors[key] ? 'true' : undefined, 'aria-describedby': 'bots-' + key + '-help' + (errors[key] ? ' bots-' + key + '-error' : '') }"
+                  @update:model-value="typeToken(key, $event ?? '')"
+                />
+                <Button v-if="canEdit && state[key].source === 'admin' && !clearing[key]" type="button" size="small" variant="outlined" severity="secondary" :disabled="saving" :label="t('settings.bots_clear')" @click="clearToken(key)" />
+              </div>
+              <div :id="'bots-' + key + '-help'" class="help">{{ t('settings.bots_token_help') }}<template v-if="clearing[key]"> {{ t('settings.bots_clear_pending') }}</template></div>
+              <div v-if="errors[key]" :id="'bots-' + key + '-error'" class="err"><Message severity="error" variant="simple" size="small"><template #icon><Icon name="alert" size="s16" /></template>{{ errors[key] }}</Message></div>
             </div>
-            <div class="row bots-token">
-              <input :id="'bots-' + key + '-token'" :value="tokens[key]" type="password" autocomplete="new-password" spellcheck="false" :disabled="saving" :placeholder="placeholder(key)" :aria-invalid="errors[key] ? 'true' : undefined" :aria-describedby="'bots-' + key + '-help' + (errors[key] ? ' bots-' + key + '-error' : '')" @input="typeToken(key, $event.target.value)">
-              <button v-if="canEdit && state[key].source === 'admin' && !clearing[key]" type="button" class="btn sm" :disabled="saving" @click="clearToken(key)">{{ t('settings.bots_clear') }}</button>
-            </div>
-            <div :id="'bots-' + key + '-help'" class="help">{{ t('settings.bots_token_help') }}<template v-if="clearing[key]"> {{ t('settings.bots_clear_pending') }}</template></div>
-            <div v-if="errors[key]" :id="'bots-' + key + '-error'" class="err" role="alert"><Icon name="alert" size="s16" /><span>{{ errors[key] }}</span></div>
           </div>
-        </div>
-        <div v-if="canEdit" class="bots-bar">
-          <button type="button" :class="['btn', 'primary', { loading: saving && dirty[key] }]" :disabled="!dirty[key] || saving" @click="save(key)"><Icon name="save" size="s16" />{{ t('settings.save') }}</button>
-          <button v-if="dirty[key]" type="button" class="btn" :disabled="saving" @click="discard(key)">{{ t('settings.bots_undo') }}</button>
-          <span v-if="dirty[key]" class="muted">{{ t('settings.bots_unsaved') }}</span>
-        </div>
-      </section>
+          <div v-if="canEdit" class="bots-bar">
+            <Button type="button" data-action="save" :loading="saving && dirty[key]" :disabled="!dirty[key] || saving" :label="t('settings.save')" @click="save(key)">
+              <template #icon="slot"><Icon :class="slot.class" name="save" size="s16" /></template>
+            </Button>
+            <Button v-if="dirty[key]" type="button" variant="outlined" severity="secondary" :disabled="saving" :label="t('settings.bots_undo')" @click="discard(key)" />
+            <span v-if="dirty[key]" class="muted">{{ t('settings.bots_unsaved') }}</span>
+          </div>
+        </template>
+      </Card>
     </template>
   </div>
 </template>
 
 <style scoped>
-.bots-bar{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:14px 0}
-.bots-token .btn{flex:none}
+.bots-bar{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:14px 0 8px}
+.bots-token{display:flex;align-items:center;gap:8px}
+.bots-token :deep(.p-password){flex:1;min-width:0}
+.bots-token :deep(.p-button){flex:none}
 .bots-problem{margin-top:8px}
 .bots-hint{margin:6px 0 14px}
-@media (max-width:767px){.bots-token{flex-wrap:wrap}.bots-token input{flex-basis:100%}}
+@media (max-width:767px){.bots-token{flex-wrap:wrap}.bots-token :deep(.p-password){flex-basis:100%}}
 </style>

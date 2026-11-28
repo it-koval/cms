@@ -13,24 +13,38 @@
 // The same template rules as «Настройки страницы» say where a page may go (canPlace), the home page stays first, and the server checks them again.
 // RIGHTS: the list shows only the pages whose template the role may see (an author sees articles only: such a list is flat, its parent pages are not his); «Новая страница» and the child / settings / list-switch actions
 // need «Править», publishing and unpublishing «Публиковать», both deletes «Удалять» (each judged for the template of the row); a version that waits for publication wears a «Ждёт публикации» chip.
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import Button from 'primevue/button'
+import Card from 'primevue/card'
+import Column from 'primevue/column'
+import IconField from 'primevue/iconfield'
+import InputIcon from 'primevue/inputicon'
+import InputText from 'primevue/inputtext'
+import Message from 'primevue/message'
+import Tag from 'primevue/tag'
+import ToggleSwitch from 'primevue/toggleswitch'
 import { t, collator, formatDate } from '@/i18n/index.js'
 import { api, isConflict } from '@/api/index.js'
 import { thumbUrl } from '@/utils/media.js'
 import { app, can } from '@/stores/app.js'
 import { isMain, isMulti, withLang } from '@/utils/locales.js'
+import { vp } from '@/utils/viewport.js'
 import Icon from '@/components/ui/Icon.vue'
 import FilterSheet from '@/components/ui/FilterSheet.vue'
-import Popover from '@/components/ui/Popover.vue'
+import ActionMenu from '@/components/ui/ActionMenu.vue'
+import AdaptiveTable from '@/components/ui/AdaptiveTable.vue'
+import { tip } from '@/primevue/tip.js'
 import EmptyState from '@/components/ui/EmptyState.vue'
-import Skeleton from '@/components/ui/Skeleton.vue'
+import Skeleton from 'primevue/skeleton'
+import { skeletonRows } from '@/components/ui/skeletonRows.js'
 import { useToast } from '@/components/ui/useToast.js'
 import { useConfirm } from '@/components/ui/useConfirm.js'
 import { fmtPageUpdated } from '@/utils/format.js'
 import NewPageDialog from '@/components/pages/NewPageDialog.vue'
 import PageSettingsDialog from '@/components/pages/PageSettingsDialog.vue'
-import LangChips from '@/components/pages/LangChips.vue'
+import PageStatus from '@/components/pages/PageStatus.vue'
+import PageSelect from '@/components/pages/PageSelect.vue'
 import { cap, homeHeldText, nameIn, onLang, version } from '@/utils/langWords.js'
 import { versionNone } from '@/components/pages/langWords.js'
 import { homeVersionHeld } from '@/components/pages/pageRules.js'
@@ -108,6 +122,16 @@ const filtering = computed(() => narrowed.value || (!!tpl.value && !flatT.value)
 // «Перевод»: one «нет версии» option per non-main language, plus «unpublished work in any version»
 const trOpts = computed(() => app.languages.list.filter((l) => !isMain(l.code)).map((l) => [`missing:${l.code}`, cap(t('pages.filter_no_version', { version: versionNone(l.code) }))]))
 const isOpen = (id) => !!(openMap.value && openMap.value[id])
+// the three filters: an option with the value '' is «all / any» (PageSelect shows its label)
+const tplChoices = computed(() => [{ value: '', label: t('pages.filter_all_templates') }, ...tpls.value.map((k) => ({ value: k[0], label: k[1] }))])
+const statusChoices = computed(() => [
+  { value: '', label: t('pages.filter_any_status') }, { value: 'unpub', label: t('pages.filter_unpublished') },
+  { value: 'draft', label: t('pages.filter_drafts_only') }, { value: 'pub', label: t('pages.filter_published') },
+])
+const trChoices = computed(() => [{ value: '', label: t('pages.filter_any_translation') }, ...trOpts.value.map((o) => ({ value: o[0], label: o[1] })), { value: 'unpub', label: t('pages.filter_edits_any') }])
+function setTpl(v) { if (v === tpl.value) return; tpl.value = v; onTpl() }
+function setStatus(v) { if (v === status.value) return; status.value = v; remember() }
+function setTr(v) { if (v === tr.value) return; tr.value = v; remember() }
 
 const matches = (p) => {
   const needle = q.value.trim().toLowerCase()
@@ -133,6 +157,9 @@ const rows = computed(() => (flatT.value
     : treeRows(pages.value, isOpen)))
 // from 1400 px two language chips sit on one line (more of them wrap) and the column keeps room for them; narrower windows stack the chips
 const stW = computed(() => (multi.value ? { '--lcw': Math.min(app.languages.list.length, 2) * 152 + 28 + 'px' } : undefined))
+// the rows of the table carry a direct `key` (the card of a phone takes it as data[dataKey]; a dotted path does not work there)
+const tableRows = computed(() => rows.value.map((r) => ({ ...r, key: r.p.id })))
+const rowClass = (r) => ['click', { mis: !r.p.translated }]
 const folders = computed(() => parentIds(pages.value))
 const allOpen = computed(() => folders.value.length > 0 && folders.value.every(isOpen))
 
@@ -171,7 +198,6 @@ const flatSub = computed(() => {
 // «Добавить статью» is possible while the template has a place (a single template that exists already, or a missing parent page, disables it and says why)
 const addChoice = computed(() => (flatT.value ? newPageChoices(mainRows.value, undefined).find((c) => c.template.key === flatT.value.key) : null))
 const canAddFlat = computed(() => !!flatT.value && can('pages', 'edit', { template: flatT.value.key }))
-const awaitingIn = (p) => Object.values(p.locales).some((v) => v && v.awaiting)
 const mayEdit = (p) => can('pages', 'edit', { template: p.template })
 
 const subtitle = computed(() => {
@@ -182,20 +208,28 @@ const subtitle = computed(() => {
 })
 
 const go = (p) => router.push(pageHref(p))
+const INTERACTIVE = 'a,button,label,input,select,textarea,[role=switch],.p-toggleswitch,.p-select,.p-menu'
 function onRow(p, e) {
-  if (e.target.closest('a,button,label,input,select,textarea')) return
+  if (e.target.closest(INTERACTIVE)) return
   go(p)
 }
+const onRowClick = (e) => onRow(e.data.p, e.originalEvent)
 
-// ---- row menu
+// ---- row menu: one ActionMenu for every row (a Menu from 768 px, a sheet from the bottom on a phone)
+const rowMenu = ref(null)
 const menuOpen = ref(false)
 const menuRow = ref(null)
-const menuAnchor = ref(null)
 function openMenu(p, e) {
-  if (menuOpen.value && menuRow.value && menuRow.value.id === p.id) { menuOpen.value = false; return }
+  const same = menuRow.value && menuRow.value.id === p.id
+  const at = { currentTarget: e.currentTarget } // the event is gone by the next tick
   menuRow.value = p
-  menuAnchor.value = e.currentTarget
-  menuOpen.value = true
+  if (menuOpen.value && !same) {
+    // the menu is open on another row: close it, then open on this one
+    rowMenu.value.hide()
+    nextTick(() => rowMenu.value.toggle(at))
+    return
+  }
+  rowMenu.value.toggle(at)
 }
 const childCount = (p) => allPages.value.filter((x) => x.parentId === p.id).length
 const m = computed(() => {
@@ -229,6 +263,23 @@ const m = computed(() => {
       : kids > 0 ? t('pages.delete_has_children', { count: kids })
         : miss ? t('pages.version_missing_note', { version: cap(versionNone(app.locale)) }) : '',
   }
+})
+
+const rowItems = computed(() => {
+  const x = m.value
+  const p = menuRow.value
+  if (!x || !p) return []
+  const out = [{ label: x.openLabel, icon: x.miss && x.edit ? 'plus' : x.edit ? 'edit' : 'eye', command: () => go(p) }]
+  if (x.edit) out.push({ label: t('pages.settings_title'), icon: 'sliders', disabled: x.settingsOff, command: () => openSettings(p) })
+  if (x.nest) out.push({ label: t('pages.add_child'), icon: 'plus', command: () => openNew(p.id) })
+  if (x.publish || x.unpublish) out.push({ separator: true })
+  if (x.publish) out.push({ label: x.publishLabel, icon: 'check', command: () => publishRow(p) })
+  if (x.unpublish) out.push({ label: x.unpublishLabel, icon: 'eyeOff', command: () => unpublishRow(p) })
+  if (x.del) out.push({ separator: true })
+  if (x.removeVersion) out.push({ label: x.removeVersionLabel, icon: 'trash', class: 'itk-danger', disabled: x.removeVersionOff, command: () => removeVersionRow(p) })
+  if (x.del) out.push({ label: x.deleteLabel, icon: 'trash', class: 'itk-danger', disabled: x.deleteOff, command: () => removeRow(p) })
+  if (x.note) out.push({ label: x.note, disabled: true, class: 'itk-note' })
+  return out
 })
 
 // ---- dialogs
@@ -369,8 +420,11 @@ async function onTreeMove(ev) {
 }
 
 // ---- the list switch of the flat list: a draft change of the page, it goes live on publish
-async function toggleListed(p, ev) {
-  const val = ev.target.checked
+// ToggleSwitch keeps its own value and does not go back when the save fails: the switch shows what is in this map until the list is reloaded, and a failure removes the entry
+const optimistic = reactive({})
+const listed = (p) => (p.id in optimistic ? optimistic[p.id] : !!p.fields[listSwitch.value.key])
+async function toggleListed(p, val) {
+  if (val === listed(p)) return // the same value again: nothing changed
   const sw = listSwitch.value
   const { id } = p
   const locale = app.locale
@@ -378,14 +432,16 @@ async function toggleListed(p, ev) {
     await api.pages.saveDraft(id, locale, { fields: { [sw.key]: v } })
     if (app.locale === locale) await load()
   }
+  optimistic[id] = val
   try {
     await set(val)
     toast.show(toggleNote(p.title, sw.label, val), {
       undo: () => set(!val).catch((e) => toast.error(e.message)), undoLabel: t('pages.undo'),
     })
   } catch (e) {
-    ev.target.checked = !val
     toast.error(e.message || t('pages.toggle_failed'))
+  } finally {
+    delete optimistic[id]
   }
 }
 </script>
@@ -394,7 +450,7 @@ async function toggleListed(p, ev) {
   <div class="page">
     <div class="page-h">
       <div v-if="flatT && loaded && !loadError">
-        <router-link class="back" to="/pages"><Icon name="chevL" size="s14" />{{ t('pages.all_pages') }}</router-link>
+        <Button as="router-link" to="/pages" class="back" variant="link" size="small" :label="t('pages.all_pages')"><template #icon><Icon name="chevL" size="s14" /></template></Button>
         <h1>{{ flatTitle }}</h1>
         <p class="sub page-intro-full">{{ flatSub }}</p>
         <p class="sub page-intro-compact">{{ multi ? namesNote() : words.sub(ofTemplate.length, flatT.name) }}</p>
@@ -405,162 +461,193 @@ async function toggleListed(p, ev) {
         <p class="sub page-intro-compact">{{ loaded && !loadError && multi ? namesNote() : t('pages.subtitle_default') }}</p>
       </div>
       <div class="actions">
-        <button v-if="flatT && loaded && canAddFlat" class="btn primary" type="button" :disabled="!addChoice || !addChoice.ok" :title="addChoice && !addChoice.ok ? addChoice.reason : undefined" @click="openNew(null, flatT.key)"><Icon name="plus" size="s16" />{{ words.add }}</button>
-        <router-link v-if="!arrange" class="btn" :to="flatT ? { path: '/trash', query: { kind: 'page', key: flatT.key } } : '/trash'"><Icon name="trash" size="s16" />{{ t('pages.trash') }}</router-link>
-        <button v-if="!flatT && canArrange && !arrange" class="btn" type="button" @click="arrange = true"><Icon name="grip" size="s16" />{{ t('pages.arrange') }}</button>
-        <button v-else-if="arrange" class="btn primary" type="button" @click="arrange = false"><Icon name="check" size="s16" />{{ t('pages.done') }}</button>
-        <button v-if="!flatT && canNew && !arrange" class="btn primary" type="button" @click="openNew()"><Icon name="plus" size="s16" />{{ t('pages.new_page') }}</button>
+        <span v-if="flatT && loaded && canAddFlat" v-tooltip.bottom="tip(addChoice && !addChoice.ok ? addChoice.reason : '')" class="act-w act-main">
+          <Button type="button" :disabled="!addChoice || !addChoice.ok" :label="words.add" @click="openNew(null, flatT.key)"><template #icon><Icon name="plus" size="s16" /></template></Button>
+        </span>
+        <Button v-if="!arrange" as="router-link" :to="flatT ? { path: '/trash', query: { kind: 'page', key: flatT.key } } : '/trash'" severity="secondary" variant="outlined" :label="t('pages.trash')"><template #icon><Icon name="trash" size="s16" /></template></Button>
+        <Button v-if="!flatT && canArrange && !arrange" type="button" severity="secondary" variant="outlined" :label="t('pages.arrange')" @click="arrange = true"><template #icon><Icon name="grip" size="s16" /></template></Button>
+        <Button v-else-if="arrange" type="button" class="act-main" :label="t('pages.done')" @click="arrange = false"><template #icon><Icon name="check" size="s16" /></template></Button>
+        <Button v-if="!flatT && canNew && !arrange" type="button" class="act-main" :label="t('pages.new_page')" @click="openNew()"><template #icon><Icon name="plus" size="s16" /></template></Button>
       </div>
     </div>
 
-    <div v-if="loadError" class="sheet" style="padding:22px">
-      <div class="alert err-a" role="alert"><Icon name="alert" size="s16" /><div>{{ loadError }}</div></div>
-      <button class="btn" type="button" style="margin-top:14px" @click="load">{{ t('pages.retry') }}</button>
-    </div>
-    <div v-else-if="!loaded" class="sheet" style="padding:18px 22px" aria-busy="true"><Skeleton :rows="8" /></div>
+    <Card v-if="loadError" class="pg-card">
+      <template #content>
+        <Message severity="error" role="alert"><template #icon><Icon name="alert" size="s16" /></template>{{ loadError }}</Message>
+        <Button type="button" class="pg-retry" severity="secondary" variant="outlined" :label="t('pages.retry')" @click="load" />
+      </template>
+    </Card>
+    <Card v-else-if="!loaded" class="pg-card" aria-busy="true"><template #content><div class="itk-sk" aria-busy="true" :aria-label="t('ui.loading')"><Skeleton v-for="r in skeletonRows(8)" :key="r.key" :width="r.width" :height="r.height" /></div></template></Card>
 
-    <div v-else class="sheet">
-      <div v-if="!arrange" class="toolbar">
-        <div class="search">
-          <label class="sr" for="pq">{{ t('pages.search_label') }}</label>
-          <Icon name="search" size="s16" />
-          <input id="pq" v-model="q" type="search" :placeholder="t('pages.search_placeholder')" autocomplete="off" @input="remember">
+    <Card v-else class="pg-card pg-list">
+      <template #content>
+        <div v-if="!arrange" class="toolbar">
+          <IconField class="pg-search">
+            <InputIcon><Icon name="search" size="s16" /></InputIcon>
+            <InputText id="pq" v-model="q" type="search" :placeholder="t('pages.search_placeholder')" :aria-label="t('pages.search_label')" autocomplete="off" fluid @input="remember" />
+          </IconField>
+          <FilterSheet :count="activeCount" @reset="resetFilters">
+            <PageSelect id="pk" :model-value="tpl" :options="tplChoices" :aria-label="t('pages.template_label')" :fluid="vp.phone" @update:model-value="setTpl" />
+            <PageSelect id="ps" :model-value="status" :options="statusChoices" :aria-label="t('pages.status_label')" :fluid="vp.phone" @update:model-value="setStatus" />
+            <PageSelect v-if="multi" id="pt" :model-value="tr" :options="trChoices" :aria-label="t('pages.translation_label')" :fluid="vp.phone" @update:model-value="setTr" />
+          </FilterSheet>
+          <Button v-if="filtering" type="button" variant="text" size="small" :label="t('pages.reset')" @click="resetFilters"><template #icon><Icon name="x" size="s14" /></template></Button>
+          <Button v-else-if="folders.length && !flatT && !scoped" type="button" variant="text" size="small" :label="allOpen ? t('pages.collapse_all') : t('pages.expand_all')" @click="toggleAll" />
+          <span v-if="filtering" class="grow" aria-live="polite">{{ t('pages.found', { found: rows.length, total: flatT ? ofTemplate.length : pages.length }) }}</span>
         </div>
-        <FilterSheet :count="activeCount" @reset="resetFilters">
-        <select id="pk" v-model="tpl" :aria-label="t('pages.template_label')" @change="onTpl">
-          <option value="">{{ t('pages.filter_all_templates') }}</option>
-          <option v-for="k in tpls" :key="k[0]" :value="k[0]">{{ k[1] }}</option>
-        </select>
-        <select id="ps" v-model="status" :aria-label="t('pages.status_label')" @change="remember">
-          <option value="">{{ t('pages.filter_any_status') }}</option>
-          <option value="unpub">{{ t('pages.filter_unpublished') }}</option>
-          <option value="draft">{{ t('pages.filter_drafts_only') }}</option>
-          <option value="pub">{{ t('pages.filter_published') }}</option>
-        </select>
-        <select v-if="multi" id="pt" v-model="tr" :aria-label="t('pages.translation_label')" @change="remember">
-          <option value="">{{ t('pages.filter_any_translation') }}</option>
-          <option v-for="o in trOpts" :key="o[0]" :value="o[0]">{{ o[1] }}</option>
-          <option value="unpub">{{ t('pages.filter_edits_any') }}</option>
-        </select>
-        </FilterSheet>
-        <button v-if="filtering" class="btn ghost sm" type="button" @click="resetFilters"><Icon name="x" size="s14" />{{ t('pages.reset') }}</button>
-        <button v-else-if="folders.length && !flatT && !scoped" class="btn ghost sm" type="button" @click="toggleAll">{{ allOpen ? t('pages.collapse_all') : t('pages.expand_all') }}</button>
-        <span v-if="filtering" class="grow" aria-live="polite">{{ t('pages.found', { found: rows.length, total: flatT ? ofTemplate.length : pages.length }) }}</span>
-      </div>
 
-      <div v-if="arrange" class="pg-arr">
-        <p class="pg-note"><Icon name="info" size="s16" />{{ t('pages.arrange_note') }}</p>
-        <SortableTree :nodes="pageTree" :can-drop="treeRule" :locked="treeLocked" :disabled="arrangeBusy" :aria-label="t('pages.tree_label')" @move="onTreeMove" @invalid="toast.error">
-          <template #default="{ node }">
-            <div class="pg-n">
-              <router-link :to="pageHref(node)" class="pg-t">{{ node.title }}</router-link>
-              <span class="muted pg-u">{{ node.translated ? node.url : '' }}</span>
-              <span class="muted pg-k">{{ templateName(node.template) }}</span>
-              <span v-if="node.status === 'draft'" class="chip draft"><span class="dot" />{{ t('pages.draft') }}</span>
-            </div>
-          </template>
-        </SortableTree>
-      </div>
+        <div v-if="arrange" class="pg-arr">
+          <p class="pg-note"><Icon name="info" size="s16" />{{ t('pages.arrange_note') }}</p>
+          <SortableTree :nodes="pageTree" :can-drop="treeRule" :locked="treeLocked" :disabled="arrangeBusy" :aria-label="t('pages.tree_label')" @move="onTreeMove" @invalid="toast.error">
+            <template #default="{ node }">
+              <div class="pg-n">
+                <router-link :to="pageHref(node)" class="pg-t">{{ node.title }}</router-link>
+                <span class="muted pg-u">{{ node.translated ? node.url : '' }}</span>
+                <span class="muted pg-k">{{ templateName(node.template) }}</span>
+                <Tag v-if="node.status === 'draft'" severity="secondary" class="tag-draft" :value="t('pages.draft')"><template #icon><span class="dot" aria-hidden="true" /></template></Tag>
+              </div>
+            </template>
+          </SortableTree>
+        </div>
 
-      <table v-else-if="rows.length && flatT" class="t t-stack pages-t flat-t">
-        <thead><tr>
-          <th>{{ t('pages.col_title') }}</th><th>{{ t('pages.col_url') }}</th><th>{{ t('pages.parent_label') }}</th>
-          <th v-if="hasDate">{{ t('pages.col_date') }}</th><th v-if="listSwitch" class="tg">{{ listSwitch.label }}</th>
-          <th>{{ multi ? t('pages.col_versions') : t('pages.status_label') }}</th><th>{{ t('pages.col_changed') }}</th><th class="act"><span class="sr">{{ t('pages.col_actions') }}</span></th>
-        </tr></thead>
-        <tbody>
-          <tr v-for="r in rows" :key="r.p.id" :class="['click', { mis: !r.p.translated }]" @click="onRow(r.p, $event)">
-            <td class="ts-main">
+        <AdaptiveTable v-else-if="rows.length && flatT" :value="tableRows" data-key="key" :row-class="rowClass" class="pages-t flat-t" @row-click="onRowClick">
+          <Column :header="t('pages.col_title')" class="col-main">
+            <template #body="{ data: r }">
               <div class="ft">
                 <img v-if="thumbOf(r.p)" class="thumb" :src="thumbUrl(thumbOf(r.p).src)" alt="">
                 <span v-else class="thumb nophoto"><Icon name="image" size="s16" /></span>
-                <router-link :to="pageHref(r.p)" :title="r.p.translated ? undefined : t('pages.version_missing_title', { version: cap(versionNone(app.locale)) })">{{ r.p.title }}</router-link>
+                <router-link v-tooltip.top="tip(r.p.translated ? '' : t('pages.version_missing_title', { version: cap(versionNone(app.locale)) }))" :to="pageHref(r.p)">{{ r.p.title }}</router-link>
               </div>
-            </td>
-            <td class="url ts-sub"><span v-if="r.p.translated" class="u" :title="r.p.url">{{ r.p.url }}</span><span v-else class="muted">—</span></td>
-            <td class="nw ts-sub" :data-label="t('pages.col_parent')"><span v-if="parentOf(r.p)">{{ parentOf(r.p).title }}</span><span v-else class="muted">—</span></td>
-            <td v-if="hasDate" class="nw ts-sub" :data-label="t('pages.col_date')">{{ dayText(r.p.fields.date) || '—' }}</td>
-            <td v-if="listSwitch" class="tg ts-sub" :data-label="listSwitch.label">
-              <label class="sw" :title="r.p.translated ? undefined : t('pages.add_translation_first')">
-                <input type="checkbox" :checked="!!r.p.fields[listSwitch.key]" :disabled="!r.p.translated || !mayEdit(r.p)" @change="toggleListed(r.p, $event)">
-                <span class="tr" /><span class="sr">{{ listSwitch.label }}: {{ r.p.title }}</span>
-              </label>
-            </td>
-            <td class="ts-st">
-              <div v-if="multi" class="chips lc-chips"><LangChips :page="r.p" :to="pageHref(r.p)" /><span v-if="awaitingIn(r.p)" class="chip warn">{{ t('pages.awaiting') }}</span></div>
-              <div v-else class="chips">
-                <span v-if="r.p.status === 'missing'" class="chip" :title="t('pages.missing_title')">{{ t('pages.no_translation') }}</span>
-                <span v-else-if="r.p.status === 'draft'" class="chip draft"><span class="dot" />{{ t('pages.draft') }}</span>
-                <template v-else>
-                  <span class="chip pub"><span class="dot" />{{ t('pages.status_published') }}</span>
-                  <span v-if="r.p.changed" class="chip draft" :title="t('pages.unpublished_changes')">{{ t('pages.changes', { count: r.p.changes }) }}</span>
-                </template>
-                <span v-if="r.p.awaiting" class="chip warn">{{ t('pages.awaiting') }}</span>
+            </template>
+          </Column>
+          <Column :header="t('pages.col_url')" class="url">
+            <template #body="{ data: r }"><span v-if="r.p.translated" v-tooltip.top="tip(r.p.url)" class="u">{{ r.p.url }}</span><span v-else class="muted">—</span></template>
+          </Column>
+          <Column :header="t('pages.parent_label')" class="nw">
+            <template #body="{ data: r }"><span v-if="parentOf(r.p)">{{ parentOf(r.p).title }}</span><span v-else class="muted">—</span></template>
+          </Column>
+          <Column v-if="hasDate" :header="t('pages.col_date')" class="nw">
+            <template #body="{ data: r }">{{ dayText(r.p.fields.date) || '—' }}</template>
+          </Column>
+          <Column v-if="listSwitch" :header="listSwitch.label" class="tg">
+            <template #body="{ data: r }">
+              <span v-tooltip.top="tip(r.p.translated ? '' : t('pages.add_translation_first'))" class="sw-w">
+                <ToggleSwitch :model-value="listed(r.p)" :disabled="!r.p.translated || !mayEdit(r.p)" :aria-label="`${listSwitch.label}: ${r.p.title}`" @update:model-value="toggleListed(r.p, $event)" />
+              </span>
+            </template>
+          </Column>
+          <Column :header="multi ? t('pages.col_versions') : t('pages.status_label')">
+            <template #body="{ data: r }"><PageStatus :page="r.p" :to="pageHref(r.p)" :multi="multi" /></template>
+          </Column>
+          <Column :header="t('pages.col_changed')" class="muted nw upd">
+            <template #body="{ data: r }">{{ r.p.translated ? upd(r.p) : '—' }}</template>
+          </Column>
+          <Column class="act">
+            <template #header><span class="sr">{{ t('pages.col_actions') }}</span></template>
+            <template #body="{ data: r }">
+              <Button
+                type="button" variant="text" severity="secondary" rounded size="small" class="row-more" aria-haspopup="menu" :aria-expanded="menuOpen && !!menuRow && menuRow.id === r.p.id"
+                :aria-label="t('pages.row_actions', { title: r.p.title })" @click="openMenu(r.p, $event)"
+              ><template #icon><Icon name="more" /></template></Button>
+            </template>
+          </Column>
+          <template #card="{ data: r }">
+            <div :class="['pc', { mis: !r.p.translated }]" @click="onRow(r.p, $event)">
+              <div class="ft">
+                <img v-if="thumbOf(r.p)" class="thumb" :src="thumbUrl(thumbOf(r.p).src)" alt="">
+                <span v-else class="thumb nophoto"><Icon name="image" size="s16" /></span>
+                <router-link :to="pageHref(r.p)">{{ r.p.title }}</router-link>
               </div>
-            </td>
-            <td class="muted nw upd ts-sub">{{ r.p.translated ? upd(r.p) : '—' }}</td>
-            <td class="act ts-act"><button type="button" class="btn ghost icon sm" aria-haspopup="menu" :aria-expanded="menuOpen && menuRow && menuRow.id === r.p.id" :aria-label="t('pages.row_actions', { title: r.p.title })" @click="openMenu(r.p, $event)"><Icon name="more" /></button></td>
-          </tr>
-        </tbody>
-      </table>
+              <Button
+                type="button" variant="text" severity="secondary" rounded size="small" class="row-more pc-more" aria-haspopup="menu" :aria-expanded="menuOpen && !!menuRow && menuRow.id === r.p.id"
+                :aria-label="t('pages.row_actions', { title: r.p.title })" @click="openMenu(r.p, $event)"
+              ><template #icon><Icon name="more" /></template></Button>
+              <div v-if="r.p.translated" class="pc-sub u">{{ r.p.url }}</div>
+              <div v-if="parentOf(r.p)" class="pc-sub"><span class="pc-l">{{ t('pages.col_parent') }}: </span>{{ parentOf(r.p).title }}</div>
+              <div v-if="hasDate" class="pc-sub"><span class="pc-l">{{ t('pages.col_date') }}: </span>{{ dayText(r.p.fields.date) || '—' }}</div>
+              <div v-if="listSwitch" class="pc-sub pc-sw">
+                <span class="pc-l">{{ listSwitch.label }}</span>
+                <span v-tooltip.top="tip(r.p.translated ? '' : t('pages.add_translation_first'))" class="sw-w">
+                  <ToggleSwitch :model-value="listed(r.p)" :disabled="!r.p.translated || !mayEdit(r.p)" :aria-label="`${listSwitch.label}: ${r.p.title}`" @update:model-value="toggleListed(r.p, $event)" />
+                </span>
+              </div>
+              <PageStatus class="pc-st" :page="r.p" :to="pageHref(r.p)" :multi="multi" />
+              <div class="pc-sub">{{ r.p.translated ? upd(r.p) : '—' }}</div>
+            </div>
+          </template>
+        </AdaptiveTable>
 
-      <table v-else-if="rows.length" class="t t-stack pages-t">
-        <thead><tr><th>{{ t('pages.col_title') }}</th><th>{{ t('pages.col_url') }}</th><th>{{ t('pages.template_label') }}</th><th :class="{ lcs: multi }" :style="stW">{{ multi ? t('pages.col_versions') : t('pages.status_label') }}</th><th>{{ t('pages.col_changed') }}</th><th class="act"><span class="sr">{{ t('pages.col_actions') }}</span></th></tr></thead>
-        <tbody>
-          <tr v-for="r in rows" :key="r.p.id" :class="['click', 'lvl' + Math.min(r.lvl, 2), { mis: !r.p.translated }]" @click="onRow(r.p, $event)">
-            <td class="ts-main">
+        <AdaptiveTable v-else-if="rows.length" :value="tableRows" data-key="key" :row-class="rowClass" class="pages-t" @row-click="onRowClick">
+          <Column :header="t('pages.col_title')" class="col-main">
+            <template #body="{ data: r }">
               <div class="tr-ttl" :style="{ '--l': r.lvl }">
-                <button v-if="r.kids && !filtering && !scoped" type="button" :class="['twist', { open: isOpen(r.p.id) }]" :aria-expanded="isOpen(r.p.id)" :aria-label="t(isOpen(r.p.id) ? 'pages.collapse_row' : 'pages.expand_row', { title: r.p.title })" @click="toggle(r.p.id)"><Icon name="chevR" size="s14" /></button>
+                <Button
+                  v-if="r.kids && !filtering && !scoped" type="button" variant="text" severity="secondary" rounded size="small" :class="['twist', { open: isOpen(r.p.id) }]" :aria-expanded="isOpen(r.p.id)"
+                  :aria-label="t(isOpen(r.p.id) ? 'pages.collapse_row' : 'pages.expand_row', { title: r.p.title })" @click="toggle(r.p.id)"
+                ><template #icon><Icon name="chevR" size="s14" /></template></Button>
                 <span v-else class="sp" />
-                <router-link :to="pageHref(r.p)" :title="r.p.translated ? undefined : t('pages.version_missing_title', { version: cap(versionNone(app.locale)) })">{{ r.p.title }}</router-link>
-                <span v-if="r.kids && !filtering && !scoped" class="muted kids" :title="t('pages.children_count', { count: r.kids })">{{ r.kids }}</span>
+                <router-link v-tooltip.top="tip(r.p.translated ? '' : t('pages.version_missing_title', { version: cap(versionNone(app.locale)) }))" :to="pageHref(r.p)">{{ r.p.title }}</router-link>
+                <span v-if="r.kids && !filtering && !scoped" v-tooltip.top="tip(t('pages.children_count', { count: r.kids }))" class="muted kids">{{ r.kids }}</span>
               </div>
-            </td>
-            <td class="url ts-sub"><span v-if="r.p.translated" class="u" :title="r.p.url">{{ r.p.url }}</span><span v-else class="muted">—</span></td>
-            <td class="kind nw ts-sub">{{ templateName(r.p.template) }}</td>
-            <td class="ts-st">
-              <div v-if="multi" class="chips lc-chips"><LangChips :page="r.p" :to="pageHref(r.p)" /><span v-if="awaitingIn(r.p)" class="chip warn">{{ t('pages.awaiting') }}</span></div>
-              <div v-else class="chips">
-                <span v-if="r.p.status === 'missing'" class="chip" :title="t('pages.missing_title')">{{ t('pages.no_translation') }}</span>
-                <span v-else-if="r.p.status === 'draft'" class="chip draft"><span class="dot" />{{ t('pages.draft') }}</span>
-                <template v-else>
-                  <span class="chip pub"><span class="dot" />{{ t('pages.status_published') }}</span>
-                  <span v-if="r.p.changed" class="chip draft" :title="t('pages.unpublished_changes')">{{ t('pages.changes', { count: r.p.changes }) }}</span>
-                </template>
-                <span v-if="r.p.awaiting" class="chip warn">{{ t('pages.awaiting') }}</span>
+            </template>
+          </Column>
+          <Column :header="t('pages.col_url')" class="url">
+            <template #body="{ data: r }"><span v-if="r.p.translated" v-tooltip.top="tip(r.p.url)" class="u">{{ r.p.url }}</span><span v-else class="muted">—</span></template>
+          </Column>
+          <Column :header="t('pages.template_label')" class="kind nw">
+            <template #body="{ data: r }">{{ templateName(r.p.template) }}</template>
+          </Column>
+          <Column :header="multi ? t('pages.col_versions') : t('pages.status_label')" :class="{ lcs: multi }" :style="stW">
+            <template #body="{ data: r }"><PageStatus :page="r.p" :to="pageHref(r.p)" :multi="multi" /></template>
+          </Column>
+          <Column :header="t('pages.col_changed')" class="muted nw upd">
+            <template #body="{ data: r }">{{ r.p.translated ? upd(r.p) : '—' }}</template>
+          </Column>
+          <Column class="act">
+            <template #header><span class="sr">{{ t('pages.col_actions') }}</span></template>
+            <template #body="{ data: r }">
+              <Button
+                type="button" variant="text" severity="secondary" rounded size="small" class="row-more" aria-haspopup="menu" :aria-expanded="menuOpen && !!menuRow && menuRow.id === r.p.id"
+                :aria-label="t('pages.row_actions', { title: r.p.title })" @click="openMenu(r.p, $event)"
+              ><template #icon><Icon name="more" /></template></Button>
+            </template>
+          </Column>
+          <template #card="{ data: r }">
+            <div :class="['pc', 'lvl' + Math.min(r.lvl, 2), { mis: !r.p.translated }]" @click="onRow(r.p, $event)">
+              <div class="tr-ttl" :style="{ '--l': r.lvl }">
+                <Button
+                  v-if="r.kids && !filtering && !scoped" type="button" variant="text" severity="secondary" rounded size="small" :class="['twist', { open: isOpen(r.p.id) }]" :aria-expanded="isOpen(r.p.id)"
+                  :aria-label="t(isOpen(r.p.id) ? 'pages.collapse_row' : 'pages.expand_row', { title: r.p.title })" @click="toggle(r.p.id)"
+                ><template #icon><Icon name="chevR" size="s14" /></template></Button>
+                <span v-else class="sp" />
+                <router-link :to="pageHref(r.p)">{{ r.p.title }}</router-link>
+                <span v-if="r.kids && !filtering && !scoped" class="muted kids">{{ r.kids }}</span>
               </div>
-            </td>
-            <td class="muted nw upd ts-sub">{{ r.p.translated ? upd(r.p) : '—' }}</td>
-            <td class="act ts-act"><button type="button" class="btn ghost icon sm" aria-haspopup="menu" :aria-expanded="menuOpen && menuRow && menuRow.id === r.p.id" :aria-label="t('pages.row_actions', { title: r.p.title })" @click="openMenu(r.p, $event)"><Icon name="more" /></button></td>
-          </tr>
-        </tbody>
-      </table>
+              <Button
+                type="button" variant="text" severity="secondary" rounded size="small" class="row-more pc-more" aria-haspopup="menu" :aria-expanded="menuOpen && !!menuRow && menuRow.id === r.p.id"
+                :aria-label="t('pages.row_actions', { title: r.p.title })" @click="openMenu(r.p, $event)"
+              ><template #icon><Icon name="more" /></template></Button>
+              <div v-if="r.p.translated" class="pc-sub u">{{ r.p.url }}</div>
+              <div class="pc-sub">{{ templateName(r.p.template) }}</div>
+              <PageStatus class="pc-st" :page="r.p" :to="pageHref(r.p)" :multi="multi" />
+              <div class="pc-sub">{{ r.p.translated ? upd(r.p) : '—' }}</div>
+            </div>
+          </template>
+        </AdaptiveTable>
 
-      <EmptyState v-else-if="flatT && !narrowed" icon="pages" :title="words.none" :text="t('pages.flat_empty_text', { template: flatT.name })">
-        <button v-if="canAddFlat" class="btn primary" type="button" :disabled="!addChoice || !addChoice.ok" @click="openNew(null, flatT.key)"><Icon name="plus" size="s16" />{{ words.add }}</button>
-      </EmptyState>
-      <EmptyState v-else-if="filtering" icon="search" :title="t('pages.nothing_found')" :text="t('pages.nothing_found_text')">
-        <button class="btn" type="button" @click="resetFilters">{{ t('pages.reset_search') }}</button>
-      </EmptyState>
-      <EmptyState v-else icon="pages" :title="t('pages.empty_title')" :text="canNew ? t('pages.empty_text_can') : t('pages.empty_text_cant')">
-        <button v-if="canNew" class="btn primary" type="button" @click="openNew()"><Icon name="plus" size="s16" />{{ t('pages.new_page') }}</button>
-      </EmptyState>
-    </div>
-
-    <Popover v-model:open="menuOpen" :anchor="menuAnchor" :width="multi ? 320 : 290" align="right">
-      <template v-if="menuRow && m">
-        <button class="mi" type="button" @click="go(menuRow)"><Icon :name="m.miss && m.edit ? 'plus' : m.edit ? 'edit' : 'eye'" size="s16" />{{ m.openLabel }}</button>
-        <button v-if="m.edit" class="mi" type="button" :disabled="m.settingsOff" @click="openSettings(menuRow)"><Icon name="sliders" size="s16" />{{ t('pages.settings_title') }}</button>
-        <button v-if="m.nest" class="mi" type="button" @click="openNew(menuRow.id)"><Icon name="plus" size="s16" />{{ t('pages.add_child') }}</button>
-        <hr v-if="m.publish || m.unpublish">
-        <button v-if="m.publish" class="mi" type="button" @click="publishRow(menuRow)"><Icon name="check" size="s16" />{{ m.publishLabel }}</button>
-        <button v-if="m.unpublish" class="mi" type="button" @click="unpublishRow(menuRow)"><Icon name="eyeOff" size="s16" />{{ m.unpublishLabel }}</button>
-        <hr v-if="m.del">
-        <button v-if="m.removeVersion" class="mi danger" type="button" :disabled="m.removeVersionOff" @click="removeVersionRow(menuRow)"><Icon name="trash" size="s16" />{{ m.removeVersionLabel }}</button>
-        <button v-if="m.del" class="mi danger" type="button" :disabled="m.deleteOff" @click="removeRow(menuRow)"><Icon name="trash" size="s16" />{{ m.deleteLabel }}</button>
-        <p v-if="m.note" class="mi-note">{{ m.note }}</p>
+        <EmptyState v-else-if="flatT && !narrowed" icon="pages" :title="words.none" :text="t('pages.flat_empty_text', { template: flatT.name })">
+          <Button v-if="canAddFlat" type="button" :disabled="!addChoice || !addChoice.ok" :label="words.add" @click="openNew(null, flatT.key)"><template #icon><Icon name="plus" size="s16" /></template></Button>
+        </EmptyState>
+        <EmptyState v-else-if="filtering" icon="search" :title="t('pages.nothing_found')" :text="t('pages.nothing_found_text')">
+          <Button type="button" severity="secondary" variant="outlined" :label="t('pages.reset_search')" @click="resetFilters" />
+        </EmptyState>
+        <EmptyState v-else icon="pages" :title="t('pages.empty_title')" :text="canNew ? t('pages.empty_text_can') : t('pages.empty_text_cant')">
+          <Button v-if="canNew" type="button" :label="t('pages.new_page')" @click="openNew()"><template #icon><Icon name="plus" size="s16" /></template></Button>
+        </EmptyState>
       </template>
-    </Popover>
+    </Card>
+
+    <ActionMenu ref="rowMenu" :model="rowItems" :label="menuRow ? t('pages.row_actions', { title: menuRow.title }) : ''" @show="menuOpen = true" @hide="menuOpen = false" />
 
     <NewPageDialog v-model:open="newOpen" :pages="mainRows" :parent-id="newParent" :template="newTemplate" @created="onCreated" />
     <PageSettingsDialog v-model:open="setOpen" :page="setPage" :pages="allPages" @saved="onSaved" />
@@ -572,41 +659,45 @@ async function toggleListed(p, ev) {
 .page-intro-full { display: none; }
 .page-intro-compact { display: block; font-size: var(--t-sm); line-height: 1.35; }
 .page-h .actions { gap: 8px; }
-.page-h .actions .btn.primary { order: -1; }
+.page-h .actions .act-main { order: -1; }
 @media (min-width: 768px) {
   .page-intro-full { display: block; }
   .page-intro-compact { display: none; }
-  .page-h .actions .btn.primary { order: initial; }
+  .page-h .actions .act-main { order: initial; }
 }
+.act-w { display: inline-flex; }
 .page-h .sub{max-width:74ch}
-.pages-t th,.pages-t td{padding-left:10px;padding-right:10px}
-.pages-t th:first-child,.pages-t td:first-child{padding-left:14px}
-.pages-t th.act,.pages-t td.act{width:1%;padding-left:2px;padding-right:10px;text-align:right}
-.pages-t .u{display:block;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* the card of the screen: the table runs to its edges (the old .sheet had no padding), an error and the placeholder have their own */
+.pg-card :deep(.p-card-body) { padding: 18px 22px; gap: 0; }
+.pg-card :deep(.p-card-content) { padding: 0; }
+.pg-list :deep(.p-card-body) { padding: 0; }
+.pg-retry { margin-top: 14px; }
+.pg-search { flex: 1 1 220px; max-width: 340px; }
+.toolbar .grow { margin-left: auto; color: var(--ink-2); font-size: var(--t-sm); }
+.pages-t :deep(th), .pages-t :deep(td) { padding-left: 10px; padding-right: 10px; }
+.pages-t :deep(th:first-child), .pages-t :deep(td:first-child) { padding-left: 14px; }
+.pages-t :deep(th.act), .pages-t :deep(td.act) { width: 1%; padding-left: 2px; padding-right: 10px; text-align: right; }
+.pages-t :deep(tbody tr) { cursor: pointer; }
+.pages-t :deep(td.nw), .pages-t :deep(td.upd) { white-space: nowrap; }
+.pages-t .u { display: block; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pages-t :deep(td.upd) { font-size: var(--t-sm); }
 /* two language chips sit on one line from 1400 px and take their room: the name keeps about 260 px so a long product name wraps to two lines, not four */
-@media (min-width:1400px){.pages-t th:first-child,.pages-t td:first-child{min-width:260px}}
-.pages-t td.upd{font-size:var(--t-sm)}
+@media (min-width:1400px){ .pages-t :deep(th.col-main), .pages-t :deep(td.col-main) { min-width: 260px; } .pages-t :deep(th.lcs) { min-width: var(--lcw); } }
 .kids{font-size:var(--t-xs);font-variant-numeric:tabular-nums}
-.back{display:inline-flex;align-items:center;gap:4px;margin:0 0 6px -2px;font-size:var(--t-sm);font-weight:600;color:var(--brand-text);text-decoration:none}
-.back:hover{color:var(--brand-text-d);text-decoration:underline;text-underline-offset:.2em}
+.back.p-button { margin: 0 0 6px -2px; padding: 0; min-height: 0; }
 /* the flat list of a template: a thumb and the name, the parent page, a date or the list switch */
-.flat-t th.tg,.flat-t td.tg{width:1%;white-space:nowrap}
-.flat-t .lc-chips{flex-direction:column;flex-wrap:nowrap}
+.flat-t :deep(th.tg), .flat-t :deep(td.tg) { width: 1%; white-space: nowrap; }
+.flat-t :deep(.lc-chips) { flex-direction: column; flex-wrap: nowrap; }
 .ft{display:flex;align-items:center;gap:12px}
 .ft a{font-weight:600;color:var(--ink);text-decoration:none}
 .ft a:hover{color:var(--brand-text);text-decoration:underline;text-underline-offset:.2em}
 .ft .thumb{width:44px;height:44px;object-fit:contain;background:#fff}
 .ft .nophoto{display:grid;place-items:center;color:var(--ink-3);background:var(--hair-2)}
-.flat-t tr.mis .ft a{color:var(--ink-2);font-weight:500}
-.pages-t .act .btn{color:var(--ink-2)}
-.pages-t .act .btn .ic{stroke-width:3}
-.pages-t .act .btn:hover,.pages-t .act .btn[aria-expanded=true]{color:var(--brand-text);background:var(--cy-50)}
-.lc-chips{gap:4px;flex-direction:column;align-items:flex-start}
-@media (min-width:1400px){.lc-chips{flex-direction:row;flex-wrap:wrap}.pages-t th.lcs{min-width:var(--lcw)}}
-.pages-t tr.mis .tr-ttl a{color:var(--ink-2);font-weight:500}
-/* a disabled destructive item looks disabled (the shared .danger colour would keep it red) */
-.pop button.mi.danger[disabled]{color:#7B8A94}
-.pop button.mi.danger[disabled]:hover{background:none}
+.flat-t :deep(tr.mis) .ft a { color: var(--ink-2); font-weight: 500; }
+.pages-t :deep(tr.mis) .tr-ttl a { color: var(--ink-2); font-weight: 500; }
+.row-more.p-button { color: var(--ink-2); }
+.row-more.p-button:hover, .row-more.p-button[aria-expanded=true] { color: var(--brand-text); background: var(--cy-50); }
+.tr-ttl .twist.p-button { width: 28px; min-height: 28px; padding: 0; }
 .pg-arr{padding:14px}
 .pg-note{display:flex;gap:8px;align-items:flex-start;margin:0 0 12px;max-width:78ch;font-size:var(--t-sm);line-height:1.45;color:var(--ink-2)}
 .pg-note .ic{flex:none;margin-top:2px;color:var(--brand-text)}
@@ -615,19 +706,26 @@ async function toggleListed(p, ev) {
 .pg-t:hover{color:var(--brand-text);text-decoration:underline}
 .pg-u{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--t-sm)}
 .pg-k{font-size:var(--t-sm);white-space:nowrap;margin-left:auto}
-.mi-note{padding:6px 10px 5px;font-size:var(--t-xs);line-height:1.4;color:var(--ink-2);max-width:280px}
-/* phone: the rows are cards (t-stack); the indent of a child page is smaller, the twist and the menu are finger-sized */
+/* phone: the rows are cards; the indent of a child page is smaller, the twist and the menu are finger-sized */
+.pc { position: relative; display: flex; flex-direction: column; gap: 3px; padding-right: 44px; min-width: 0; cursor: pointer; }
+.pc-more.p-button { position: absolute; top: -6px; right: -8px; }
+.pc-sub { font-size: var(--t-sm); color: var(--ink-2); overflow-wrap: anywhere; }
+.pc-sub.u { white-space: normal; max-width: none; }
+.pc-l { color: var(--ink-3); }
+.pc-sw { display: flex; align-items: center; gap: 10px; }
+.pc-st { margin-top: 3px; }
+.pc .tr-ttl { padding-left: calc(var(--l, 0) * 14px); gap: 2px; }
+.pc .tr-ttl .twist.p-button { width: 44px; min-height: 44px; margin: -8px 0 -8px -12px; }
+.pc .tr-ttl .sp { width: 32px; }
+.pc .tr-ttl a { font-size: var(--t-base); display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
+.pc .ft a { display: inline-flex; align-items: center; min-height: 44px; }
+.pc.mis .tr-ttl a, .pc.mis .ft a { color: var(--ink-2); font-weight: 500; }
 @media (max-width:767px){
-  .pages-t th,.pages-t td,.pages-t th:first-child,.pages-t td:first-child{padding:0}
-  .pages-t th.act,.pages-t td.act{width:auto}
-  .pages-t .u{max-width:none;white-space:normal;overflow-wrap:anywhere}
-  .tr-ttl{padding-left:calc(var(--l,0)*14px);gap:2px}
-  .tr-ttl .twist{width:44px;height:44px;margin:-8px 0 -8px -12px}
-  .tr-ttl .sp{width:32px}
-  .tr-ttl a{font-size:var(--t-base)}
-  .pages-t td.act .btn{margin:0}
+  .pg-card :deep(.p-card-body) { padding: 14px 12px; }
+  .pg-list :deep(.p-card-body) { padding: 0; }
+  .pg-list :deep(.p-dataview-content), .pg-list :deep(.p-dataview) { border: 0; background: none; padding: 0; }
+  .pg-search { flex: 1 1 100%; max-width: none; }
   .ft .thumb{width:48px;height:48px}
-  .flat-t .lc-chips{flex-direction:row;flex-wrap:wrap}
   .pg-arr{padding:10px}
   .pg-n{flex-wrap:wrap;gap:0 10px}
   .pg-t{white-space:normal}

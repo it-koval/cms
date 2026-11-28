@@ -1,6 +1,8 @@
 <script setup>
 // Sidebar mode «form»: the selected section edited with the schema form («Вид секции» first).
 import { computed, inject, nextTick, ref } from 'vue'
+import Button from 'primevue/button'
+import Message from 'primevue/message'
 import SchemaForm from '@/components/form/SchemaForm.vue'
 import Icon from '@/components/ui/Icon.vue'
 import { formFields } from '@/schema/sections.js'
@@ -35,10 +37,10 @@ defineExpose({ focusField, focusFirst, body })
 
 <template>
   <div id="sbBody" ref="body" class="sb-body">
-    <div v-if="sec && sec.hidden" class="alert warn-a hid-note">
-      <Icon name="eyeOff" size="s16" />
-      <span>{{ t('editor.form_hidden') }} <button v-if="!ed.readOnly" type="button" class="revert" @click="ui.toggleHide(sec.id, true)">{{ t('editor.form_show') }}</button></span>
-    </div>
+    <Message v-if="sec && sec.hidden" class="hid-note" severity="warn" size="small" :pt="{ root: { role: 'status', 'aria-live': 'polite' } }">
+      <template #icon><Icon name="eyeOff" size="s16" /></template>
+      <span>{{ t('editor.form_hidden') }} <Button v-if="!ed.readOnly" type="button" variant="link" size="small" class="hid-show" :label="t('editor.form_show')" @click="ui.toggleHide(sec.id, true)" /></span>
+    </Message>
     <SchemaForm
       v-if="sec" :key="sec.id" ref="form" :schema="fields" :model-value="sec.data" :published="pub" :readonly="ed.readOnly"
       @update:model-value="ed.updateData(sec.id, $event)"
@@ -48,5 +50,5 @@ defineExpose({ focusField, focusFirst, body })
 
 <style scoped>
 .hid-note { margin: 12px 0 4px; }
-.hid-note .revert { color: var(--ink); }
+.hid-show.p-button { color: var(--ink); min-height: 0; padding: 0; vertical-align: baseline; }
 </style>

@@ -164,14 +164,16 @@ A site package adds its script on the server with `Registry::adminAssets(js: [..
 How plugins load:
 
 1. The shell declares a stub `window.ITK = { plugins: [], registerPlugin }` before the main bundle and keeps plugin scripts inactive in `<template id="itk-plugins">`.
-2. The admin panel loads the language and its own code, then builds `window.ITK` (`plugins/registry.js` picks up what the stub collected).
+2. The admin panel loads the language and its own code, then builds `window.ITK` (`plugins/registry.js`, `installPlugins()` is async, picks up what the stub collected). When the page has plugin scripts or the stub has collected registrations, it first loads `plugins/uiKit.js` (the PrimeVue components and our own ones for `ITK.ui`), so `ITK.ui` is ready on the first line of a script. When the page has no plugins, `uiKit.js` is not requested at all, and `ITK.ui` appears only with `ITK.loadUi()`.
 3. It runs the plugin scripts in order (`plugins/scripts.js`), so a plugin can read `ITK.vue` on its first line. `plugins/state.js` stores what plugins registered. The registry is reactive, so a plugin that arrives after the first screen is picked up too.
 
 The first screen waits for plugin scripts. `start.js` builds the app when the admin code and every plugin script have loaded or failed. A script that hangs delays the first screen until the `WAIT` timeout in `plugins/scripts.js` (8000 ms). After that the admin panel starts without it, and a late script still registers. `registerPlugin` works immediately. A broken description is skipped and does not break the admin panel. A plugin whose widget fails to render disappears from the screen, and the rest keeps working.
 
 ### Contract version
 
-`ITK.version` is a semver string (`ITK_VERSION` in `plugins/state.js`). A minor version adds things. A major version changes or removes something a plugin could rely on. A plugin can check the version before it starts: `if (!window.ITK || parseInt(ITK.version) !== 1) return`.
+`ITK.version` is a semver string (`ITK_VERSION` in `plugins/state.js`), **2.0.0** now. A minor version adds things. A major version changes or removes something a plugin could rely on. A plugin can check the version before it starts: `if (!window.ITK || parseInt(ITK.version) !== 2) return`.
+
+Version 2.0.0 is a breaking change: `ITK.ui` now hands out the PrimeVue components, the old `Modal`, `Drawer`, `Popover`, `ConfirmDialog` and the classes `.btn`, `.alert`, `.chip`, `.sheet` are gone. The table old to new is in [`UPGRADE.md`](../../UPGRADE.md#admin-plugin-contract-20), section "Version notes".
 
 `admin/types/itk.d.ts` types the whole contract. The admin package is private and does not end up in a plugin's `node_modules`. Copy the file into the plugin project (for example, to `types/itk.d.ts`) and add it to `include` in `tsconfig.json` or `jsconfig.json`, or add `/// <reference path="../types/itk.d.ts" />` with a relative path. The global `ITK` and `window.ITK` are then typed across the project without an import.
 
@@ -192,7 +194,7 @@ window.ITK.registerPlugin({
   // Custom record card on the record page, right of the form, by collection key. Props: cfg (collection schema), data (draft).
   // Without it the core draws a simple card: image (thumbField), title (titleField), subtitle (subField).
   previews: { tours: TourCard },
-  // Block on the Today screen, below the built-in sections. The component draws its own card (.sheet). Props: locale.
+  // Block on the Today screen, below the built-in sections. The component draws its own card (`ITK.ui.Card`). Props: locale.
   // Blocks appear in registration order. A widget that fails to render is hidden, and the reason stays in the console.
   widgets: { stats: StatsCard },
   // Button in the page editor header, after Preview (in the "⋯" menu on a phone).
@@ -225,19 +227,45 @@ const remove = window.ITK.addRoute({ path: '/reports/:id?', component: ReportPag
 - `ITK.vue`: all of Vue (`import * as Vue`): `h`, `ref`, `reactive`, `computed`, `watch`, `defineComponent`, and everything compiled `.vue` files import (`openBlock`, `createElementBlock`, `createVNode`, `toDisplayString`, `withCtx`, `normalizeClass`, and others). It is the same Vue instance as the admin panel, so reactivity is shared.
 - `ITK.http`: the API client with CSRF (`get`, `post`, `put`, `patch`, `del`, `upload`). Also `ITK.toast` (`show`, `error`), `ITK.confirm({ title, message, confirmLabel, danger })` returning `Promise<boolean>`, and `ITK.addRoute`.
 - `ITK.i18n`: the interface language. It has `t(key, params)`, `locale`, and `add(locale, messages)` for the plugin's own texts, for example `add('en', { 'reports.title': 'Reports' })` and `add('ru', { 'reports.title': 'Отчёты' })`. A plural form is an object `{ one, few, many, other }`. The page reloads when the language changes, so reactivity is not needed. Plugin scripts run after the language and the admin code have loaded, so `ITK` is ready on the plugin's first line. For the same reason, `add` can override an admin key only for `t()` calls made after startup: module constants (menus, schemas) are already computed.
-- `ITK.ui`: ready-made admin components. Their props and events are in the component files in `components/ui/` and `components/form/`.
+- `ITK.ui`: the PrimeVue components, our own building blocks, and a few functions. On the first line of a plugin script it is ready (the page has plugins, so the admin loaded `plugins/uiKit.js` first). Code that runs later, for example a plugin added after the start, takes it with `const ui = await ITK.loadUi()`: it loads the module once and answers the same object every time. If the module fails to load (network error), the admin and the plugin scripts still start, but `ITK.ui` is undefined and the error is logged to the console; calling `ITK.loadUi()` again retries the load. Props and events of PrimeVue components are in the PrimeVue documentation (v4.5.5); those of ours are in the component files in `components/ui/` and `components/form/`.
 
+  <!-- itk-ui:start -->
   | Name | What it is |
   |---|---|
-  | `Modal`, `Drawer`, `Popover` | A centered dialog (`v-model:open`, `title`, `footer` slot), a right side panel, and a menu anchored to a button (`anchor`, `align`). |
-  | `ConfirmDialog` | The dialog that `ITK.confirm()` opens. It is already on the page once. Call `ITK.confirm()` instead of drawing your own. |
-  | `SchemaForm` | A form built from field descriptions (`schema`, `v-model`, `published`, `readonly`), like record and action forms. |
-  | `FieldShell`, `FieldRenderer` | The field wrapper (label, hint, error) and the component picker by `field.t`, including your own types. |
+  | `Button`, `ButtonGroup`, `InputText`, `Textarea`, `Password`, `InputOtp`, `Checkbox`, `RadioButton`, `ToggleSwitch`, `ToggleButton`, `Select`, `MultiSelect`, `Listbox`, `DatePicker`, `SelectButton`, `Slider`, `ColorPicker`, `IconField`, `InputIcon`, `InputGroup`, `InputGroupAddon`, `FileUpload`, `Fluid` | Form controls of PrimeVue, under their PrimeVue names. |
+  | `Message`, `Tag`, `Chip`, `Badge`, `Avatar`, `Skeleton`, `ProgressBar`, `Card`, `Fieldset`, `Divider`, `Toolbar`, `Timeline`, `Accordion`, `AccordionPanel`, `AccordionHeader`, `AccordionContent`, `Tabs`, `TabList`, `Tab`, `TabPanels`, `TabPanel` | Output components of PrimeVue: messages, labels, cards, accordion, tabs. |
+  | `Dialog`, `Drawer`, `Popover`, `Menu` | Overlays of PrimeVue: dialog, side panel, popover, popup menu. |
+  | `DataTable`, `Column`, `DataView`, `Paginator`, `Tree` | Data components of PrimeVue: table, list of cards, paginator, tree. |
+  | `Tooltip` | The tooltip directive of PrimeVue: an object, used as `withDirectives(h(...), [[ITK.ui.Tooltip, text]])`. |
+  | `SchemaForm` | A form built from field descriptions (props: schema, v-model, published, readonly), like record and action forms. |
+  | `FieldShell`, `FieldRenderer` | The field wrapper (label, hint, error, the star of a required field) and the component picker by `field.t`, including your own types. |
   | `TextField`, `TextareaField`, `HeadlineField`, `NumberField`, `ToggleField`, `SelectField`, `ImageField`, `LinkField` | The basic fields. |
-  | `fieldProps`, `fieldEmits` | The props and events a field component accepts. |
-  | `Icon`, `SortableTree`, `KanbanBoard` | An icon by name (`components/ui/icons.js`), the tree, and the board. |
+  | `Icon`, `KanbanBoard`, `SortableTree` | An icon by name (`components/ui/icons.js`), the board, and the tree with drag handles. |
+  | `fieldProps`, `fieldEmits`, `fieldAria`, `fieldPt`, `domId` | The props and events a field component accepts, the aria attributes and the pt object of a field control, and the id of a field. |
+  | `useLayer` | Registers an overlay of the plugin in the layer stack of the admin (Escape, focus back). |
+  <!-- itk-ui:end -->
 
-- The classes from `styles/base.css` are already on the page: `.page` (a screen inside the rail: `max-width` and padding) with `.page-h` (the header: `h1`, `.sub`, `.actions`), `.sheet` (a white card), `.btn` (with `primary`, `ghost`, `danger`, `sm`, `icon`), `.alert` (with `info-a`, `warn-a`, `err-a`), `.chip`, `.muted`, and `.sr` (screen readers only). Use tokens for colors and spacing (`var(--ink)`, `var(--cy)`, `var(--hair)`, and others from `styles/tokens.css`), not literal values: the site theme changes them.
+  The PrimeVue components are the very modules the admin uses (`ITK.ui.Button` is the default export of `primevue/button`), so they draw inside the admin's app with its configuration, theme and messages. The set is exactly what the admin imports: a component that is not in the table is not available. `Toast` and `ConfirmDialog` are not there: they stand on the page once, call `ITK.toast` and `ITK.confirm`. A plugin must not create its own Vue app with `createApp`: it would have no PrimeVue configuration.
+
+- **Icons.** `ITK.ui.Icon` (the props `name` and `size`, names from `components/ui/icons.js`) draws a glyph of PrimeIcons 7 (ten names without a glyph there, such as `bold` and `crop`, stay inline SVG). The classes `pi pi-*` (for example `<i class="pi pi-check">`, or `icon="pi pi-check"` on a `Button`) work in a plugin too.
+- **Layers of overlays.** A lone overlay of a plugin (a `Dialog`, a `Drawer`, a `Popover`) works without `useLayer`: the topmost overlay that is not registered closes itself on Escape. Overlays of a plugin that open one over another register with `ITK.ui.useLayer` and get `closeOnEscape: false`, otherwise one Escape closes both. `useLayer({ close, initial?, restoreFocus? })` returns `{ bind, remember(el) }`: spread `bind` into the component and `close` is called when Escape reaches that layer.
+
+```js
+const { h, ref } = ITK.vue
+const { Drawer, Dialog, Button, useLayer } = ITK.ui
+setup() {
+  const panel = ref(false), ask = ref(false)
+  const outer = useLayer({ close: () => { panel.value = false } })
+  const inner = useLayer({ close: () => { ask.value = false }, restoreFocus: false })
+  return () => [
+    h(Drawer, { visible: panel.value, closeOnEscape: false, blockScroll: true, ...outer.bind, 'onUpdate:visible': (v) => { panel.value = v } }, () => h(Button, { label: 'Ask', onClick: () => { ask.value = true } })),
+    h(Dialog, { visible: ask.value, modal: true, closeOnEscape: false, ...inner.bind, 'onUpdate:visible': (v) => { ask.value = v } }, () => 'Sure?'),
+  ]
+}
+```
+
+- The classes of layout from `styles/base.css` are on the page: `.page` (a screen inside the rail: `max-width` and padding) with `.page-h` (the header: `h1`, `.sub`, `.actions`), `.muted` (second-line text), and `.sr` (screen readers only). Buttons, messages, labels and cards are components now: `Button` (`severity`, `variant="outlined"` or `"text"`, `size="small"`), `Message` (`severity="info"`, `"warn"` or `"error"`), `Tag` or `Chip`, `Card`. The old classes `.btn`, `.alert`, `.chip` and `.sheet` are removed. Use tokens for colors and spacing (`var(--ink)`, `var(--cy)`, `var(--hair)`, and others from `styles/tokens.css`), not literal values: the site theme changes them. The variables `--p-*` of PrimeVue and `--itk-*` are not part of the contract.
+- **CSS of a plugin and layers.** The admin's styles live in the layers `itk-reset, primevue, itk-admin, itk-plugins` (see the section "UI library"). A rule of a plugin outside any layer is stronger than all of them. Global element selectors (`button`, `input`, `h2`) now also hit the PrimeVue components: use your own classes, or put the CSS in `@layer itk-plugins { ... }`.
 
 ### Build a plugin from `.vue` files
 
@@ -260,7 +288,7 @@ export default defineConfig({
 })
 ```
 
-`src/plugin.js` calls `window.ITK.registerPlugin({...})`. Do not bundle Vue into the plugin: a second Vue instance breaks reactivity and `provide` and `inject`.
+`src/plugin.js` calls `window.ITK.registerPlugin({...})`. Do not bundle Vue into the plugin: a second Vue instance breaks reactivity and `provide` and `inject`. The same goes for PrimeVue: **do not** `import` from `primevue/...` in a plugin, take the components from `ITK.ui` (for `.vue` files, `const { Button, Dialog } = ITK.ui` in `setup`, or a local `const` next to the imports). A second copy of PrimeVue has no configuration, no theme and no layers, and the overlays of two copies do not know each other.
 
 The `template:` option does not work without a build. The admin panel ships Vue without the template compiler, so `{ template: '<b>x</b>' }` renders nothing. The admin panel logs a warning in the console, in development and in production, and does not register such a component. Write a `render()` function with `h()` from `ITK.vue`, or build `.vue` files as shown above.
 
@@ -313,6 +341,18 @@ In this mode the page does not get `window.ITK_ADMIN` from the server, so `api/h
 - The page preview is a placeholder, because the site templates normally render it.
 - The mock is not part of `npm run build`: the branch in `main.js` is removed when the variable is not set.
 - The handler is plain code with tests (`mock/handler.test.js`). A new screen that needs a response is added to `handler.js` and `fixtures.js`.
+
+## UI library
+
+PrimeVue 4.5.5 (MIT). The PrimeVue v4 repository receives security fixes only (https://github.com/primefaces/primevue: no longer under active development and receives security fixes only). This is an accepted decision: v5 is under a commercial license, which does not fit an MIT package. Updates inside 4.x only after a check of the build and the tests.
+
+- **One install.** `src/primevue/install.js` (`installPrimeVue(app)`) is called for both mount points in `src/start.js` (the app and the compulsory 2FA enrolment screen) and by the test helper `src/test/mountWithPrimeVue.js`. It sets the preset (`preset.js`), the messages (`locale.js`), `ToastService`, `ConfirmationService` and the `tooltip` directive. There is no other way to install it.
+- **Imports.** Only explicit `import Button from 'primevue/button'` in the file that uses the component. No import from `'primevue'`, no global registration, no auto-import, no Tailwind. ESLint (`vue/no-undef-components`) catches a forgotten import.
+- **Theme.** `ItkPreset` is Aura on the CSS variables of the site theme (`styles/tokens.css`, set by the server in `<style id="itk-theme">`): colors and radii are `var(--name)`, so a saved theme restyles PrimeVue without a reload. A component token is changed in `preset.js`, not in CSS; point rules for `.p-*` are in `styles/prime.css`.
+- **CSS layers.** `itk-reset, primevue, itk-admin, itk-plugins` (`styles/layers.css`, imported first in `main.js`). PrimeVue puts its styles into `primevue`; the admin's own global styles are in `itk-admin`, the look of native fields in `itk-reset`. CSS of a plugin outside any layer is stronger than all of them.
+- **Icons.** `components/ui/Icon.vue` draws a PrimeIcons glyph (`<i class="pi pi-…">`) from the table `components/ui/icons.js` (our name to a class); a few names without an analog stay SVG. A plugin may use `Icon` or the `pi pi-*` classes directly.
+- **Messages.** PrimeVue gets `primelocale` of the interface language with our texts on top (`i18n/<language>/primevue.json`); the interface language is chosen once, at start.
+- **Size.** `make admin-size` compares the first screen with `admin/build/bundle-baseline.json` (+100 KiB gzip JS and +30 KiB gzip CSS at most). The runtime of PrimeVue is its own chunk `primevue`; the messages travel in `i18n-<language>`; only the woff2 file of the PrimeIcons font is built.
 
 ## Tools
 

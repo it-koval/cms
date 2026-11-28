@@ -1,3 +1,4 @@
+@layer itk-admin{
 /* Page editor chrome (top bar, stage, the preview frame, sidebar: structure / library / form, full preview). Desktop only. */
 /* ---------- editor: the page is the editor ---------- */
 body.ed-mode{overflow:hidden}
@@ -12,17 +13,9 @@ body.ed-mode{overflow:hidden}
 .pg-sw{display:inline-flex;align-items:center;gap:6px;min-width:0;max-width:300px;height:36px;padding:0 8px 0 10px;border:0;border-radius:var(--r);background:none;font-size:var(--t-md);font-weight:650;letter-spacing:-.01em;color:var(--ink)}
 .pg-sw b{font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pg-sw:hover,.pg-sw[aria-expanded=true]{background:var(--hair-2)}
-.pop.pg-pop{width:310px;max-height:min(62vh,440px);overflow-y:auto}
-.pop button.mi.cur{font-weight:650;color:var(--brand-text)}
-.pop button.mi .sub{color:var(--ink-3);font-size:var(--t-xs);margin-left:auto;white-space:nowrap}
-.hist{display:inline-flex;gap:2px}
-.ibtn{width:34px;height:34px;display:inline-grid;place-items:center;border:0;border-radius:var(--r);background:none;color:var(--ink);flex:none;position:relative}
-.ibtn:hover{background:var(--hair-2)}
-.ibtn[disabled]{color:var(--ink-3);opacity:.4;cursor:default;background:none}
 .save-st{font-size:var(--t-xs);color:var(--ink-3);min-width:78px;white-space:nowrap}
 .save-st[data-s=busy]{color:var(--brand-text)}
 .dev-sw button{display:inline-flex;align-items:center;gap:6px;width:auto;padding:0 12px;height:28px;font-size:var(--t-sm);font-weight:560}
-.btn.primary .cnt{box-shadow:0 0 0 1.5px #fff}
 .ed-conflict{flex:none;padding:8px max(16px,env(safe-area-inset-right)) 8px max(16px,env(safe-area-inset-left));background:var(--sheet);border-bottom:1px solid var(--hair)}
 .ed-main{flex:1;min-height:0;display:flex;position:relative}
 .stage-col{flex:1;min-width:0;display:flex;flex-direction:column;min-height:0}
@@ -32,16 +25,12 @@ body.ed-mode{overflow:hidden}
 .ed-hint{width:min(100%,1280px);margin:0 auto 12px;font-size:var(--t-sm);color:var(--ink-2)}
 #editor[data-sb=form] .ed-hint{display:none}
 /* sidebar: ONE place on the left with three modes (structure, section library, section form) */
-.sidebar{position:absolute;left:0;top:0;bottom:0;width:var(--sb-w,400px);max-width:100%;background:var(--sheet);border-right:1px solid var(--hair);z-index:40;display:flex;flex-direction:column;min-height:0;animation:pin 220ms var(--ease)}
-.sidebar[hidden]{display:none}
 .sb-open{position:absolute;left:12px;top:12px;z-index:30}
 #editor[data-sb=off] .ed-hint-row .ed-hint{padding-left:160px}
 /* the sidebar on the whole screen: long texts get room; the preview stays mounted behind, so it isn't reloaded */
-#editor[data-full] .sidebar{width:100%;border-right:0}
 #editor[data-full] .stage-col{visibility:hidden}
 #editor[data-full] .tcard{max-width:400px}
-#editor[data-full] .sb-h,#editor[data-full] .sidebar .sb-body{padding-left:max(22px,calc((100% - 860px)/2));padding-right:max(22px,calc((100% - 860px)/2))}
-@keyframes pin{from{transform:translateX(-14px);opacity:0}}
+#editor[data-full] .sb-h{padding-left:max(22px,calc((100% - 860px)/2));padding-right:max(22px,calc((100% - 860px)/2))}
 @keyframes swap{from{opacity:0;transform:translateX(-8px)}}
 .sb-main{flex:1;min-height:0;display:flex;flex-direction:column}
 .sb-main.in{animation:swap 200ms var(--ease)}
@@ -59,7 +48,6 @@ body.ed-mode{overflow:hidden}
 .sb-t p{font-size:var(--t-sm);color:var(--ink-2);margin-top:3px;line-height:1.4}
 .sb-t p.cl{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .sb-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:6px 16px 28px}
-.sidebar[data-mode=form] .sb-body{padding:6px 22px 90px}
 .sb-body .field+.field{margin-top:0}
 .sb-help{margin:10px 2px 0;font-size:var(--t-sm);color:var(--ink-2);line-height:1.4;max-width:62ch}
 .lib-tabs{display:flex;gap:6px;padding:10px 16px;overflow-x:auto;border-bottom:1px solid var(--hair-2);flex:none}
@@ -88,7 +76,7 @@ body.ed-mode{overflow:hidden}
 .ol-row.dragging{opacity:.4}
 .ol-row.over{border-color:var(--cy);border-style:dashed}
 .ol-row.hid .ol-th svg{opacity:.35;filter:grayscale(1)}
-.ol-go{display:flex;align-items:center;gap:10px;flex:1;min-width:0;background:none;border:0;text-align:left;padding:2px;border-radius:4px;cursor:grab}
+.ol-go{display:flex;align-items:center;gap:10px;flex:1;min-width:0;background:none;border:0;text-align:left;padding:2px;border-radius:4px;cursor:pointer}
 .ol-th{position:relative;width:56px;height:42px;border-radius:3px;overflow:hidden;flex:none;border:1px solid var(--hair);display:block}
 .ol-th.chg::after{content:"";position:absolute;right:0;top:0;width:10px;height:10px;border-top:2.5px solid var(--mag);border-right:2.5px solid var(--mag)}
 .ol-th svg{width:100%;height:100%;display:block}
@@ -99,8 +87,6 @@ body.ed-mode{overflow:hidden}
 .ol-m{color:var(--accent-text-d);font-weight:620;display:inline-flex;align-items:center;gap:4px}
 .ol-e{color:var(--red);font-weight:620;display:inline-flex;align-items:center;gap:4px}
 .ol-e i{width:7px;height:7px;border-radius:50%;background:var(--red)}
-.ol-mv{display:flex;flex-direction:column;gap:2px;flex:none}
-.ol-mv .btn.icon.sm{width:28px;height:24px}
 .ol-add{margin:14px 14px 0;width:calc(100% - 28px);border-style:dashed;border-color:var(--ctl);box-shadow:none;background:transparent;color:var(--brand-text)}
 .ol-add:hover{background:#fff;border-color:var(--cy)}
 .ol-leg{margin:16px 14px 0;font-size:var(--t-xs);color:var(--ink-2);display:flex;flex-direction:column;gap:6px}
@@ -110,20 +96,18 @@ body.ed-mode{overflow:hidden}
 .imgf .ph{width:96px;height:96px;border-radius:var(--r);overflow:hidden;border:1px solid var(--hair);background:var(--hair-2);flex:none}
 .imgf .ph img{width:100%;height:100%;object-fit:cover;display:block}
 .imgf .meta{display:flex;flex-direction:column;gap:6px;min-width:0;flex:1}
-.imgf .btns{display:flex;gap:6px;flex-wrap:wrap}
+.imgf .btns{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.imgf .btns .p-select{width:auto;min-width:9em}
 .imgf label.s{font-size:var(--t-xs);color:var(--ink-2);font-weight:560;margin-bottom:-2px}
 .linkf{display:flex;flex-direction:column;gap:6px}
 .linkf{container-type:inline-size}
-.linkf .row select:first-child{flex:0 1 auto;width:auto;min-width:10.5em;max-width:46%}
+.linkf .row>.linkf-kind{flex:0 1 auto;width:auto;min-width:10.5em;max-width:46%}
 .linkf .row>:nth-child(2){flex:1 1 0;min-width:0;width:auto}
-@container (max-width:400px){.linkf .row{flex-direction:column;align-items:stretch}.linkf .row select:first-child{max-width:none;width:100%}.linkf .row>:nth-child(2){width:100%;flex:none}}
+@container (max-width:400px){.linkf .row{flex-direction:column;align-items:stretch}.linkf .row>.linkf-kind{max-width:none;width:100%}.linkf .row>:nth-child(2){width:100%;flex:none}}
 .rep{display:flex;flex-direction:column;gap:6px}
 .rep-i{border:1px solid var(--hair);border-radius:var(--r);background:#fff;transition:border-color var(--dur),box-shadow var(--dur)}
 .rep-i.dragging{opacity:.4}
 .rep-h{display:flex;align-items:center;gap:8px;padding:5px 6px 5px 4px;min-height:48px}
-.rep-h .grip{cursor:grab;color:var(--ink-3);display:grid;place-items:center;width:20px;height:32px;border-radius:4px;background:none;border:0;padding:0}
-.rep-h .grip:hover{background:var(--hair-2);color:var(--ink)}
-.rep-h .grip:active{cursor:grabbing}
 .rep-h .t{width:38px;height:38px;border-radius:4px;object-fit:cover;background:var(--hair-2);flex:none;border:1px solid var(--hair)}
 .rep-h .tx{flex:1;min-width:0;text-align:left;background:none;border:0;padding:3px 4px;border-radius:4px}
 .rep-h .tx:hover{background:var(--sheet-2)}
@@ -139,21 +123,15 @@ body.ed-mode{overflow:hidden}
 .schema-form>.fsec:first-child,.rep-b>.fsec:first-child{margin-top:8px}
 .frow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:12px;align-items:start}
 .frow>*{min-width:0}
-.photo-strip{display:flex;gap:6px;flex-wrap:wrap}
-.photo-strip .ps{position:relative;width:56px;height:56px}
-.photo-strip img{width:56px;height:56px;border-radius:4px;object-fit:cover;border:1px solid var(--hair)}
-.photo-strip .ps button{position:absolute;right:-5px;top:-5px;width:18px;height:18px;border-radius:50%;border:1px solid var(--hair);background:#fff;display:grid;place-items:center;padding:0;color:var(--ink-2)}
-.photo-strip .ps button:hover{color:var(--red);border-color:var(--red)}
-.photo-strip .addp{width:56px;height:56px;border:1px dashed var(--ctl);border-radius:4px;background:#fff;display:grid;place-items:center;color:var(--brand-text)}
-.photo-strip .addp:hover{border-color:var(--cy);background:var(--cy-50)}
 .ro{padding:10px 12px;background:var(--sheet-2);border:1px dashed var(--hair);border-radius:var(--r);font-size:var(--t-sm);color:var(--ink-2);display:flex;gap:8px;align-items:flex-start;margin-top:6px}
 .chg-b{display:grid;grid-template-columns:14px 1fr;gap:8px;width:100%;padding:7px 14px;border:0;background:none;text-align:left;font-size:var(--t-sm);line-height:1.35;color:var(--ink)}
 .chg-b:hover,.chg-b:focus-visible{background:var(--cy-50)}
 .chg-b[disabled]{cursor:default}.chg-b[disabled]:hover{background:none}
 /* a field of the sidebar form that was just focused from the page */
 .field.hl,.field.is-changed.hl{background:var(--cy-100)}
-@media (width >= 900px){
-  #editor:not([data-sb=off]) .stage{padding-left:calc(36px + var(--sb-w,400px))}
+/* the preview leaves room for the open sidebar from 768 px (a Drawer without a mask: it does not cover the page); [data-sb] outweighs the tablet rule of responsive.css */
+@media (width >= 768px){
+  #editor[data-sb]:not([data-sb=off]) .stage{padding-left:calc(36px + var(--sb-w,400px))}
 }
 /* ---------- the page preview: an iframe of /admin/preview/{id} (the server renders the draft with the site's own templates) ---------- */
 .stage.has-frame{display:flex;flex-direction:column;overflow:hidden;padding-bottom:20px}
@@ -168,7 +146,7 @@ body.ed-mode{overflow:hidden}
 .pv-wrap.busy::after{content:"";position:absolute;left:0;right:0;top:0;height:2px;background:var(--cy);animation:pvbar 1s var(--ease) infinite alternate}
 @keyframes pvbar{from{transform:scaleX(.1);transform-origin:left}to{transform:scaleX(1);transform-origin:left}}
 /* full preview overlay: the same iframe, full screen (the width of the frame is set in FullPreview.vue) */
-.fp{position:fixed;inset:0;z-index:250;background:#C9D1D6;display:flex;flex-direction:column;animation:fin var(--dur) var(--ease)}
 .fp-bar{display:flex;align-items:center;gap:12px;padding:10px 18px;background:var(--sheet);border-bottom:1px solid var(--hair)}
 .fp-bar b{font-weight:650}
 .fp-st{flex:1;min-height:0;padding:24px;display:flex;justify-content:center}
+}

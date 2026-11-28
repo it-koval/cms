@@ -3,12 +3,26 @@
 // Validation: address format, same address, a second redirect from the same old address, loops.
 // LANGUAGE: ONE list for all languages (full addresses, an English one starts with /en/). On a site with 2+ languages every row carries a language tag
 // and the list can be narrowed to one language (a select, like the other list filters); the page picker of the form lists the pages of every language.
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { api } from '@/api/index.js'
+import Button from 'primevue/button'
+import Card from 'primevue/card'
+import Column from 'primevue/column'
+import Dialog from 'primevue/dialog'
+import IconField from 'primevue/iconfield'
+import InputIcon from 'primevue/inputicon'
+import InputText from 'primevue/inputtext'
+import Message from 'primevue/message'
+import Select from 'primevue/select'
+import Tag from 'primevue/tag'
 import Icon from '@/components/ui/Icon.vue'
-import Modal from '@/components/ui/Modal.vue'
+import AdaptiveTable from '@/components/ui/AdaptiveTable.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
-import Skeleton from '@/components/ui/Skeleton.vue'
+import { useLayer } from '@/components/ui/overlayStack.js'
+import { tip } from '@/primevue/tip.js'
+import { fieldPt } from '@/components/form/fieldProps.js'
+import PanelError from './PanelError.vue'
+import PanelLoading from './PanelLoading.vue'
 import { useToast } from '@/components/ui/useToast.js'
 import { useConfirm } from '@/components/ui/useConfirm.js'
 import { usePageOptions } from '@/components/form/usePageOptions.js'
@@ -58,6 +72,14 @@ const shown = computed(() => {
   return needle ? byLang.value.filter((r) => `${r.from} ${r.to}`.toLowerCase().includes(needle)) : byLang.value
 })
 const resetFilters = () => { q.value = ''; lang.value = '' }
+const canEdit = computed(() => can('set:redirects', 'edit'))
+// the language filter: «all» is the value '' (the #value slot reads our model, Select shows no label for '')
+const langOptions = computed(() => [{ code: '', name: t('integrations.all_languages') }, ...app.languages.list])
+const langLabel = computed(() => (langOptions.value.find((l) => l.code === lang.value) || langOptions.value[0]).name)
+const pickLang = (v) => { if (String(v ?? '') !== lang.value) lang.value = String(v ?? '') } // Select announces the same option again as a change
+const codeOptions = REDIRECT_CODES.map((c) => ({ value: String(c[0]), label: c[1] }))
+const pickCode = (v) => { if (v != null && v !== dlg.code) dlg.code = v }
+const rowClick = (event) => { if (canEdit.value) openEdit(event.data) }
 const codeLabel = (c) => (REDIRECT_CODES.find((x) => x[0] === Number(c)) || [c, c])[1]
 
 function normalize(v) { return String(v || '').trim() }
@@ -100,10 +122,19 @@ function openEdit(r) {
   submitted.value = false
   serverError.value = ''
 }
-function pickPage(e) {
-  if (e.target.value) { dlg.to = e.target.value; touched.to = true }
-  e.target.value = ''
+// «Страница сайта»: a one-shot picker. The choice is put in a local model first, then the address takes it, and on the NEXT tick the model is cleared, so choosing the same page again is announced again
+const pagePick = ref(null)
+const pageFlat = computed(() => pages.value.map((p) => ({ value: p.value, label: `${p.label} — ${p.value}` })))
+const pageGrouped = computed(() => pageGroups.value.map((g) => ({ name: g.name, pages: g.pages.map((p) => ({ value: p.value, label: `${p.label} — ${p.value}` })) })))
+async function pickPage(value) {
+  if (value == null || value === '') return
+  pagePick.value = value
+  dlg.to = value
+  touched.to = true
+  await nextTick()
+  pagePick.value = null
 }
+const layer = useLayer({ close: () => { dlg.open = false }, initial: '#rd-from', restoreFocus: false })
 
 async function save() {
   submitted.value = true
@@ -142,110 +173,177 @@ async function remove(r) {
     toast.error(e.message || t('integrations.delete_failed'))
   }
 }
+const clickRow = () => 'click' // the row opens on a click: the pointer shows it
 </script>
-
 <template>
-  <section class="sheet rd">
-    <div class="rd-intro">
-      <h2>{{ t('integrations.rd_title') }}</h2>
-      <p class="d">{{ t('integrations.rd_intro') }}</p>
-    </div>
-    <div class="toolbar">
-      <div class="search">
-        <label class="sr" for="rd-q">{{ t('integrations.rd_search_label') }}</label>
-        <Icon name="search" size="s16" />
-        <input id="rd-q" v-model="q" type="search" :placeholder="t('integrations.rd_search_ph')" autocomplete="off">
+  <Card class="st-card rd" role="region" aria-labelledby="rd-h">
+    <template #content>
+      <div class="rd-intro">
+        <h2 id="rd-h">{{ t('integrations.rd_title') }}</h2>
+        <p class="d">{{ t('integrations.rd_intro') }}</p>
       </div>
-      <select v-if="multi" v-model="lang" :aria-label="t('integrations.language')">
-        <option value="">{{ t('integrations.all_languages') }}</option>
-        <option v-for="l in app.languages.list" :key="l.code" :value="l.code">{{ l.name }}</option>
-      </select>
-      <span class="grow num">{{ t('integrations.rd_count', { count: byLang.length }) }}</span>
-      <button type="button" class="btn primary" @click="openNew"><Icon name="plus" size="s16" />{{ t('integrations.btn_add') }}</button>
-    </div>
+      <div class="st-tools">
+        <IconField class="st-search">
+          <InputIcon><Icon name="search" size="s16" /></InputIcon>
+          <label class="sr" for="rd-q">{{ t('integrations.rd_search_label') }}</label>
+          <InputText id="rd-q" v-model="q" type="search" :placeholder="t('integrations.rd_search_ph')" autocomplete="off" fluid />
+        </IconField>
+        <Select
+          v-if="multi" class="st-filter" :model-value="lang" :options="langOptions" option-label="name" option-value="code" :aria-label="t('integrations.language')" append-to="body"
+          @update:model-value="pickLang"
+        >
+          <template #value>{{ langLabel }}</template>
+        </Select>
+        <span class="grow num st-count">{{ t('integrations.rd_count', { count: byLang.length }) }}</span>
+        <Button v-if="canEdit" type="button" :label="t('integrations.btn_add')" @click="openNew">
+          <template #icon="slot"><Icon :class="slot.class" name="plus" size="s16" /></template>
+        </Button>
+      </div>
 
-    <div v-if="loading" class="rd-pad"><Skeleton :rows="4" /></div>
-    <div v-else-if="loadError" class="rd-pad"><div class="alert err-a"><Icon name="alert" size="s16" /><span>{{ loadError }}</span><button type="button" class="btn sm" @click="load">{{ t('integrations.btn_retry') }}</button></div></div>
-    <table v-else-if="shown.length" class="t t-stack" :aria-label="t('integrations.rd_table_aria')">
-      <thead><tr><th v-if="multi" class="rd-lg">{{ t('integrations.language') }}</th><th>{{ t('integrations.rd_col_old') }}</th><th>{{ t('integrations.rd_col_new') }}</th><th>{{ t('integrations.rd_col_type') }}</th><th>{{ t('integrations.rd_col_added') }}</th><th><span class="sr">{{ t('integrations.actions') }}</span></th></tr></thead>
-      <tbody>
-        <tr v-for="r in shown" :key="r.id" class="click" @click="openEdit(r)">
-          <td v-if="multi" class="nw ts-sub"><span class="chip">{{ tag(r.locale) }}</span></td>
-          <td class="rd-url ts-main">{{ r.from }}</td>
-          <td class="rd-url ts-line"><Icon name="chevR" size="s14" class="rd-arrow" />{{ r.to }}</td>
-          <td class="nw ts-sub"><span class="chip" :title="codeLabel(r.code)">{{ t(Number(r.code) === 301 ? 'integrations.rd_chip_permanent' : 'integrations.rd_chip_temporary', { code: r.code }) }}</span></td>
-          <td class="nw num muted ts-sub" :data-label="t('integrations.rd_col_added')">{{ fmtD(r.createdAt) }}</td>
-          <td class="nw rd-acts ts-acts" @click.stop>
-            <button type="button" class="btn ghost icon sm" :aria-label="t('integrations.seo_edit_aria', { path: r.from })" :title="t('integrations.btn_edit')" @click="openEdit(r)"><Icon name="edit" size="s14" /></button>
-            <button v-if="can('set:redirects', 'delete')" type="button" class="btn ghost icon sm" :aria-label="t('integrations.seo_delete_aria', { path: r.from })" :title="t('integrations.btn_delete')" @click="remove(r)"><Icon name="trash" size="s14" /></button>
-          </td>
-        </tr>
-      </tbody>
-    </table>
-    <EmptyState v-else-if="rows.length" icon="search" :title="lang && !q.trim() ? t('integrations.rd_none_lang_title') : t('integrations.rd_no_match_title')" :text="lang && !q.trim() ? t('integrations.rd_none_lang_text') : t('integrations.search_check_text')">
-      <button type="button" class="btn" @click="resetFilters">{{ lang ? t('integrations.rd_show_all') : t('integrations.btn_reset_search') }}</button>
-    </EmptyState>
-    <EmptyState v-else icon="swap" :title="t('integrations.rd_empty_title')" :text="t('integrations.rd_empty_text')">
-      <button type="button" class="btn primary" @click="openNew"><Icon name="plus" size="s16" />{{ t('integrations.rd_add_btn') }}</button>
-    </EmptyState>
-  </section>
+      <PanelLoading v-if="loading" :rows="4" />
+      <div v-else-if="loadError" class="rd-pad"><PanelError :text="loadError" :retry-label="t('integrations.btn_retry')" @retry="load" /></div>
+      <AdaptiveTable v-else-if="shown.length" :value="shown" data-key="id" :row-class="clickRow" size="small" :table-props="{ 'aria-label': t('integrations.rd_table_aria') }" @row-click="rowClick">
+        <Column v-if="multi" :header="t('integrations.language')" class="nw rd-lg">
+          <template #body="{ data: r }"><Tag severity="secondary" :value="tag(r.locale)" /></template>
+        </Column>
+        <Column :header="t('integrations.rd_col_old')" class="rd-url">
+          <template #body="{ data: r }">{{ r.from }}</template>
+        </Column>
+        <Column :header="t('integrations.rd_col_new')" class="rd-url">
+          <template #body="{ data: r }"><Icon name="chevR" size="s14" class="rd-arrow" />{{ r.to }}</template>
+        </Column>
+        <Column :header="t('integrations.rd_col_type')" class="nw">
+          <template #body="{ data: r }"><Tag v-tooltip.top="tip(codeLabel(r.code))" severity="secondary" :value="t(Number(r.code) === 301 ? 'integrations.rd_chip_permanent' : 'integrations.rd_chip_temporary', { code: r.code })" /></template>
+        </Column>
+        <Column :header="t('integrations.rd_col_added')" class="nw num muted">
+          <template #body="{ data: r }">{{ fmtD(r.createdAt) }}</template>
+        </Column>
+        <Column class="nw rd-acts">
+          <template #header><span class="sr">{{ t('integrations.actions') }}</span></template>
+          <template #body="{ data: r }">
+            <span class="rd-btns" @click.stop>
+              <Button v-if="canEdit" v-tooltip.bottom="tip(t('integrations.btn_edit'))" type="button" variant="text" severity="secondary" size="small" :aria-label="t('integrations.seo_edit_aria', { path: r.from })" @click="openEdit(r)">
+                <template #icon="slot"><Icon :class="slot.class" name="edit" size="s14" /></template>
+              </Button>
+              <Button v-if="can('set:redirects', 'delete')" v-tooltip.bottom="tip(t('integrations.btn_delete'))" type="button" variant="text" severity="secondary" size="small" :aria-label="t('integrations.seo_delete_aria', { path: r.from })" @click="remove(r)">
+                <template #icon="slot"><Icon :class="slot.class" name="trash" size="s14" /></template>
+              </Button>
+            </span>
+          </template>
+        </Column>
+        <template #card="{ data: r }">
+          <div class="rd-card click" @click="rowClick({ data: r })">
+            <div class="rd-card-top">
+              <span class="rd-card-tags">
+                <Tag v-if="multi" severity="secondary" :value="tag(r.locale)" />
+                <Tag severity="secondary" :value="t(Number(r.code) === 301 ? 'integrations.rd_chip_permanent' : 'integrations.rd_chip_temporary', { code: r.code })" />
+              </span>
+              <span class="rd-btns" @click.stop>
+                <Button v-if="canEdit" type="button" variant="text" severity="secondary" size="small" :aria-label="t('integrations.seo_edit_aria', { path: r.from })" @click="openEdit(r)">
+                  <template #icon="slot"><Icon :class="slot.class" name="edit" size="s14" /></template>
+                </Button>
+                <Button v-if="can('set:redirects', 'delete')" type="button" variant="text" severity="secondary" size="small" :aria-label="t('integrations.seo_delete_aria', { path: r.from })" @click="remove(r)">
+                  <template #icon="slot"><Icon :class="slot.class" name="trash" size="s14" /></template>
+                </Button>
+              </span>
+            </div>
+            <div class="rd-url">{{ r.from }}</div>
+            <div class="rd-url"><Icon name="chevR" size="s14" class="rd-arrow" />{{ r.to }}</div>
+            <div class="muted num rd-card-d">{{ t('integrations.rd_col_added') }}: {{ fmtD(r.createdAt) }}</div>
+          </div>
+        </template>
+      </AdaptiveTable>
+      <EmptyState v-else-if="rows.length" icon="search" :title="lang && !q.trim() ? t('integrations.rd_none_lang_title') : t('integrations.rd_no_match_title')" :text="lang && !q.trim() ? t('integrations.rd_none_lang_text') : t('integrations.search_check_text')">
+        <Button type="button" variant="outlined" severity="secondary" :label="lang ? t('integrations.rd_show_all') : t('integrations.btn_reset_search')" @click="resetFilters" />
+      </EmptyState>
+      <EmptyState v-else icon="swap" :title="t('integrations.rd_empty_title')" :text="t('integrations.rd_empty_text')">
+        <Button v-if="canEdit" type="button" :label="t('integrations.rd_add_btn')" @click="openNew">
+          <template #icon="slot"><Icon :class="slot.class" name="plus" size="s16" /></template>
+        </Button>
+      </EmptyState>
+    </template>
+  </Card>
 
-  <Modal v-model:open="dlg.open" :title="dlg.id ? t('integrations.rd_modal_edit') : t('integrations.rd_modal_new')" :width="560" initial-focus="#rd-from">
+  <Dialog
+    :visible="dlg.open" modal dismissable-mask :header="dlg.id ? t('integrations.rd_modal_edit') : t('integrations.rd_modal_new')" :style="{ width: '560px' }"
+    :close-on-escape="false" v-bind="layer.bind" @update:visible="(v) => !v && (dlg.open = false)"
+  >
     <form id="rd-form" class="rd-form" novalidate @submit.prevent="save">
       <div :class="['field', { 'is-error': !!showErr('from') }]">
         <div class="lbl"><label for="rd-from">{{ t('integrations.rd_col_old') }}</label></div>
-        <input id="rd-from" v-model="dlg.from" type="text" placeholder="/old-page" autocomplete="off" maxlength="120" aria-describedby="rd-from-h" :aria-invalid="showErr('from') ? 'true' : undefined" @blur="touched.from = true">
+        <InputText id="rd-from" v-model="dlg.from" type="text" placeholder="/old-page" autocomplete="off" maxlength="120" fluid aria-describedby="rd-from-h" :invalid="!!showErr('from')" :aria-invalid="showErr('from') ? 'true' : undefined" @blur="touched.from = true" />
         <div id="rd-from-h" class="help">{{ t('integrations.rd_from_help') }}<template v-if="multi"> {{ t('integrations.rd_from_prefix_note', { prefixes }) }}</template></div>
-        <div v-if="showErr('from')" class="err" role="alert"><Icon name="alert" size="s16" /><span>{{ showErr('from') }}</span></div>
+        <div v-if="showErr('from')" class="err"><Message severity="error" variant="simple" size="small"><template #icon><Icon name="alert" size="s16" /></template>{{ showErr('from') }}</Message></div>
       </div>
       <div :class="['field', { 'is-error': !!showErr('to') }]">
         <div class="lbl"><label for="rd-to">{{ t('integrations.rd_col_new') }}</label></div>
-        <input id="rd-to" v-model="dlg.to" type="text" placeholder="/new-page" autocomplete="off" maxlength="160" :aria-invalid="showErr('to') ? 'true' : undefined" @blur="touched.to = true">
-        <div class="row rd-pick">
-          <label class="muted rd-pick-l" for="rd-page">{{ t('integrations.rd_pick_label') }}</label>
-          <select id="rd-page" @change="pickPage">
-            <option value="">{{ t('integrations.rd_pick_option') }}</option>
-            <template v-if="multi">
-              <optgroup v-for="g in pageGroups" :key="g.code" :label="g.name">
-                <option v-for="p in g.pages" :key="p.value" :value="p.value">{{ p.label }} — {{ p.value }}</option>
-              </optgroup>
-            </template>
-            <template v-else>
-              <option v-for="p in pages" :key="p.value" :value="p.value">{{ p.label }} — {{ p.value }}</option>
-            </template>
-          </select>
+        <InputText id="rd-to" v-model="dlg.to" type="text" placeholder="/new-page" autocomplete="off" maxlength="160" fluid :invalid="!!showErr('to')" :aria-invalid="showErr('to') ? 'true' : undefined" @blur="touched.to = true" />
+        <div class="rd-pick">
+          <label id="rd-page_l" class="muted rd-pick-l" for="rd-page">{{ t('integrations.rd_pick_label') }}</label>
+          <Select
+            v-if="multi" label-id="rd-page" aria-labelledby="rd-page_l" :model-value="pagePick" :options="pageGrouped" option-label="label" option-value="value" option-group-label="name" option-group-children="pages"
+            :placeholder="t('integrations.rd_pick_option')" filter append-to="body" scroll-height="50vh" class="rd-pick-s" @update:model-value="pickPage"
+          />
+          <Select
+            v-else label-id="rd-page" aria-labelledby="rd-page_l" :model-value="pagePick" :options="pageFlat" option-label="label" option-value="value"
+            :placeholder="t('integrations.rd_pick_option')" filter append-to="body" scroll-height="50vh" class="rd-pick-s" @update:model-value="pickPage"
+          />
         </div>
-        <div v-if="showErr('to')" class="err" role="alert"><Icon name="alert" size="s16" /><span>{{ showErr('to') }}</span></div>
+        <div v-if="showErr('to')" class="err"><Message severity="error" variant="simple" size="small"><template #icon><Icon name="alert" size="s16" /></template>{{ showErr('to') }}</Message></div>
       </div>
       <div class="field">
-        <div class="lbl"><label for="rd-code">{{ t('integrations.rd_col_type') }}</label></div>
-        <select id="rd-code" v-model="dlg.code">
-          <option v-for="c in REDIRECT_CODES" :key="c[0]" :value="String(c[0])">{{ c[1] }}</option>
-        </select>
-        <div class="help">{{ t('integrations.rd_code_help') }}</div>
+        <div class="lbl"><label id="rd-code_l" for="rd-code">{{ t('integrations.rd_col_type') }}</label></div>
+        <Select
+          label-id="rd-code" aria-labelledby="rd-code_l" :model-value="dlg.code" :options="codeOptions" option-label="label" option-value="value" append-to="body" fluid
+          :pt="fieldPt('select', 'rd-code', true, '')" @update:model-value="pickCode"
+        />
+        <div id="rd-code_h" class="help">{{ t('integrations.rd_code_help') }}</div>
       </div>
-      <div v-if="serverError" class="alert err-a" role="alert"><Icon name="alert" size="s16" /><span>{{ serverError }}</span></div>
+      <Message v-if="serverError" severity="error" :closable="false">
+        <template #icon><Icon name="alert" size="s16" /></template>
+        {{ serverError }}
+      </Message>
     </form>
     <template #footer>
-      <button type="button" class="btn" @click="dlg.open = false">{{ t('integrations.btn_cancel') }}</button>
-      <button type="submit" form="rd-form" :class="['btn', 'primary', { loading: saving }]">{{ t('integrations.btn_save') }}</button>
+      <Button type="button" variant="outlined" severity="secondary" :label="t('integrations.btn_cancel')" @click="dlg.open = false" />
+      <Button type="submit" form="rd-form" :loading="saving" :label="t('integrations.btn_save')" />
     </template>
-  </Modal>
+  </Dialog>
 </template>
 
 <style scoped>
 .rd{margin-bottom:16px}
+.rd :deep(.p-card-body){padding:0}
 .rd-intro{padding:20px 22px 12px}
-.rd-intro h2{font-size:var(--t-md);font-weight:650;margin-bottom:2px}
-.rd-intro .d{color:var(--ink-2);font-size:var(--t-sm);max-width:64ch}
+.rd-intro h2{font-size:var(--t-md);font-weight:650;margin:0 0 2px}
+.rd-intro .d{color:var(--ink-2);font-size:var(--t-sm);max-width:64ch;margin:0}
 .rd-pad{padding:14px}
+.st-tools{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:0 22px 12px}
+.st-search{flex:1 1 220px;min-width:0;max-width:340px}
+.st-filter{flex:0 1 200px;min-width:0}
+.st-count{margin-left:auto;font-size:var(--t-sm);color:var(--ink-2)}
+.rd :deep(.p-datatable){padding:0 12px 8px}
+.rd :deep(tr.click){cursor:pointer}
 .rd-lg{width:64px}
 .rd-url{font-variant-numeric:tabular-nums;word-break:break-all}
 .rd-arrow{color:var(--ink-3);margin-right:6px;vertical-align:-2px}
 .rd-acts{text-align:right}
+.rd-btns{display:inline-flex;gap:2px}
+.rd-card{display:flex;flex-direction:column;gap:4px;cursor:pointer}
+.rd-card-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.rd-card-tags{display:inline-flex;gap:6px}
+.rd-card-d{font-size:var(--t-sm)}
 .rd-form{display:flex;flex-direction:column}
 .rd-form .field{margin:0 -12px}
-.rd-pick{margin-top:2px}
+.rd-pick{margin-top:2px;display:flex;align-items:center;gap:8px}
 .rd-pick-l{font-size:var(--t-sm);white-space:nowrap}
-.rd-pick select{flex:1;min-width:0}
+.rd-pick-s{flex:1;min-width:0}
+@media (max-width:767px){
+  .rd-intro{padding:12px 12px 8px}
+  .st-tools{padding:0 12px 10px}
+  .st-search,.st-filter{flex:1 1 100%;max-width:none}
+  .st-count{margin-left:0;flex:1}
+  .rd :deep(.p-dataview){padding:0 12px 12px}
+  .rd-pick{flex-direction:column;align-items:stretch}
+}
 </style>

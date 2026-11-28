@@ -1,0 +1,7 @@
+@layer itk-reset, primevue, itk-admin, itk-plugins;
+/* The order of the CSS layers of the admin (SPEC 3.3), lowest first. This statement must be the first one of the CSS the shell loads (main.js imports this file first):
+   the order of layers is the order of their first mention. PrimeVue gets the same order in cssLayer.order (src/primevue/install.js), layers.test.js checks both.
+   itk-reset    the reset of elements and the look of NATIVE form fields (reset.css): below PrimeVue, so <input class="p-inputtext"> takes the look of PrimeVue
+   primevue     the styles PrimeVue injects at run time
+   itk-admin    the rest of the admin's global styles (base.css, views.css, editor.css, responsive.css, richtext.css, readOnly.css, prime.css): above PrimeVue, no !important needed
+   itk-plugins  the CSS of a site's plugins, if it chooses to be in a layer (a plugin's CSS outside any layer is stronger than all of them) */

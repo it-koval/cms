@@ -1,42 +1,39 @@
 <script setup>
 // The address input of «Настройки страницы». The main language edits the whole address; every other language has its prefix fixed in front of the input:
 //   [ /en ][ /about-us          ]      v-model = the part after the prefix ('/about-us', '/' for the language's home page)
-// Put it inside <FieldShell for-id="…">; `describedby` is optional.
-//   <PageUrlInput id="ps-url" v-model="slug" prefix="/en" :disabled="…" :invalid="…" @blur="…" @input="…" />
-import { computed } from 'vue'
+// Put it inside <FieldShell for-id="…">. An aria-describedby of the caller is kept and the id of the prefix is added to it (the prefix is read as a part of the field);
+// every other attribute goes to the input, not to the frame.
+//   <PageUrlInput id="ps-url" v-model="slug" prefix="/en" prefix-tip="…" :disabled="…" :invalid="…" @blur="…" @input="…" />
+import { computed, useAttrs } from 'vue'
+import InputGroup from 'primevue/inputgroup'
+import InputGroupAddon from 'primevue/inputgroupaddon'
+import InputText from 'primevue/inputtext'
+import { tip } from '@/primevue/tip.js'
+import { vp } from '@/utils/viewport.js'
 
+defineOptions({ inheritAttrs: false })
 const props = defineProps({
   modelValue: { type: String, default: '' },
   id: { type: String, required: true },
   prefix: { type: String, default: '' },
+  prefixTip: { type: String, default: '' }, // the hint of the prefix (a tooltip, not on a touch screen)
   disabled: { type: Boolean, default: false },
   invalid: { type: Boolean, default: false },
   placeholder: { type: String, default: '' },
 })
 const emit = defineEmits(['update:modelValue', 'blur', 'input'])
+const attrs = useAttrs()
 const pid = computed(() => props.id + '-pre')
+const describedby = computed(() => [attrs['aria-describedby'], props.prefix ? pid.value : ''].filter(Boolean).join(' ') || undefined)
+const prefixTooltip = computed(() => ({ ...tip(props.prefixTip), disabled: !props.prefixTip || vp.touch }))
 </script>
 
 <template>
-  <div :class="['uf', { pre: !!prefix, off: disabled, bad: invalid }]">
-    <span v-if="prefix" :id="pid" class="uf-p">{{ prefix }}</span>
-    <input
-      :id="id" :value="modelValue" type="text" autocomplete="off" spellcheck="false" :disabled="disabled" :placeholder="placeholder"
-      :aria-invalid="invalid ? 'true' : undefined" :aria-describedby="prefix ? pid : undefined"
-      @input="emit('update:modelValue', $event.target.value); emit('input', $event)" @blur="emit('blur', $event)"
-    >
-  </div>
+  <InputGroup :class="{ 'is-invalid': invalid }">
+    <InputGroupAddon v-if="prefix" :id="pid" v-tooltip.bottom="prefixTooltip" class="uf-p">{{ prefix }}</InputGroupAddon>
+    <InputText
+      v-bind="$attrs" :id="id" :model-value="modelValue" :disabled="disabled" :invalid="invalid" :placeholder="placeholder" spellcheck="false" autocomplete="off"
+      :aria-describedby="describedby" @update:model-value="emit('update:modelValue', $event)" @input="emit('input', $event)" @blur="emit('blur', $event)"
+    />
+  </InputGroup>
 </template>
-
-<style scoped>
-.uf { display: flex; align-items: stretch; width: 100%; }
-.uf-p {
-  display: inline-flex; align-items: center; flex: none; height: 36px; padding: 0 9px 0 11px;
-  border: 1px solid var(--ctl); border-right: 0; border-radius: var(--r) 0 0 var(--r);
-  background: var(--hair-2); color: var(--ink-2); font-weight: 600; font-variant-numeric: tabular-nums;
-}
-.uf.pre input { border-top-left-radius: 0; border-bottom-left-radius: 0; min-width: 0; }
-.uf.pre input:focus { position: relative; z-index: 1; }
-.uf.off .uf-p { border-color: var(--hair); color: #6E7D87; }
-.uf.bad .uf-p { border-color: var(--red); }
-</style>

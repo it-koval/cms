@@ -15,9 +15,11 @@
 // exposes focusField(path) — opens the repeater items on the way, scrolls to the field, washes it cyan for a second and focuses its control.
 //   e.g. form.focusField('points.2.title')  — used by the page editor when the client clicks text on the canvas
 import { computed, nextTick, provide, reactive, ref } from 'vue'
+import Fluid from 'primevue/fluid'
 import '@/components/ui/readOnly.css'
 import FieldRenderer from './fields/FieldRenderer.vue'
 import FieldLayout from './FieldLayout.vue'
+import { focusTargetOf } from './focusTarget.js'
 import { shownFields } from '@/utils/layout.js'
 import { useToast } from '@/components/ui/useToast.js'
 import { getPath, setIn, clone } from '@/utils/objects.js'
@@ -60,7 +62,6 @@ function revert(f) {
   toast.show(t('forms.reverted'))
 }
 
-const FOCUSABLE = 'input:not([type=checkbox]):not([type=file]),textarea,select,[contenteditable="true"],[data-focus-target],input[type=checkbox],button'
 async function focusField(path) {
   // open the repeater items on the way: "points.2.title" -> open item 2 of "points"
   let fields = props.schema
@@ -85,13 +86,13 @@ async function focusField(path) {
   }
   await nextTick()
   await nextTick()
-  const el = root.value && root.value.querySelector(`[data-field-path="${CSS.escape(path)}"]`)
+  const el = root.value && root.value.$el.querySelector(`[data-field-path="${CSS.escape(path)}"]`)
   if (!el) return false
   el.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
   el.classList.add('hl')
   setTimeout(() => el.classList.remove('hl'), 1200)
-  // a rich-text field: the editor itself (its toolbar buttons come first in the DOM); else the first control that is not in the label row (that row holds the «Отменить изменение» button)
-  const target = el.querySelector('.rt [contenteditable="true"]') || [...el.querySelectorAll(FOCUSABLE)].find((x) => !x.closest('.lbl') || x.closest('label.sw'))
+  // a rich-text field: the editor itself (its toolbar buttons come first in the DOM); else the control the field marked with data-focus-target (focusTarget.js)
+  const target = focusTargetOf(el)
   if (target) target.focus({ preventScroll: true })
   return true
 }
@@ -105,7 +106,7 @@ const SchemaForm_seq = { n: 0 }
 </script>
 
 <template>
-  <div ref="root" :class="['schema-form', { 'ro-zone': readonly }]" :inert="readonly">
+  <Fluid ref="root" :class="['schema-form', { 'ro-zone': readonly }]" :inert="readonly">
     <FieldLayout :items="rows" :field-of="(r) => r.f">
       <template #default="{ item: r }">
         <div :class="{ 'ro-zone': r.f.ro }" :inert="r.f.ro || undefined">
@@ -116,5 +117,5 @@ const SchemaForm_seq = { n: 0 }
         </div>
       </template>
     </FieldLayout>
-  </div>
+  </Fluid>
 </template>

@@ -5,8 +5,23 @@
 import { computed, onMounted, ref } from 'vue'
 import { api } from '@/api/index.js'
 import { can } from '@/stores/app.js'
+import Accordion from 'primevue/accordion'
+import AccordionContent from 'primevue/accordioncontent'
+import AccordionHeader from 'primevue/accordionheader'
+import AccordionPanel from 'primevue/accordionpanel'
+import Button from 'primevue/button'
+import Card from 'primevue/card'
+import Column from 'primevue/column'
+import InputGroup from 'primevue/inputgroup'
+import InputText from 'primevue/inputtext'
+import Message from 'primevue/message'
+import Tag from 'primevue/tag'
 import Icon from '@/components/ui/Icon.vue'
-import Skeleton from '@/components/ui/Skeleton.vue'
+import AdaptiveTable from '@/components/ui/AdaptiveTable.vue'
+import PanelError from './PanelError.vue'
+import PanelLoading from './PanelLoading.vue'
+import { STATUS_PT } from './messagePt.js'
+import { useClipboard } from './useClipboard.js'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import ReadOnlyNote from '@/components/ui/ReadOnlyNote.vue'
 import { useToast } from '@/components/ui/useToast.js'
@@ -78,7 +93,7 @@ async function revoke(token) {
 
 const scopeLabel = computed(() => Object.fromEntries((state.value ? state.value.scopes : []).map((s) => [s.key, s.label])))
 const stateText = { active: t('integrations.mcp_state_active'), expired: t('integrations.mcp_state_expired'), revoked: t('integrations.mcp_state_revoked') }
-const stateChip = { active: 'pub', expired: 'warn', revoked: 'fail' }
+const stateSeverity = { active: 'success', expired: 'warn', revoked: 'danger' }
 
 const url = computed(() => (state.value ? state.value.endpoint : ''))
 const KEY = t('integrations.mcp_key_placeholder')
@@ -116,9 +131,8 @@ const examples = computed(() => [
   },
 ])
 
-async function copy(text, done) {
-  try { await navigator.clipboard.writeText(text); toast.show(done) } catch (e) { toast.error(t('integrations.mcp_copy_failed')) }
-}
+const clipboard = useClipboard()
+const copy = (text, done) => clipboard.copy(text, done, t('integrations.mcp_copy_failed'))
 
 const groups = computed(() => {
   const tools = state.value ? state.value.tools : []
@@ -131,85 +145,131 @@ const groups = computed(() => {
 })
 const active = computed(() => (state.value ? state.value.tokens.filter((x) => x.state === 'active').length : 0))
 </script>
-
 <template>
   <div class="mcp">
     <ReadOnlyNote v-if="!loading && !loadError && !canEdit" :text="t('integrations.mcp_readonly')" />
-    <div v-if="loading" class="sheet set-sec"><Skeleton :rows="5" /></div>
-    <div v-else-if="loadError" class="alert err-a"><Icon name="alert" size="s16" /><span>{{ loadError }}</span><button type="button" class="btn sm" @click="load">{{ t('integrations.btn_retry') }}</button></div>
+    <PanelLoading v-if="loading" :rows="5" />
+    <PanelError v-else-if="loadError" :text="loadError" :retry-label="t('integrations.btn_retry')" @retry="load" />
     <template v-else>
-      <section class="sheet set-sec" aria-labelledby="mcp-h">
-        <h2 id="mcp-h">{{ t('integrations.mcp_title') }} <span :class="['chip', state.enabled ? 'pub' : '']">{{ state.enabled ? t('integrations.mcp_on') : t('integrations.mcp_off') }}</span></h2>
-        <p class="d">{{ t('integrations.mcp_intro') }}</p>
-        <div :class="['mcp-row', { 'ro-zone': !canEdit }]" :inert="!canEdit || undefined">
-          <button v-if="!state.enabled" type="button" :class="['btn', 'primary', { loading: busy === 'switch' }]" @click="turn(true)">{{ t('integrations.mcp_btn_on') }}</button>
-          <button v-else type="button" :class="['btn', { loading: busy === 'switch' }]" @click="turn(false)">{{ t('integrations.mcp_btn_off') }}</button>
-          <span class="muted">{{ state.enabled ? t('integrations.mcp_active_keys', { count: active }) : t('integrations.mcp_off_note') }}</span>
-        </div>
-        <div class="alert warn-a mcp-warn"><Icon name="alert" size="s16" /><span>{{ t('integrations.mcp_warn') }}</span></div>
-      </section>
+      <Card class="st-card" role="region" aria-labelledby="mcp-h">
+        <template #title><h2 id="mcp-h">{{ t('integrations.mcp_title') }} <Tag :severity="state.enabled ? 'success' : 'secondary'" :value="state.enabled ? t('integrations.mcp_on') : t('integrations.mcp_off')" /></h2></template>
+        <template #subtitle>{{ t('integrations.mcp_intro') }}</template>
+        <template #content>
+          <div :class="['mcp-row', { 'ro-zone': !canEdit }]" :inert="!canEdit || undefined">
+            <template v-if="canEdit">
+              <Button v-if="!state.enabled" type="button" :loading="busy === 'switch'" :label="t('integrations.mcp_btn_on')" @click="turn(true)" />
+              <Button v-else type="button" variant="outlined" severity="secondary" :loading="busy === 'switch'" :label="t('integrations.mcp_btn_off')" @click="turn(false)" />
+            </template>
+            <span class="muted">{{ state.enabled ? t('integrations.mcp_active_keys', { count: active }) : t('integrations.mcp_off_note') }}</span>
+          </div>
+          <Message class="mcp-warn" severity="warn" :closable="false" :pt="STATUS_PT">
+            <template #icon><Icon name="alert" size="s16" /></template>
+            {{ t('integrations.mcp_warn') }}
+          </Message>
+        </template>
+      </Card>
 
-      <section class="sheet set-sec" aria-labelledby="mcp-c">
-        <h2 id="mcp-c">{{ t('integrations.mcp_connect_title') }}</h2>
-        <p class="d">{{ connectIntro[0] }}<code>{{ KEY }}</code>{{ connectIntro[1] }}</p>
-        <div class="mcp-url">
-          <label class="sr" for="mcp-url">{{ t('integrations.mcp_url_label') }}</label>
-          <input id="mcp-url" type="text" readonly :value="url" spellcheck="false" @focus="$event.target.select()">
-          <button type="button" class="btn sm" @click="copy(url, t('integrations.mcp_url_copied'))"><Icon name="copy" size="s14" />{{ t('integrations.btn_copy') }}</button>
-        </div>
-        <div v-for="ex in examples" :key="ex.id" class="mcp-ex">
-          <div class="mcp-ex-h"><b>{{ ex.title }}</b><button type="button" class="btn sm" @click="copy(ex.text, t('integrations.mcp_copied'))"><Icon name="copy" size="s14" />{{ t('integrations.btn_copy') }}</button></div>
-          <p class="muted">{{ ex.note }}</p>
-          <pre class="mcp-code" tabindex="0"><code>{{ ex.text }}</code></pre>
-        </div>
-        <p v-if="state.toolsError" class="mcp-tools-error" role="alert">{{ t('integrations.mcp_tools_broken', { error: state.toolsError }) }}</p>
-        <details v-if="groups.length" class="mcp-tools">
-          <summary>{{ t('integrations.mcp_tools_summary', { count: state.tools.length }) }}</summary>
-          <dl>
-            <template v-for="g in groups" :key="g.key"><dt>{{ g.title }}</dt><dd>{{ g.names.join(', ') }}</dd></template>
-          </dl>
-        </details>
-      </section>
+      <Card class="st-card" role="region" aria-labelledby="mcp-c">
+        <template #title><h2 id="mcp-c">{{ t('integrations.mcp_connect_title') }}</h2></template>
+        <template #subtitle>{{ connectIntro[0] }}<code>{{ KEY }}</code>{{ connectIntro[1] }}</template>
+        <template #content>
+          <div class="mcp-url">
+            <label class="sr" for="mcp-url">{{ t('integrations.mcp_url_label') }}</label>
+            <InputGroup>
+              <InputText id="mcp-url" type="text" readonly :model-value="url" spellcheck="false" @focus="$event.target.select()" />
+              <Button type="button" variant="outlined" severity="secondary" :label="t('integrations.btn_copy')" @click="copy(url, t('integrations.mcp_url_copied'))">
+                <template #icon="slot"><Icon :class="slot.class" name="copy" size="s14" /></template>
+              </Button>
+            </InputGroup>
+          </div>
+          <div v-for="ex in examples" :key="ex.id" class="mcp-ex">
+            <div class="mcp-ex-h">
+              <b>{{ ex.title }}</b>
+              <Button type="button" size="small" variant="outlined" severity="secondary" :label="t('integrations.btn_copy')" @click="copy(ex.text, t('integrations.mcp_copied'))">
+                <template #icon="slot"><Icon :class="slot.class" name="copy" size="s14" /></template>
+              </Button>
+            </div>
+            <p class="muted">{{ ex.note }}</p>
+            <pre class="mcp-code" tabindex="0"><code>{{ ex.text }}</code></pre>
+          </div>
+          <Message v-if="state.toolsError" class="mcp-tools-error" severity="error" size="small" :closable="false">{{ t('integrations.mcp_tools_broken', { error: state.toolsError }) }}</Message>
+          <Accordion v-if="groups.length" class="mcp-tools" value="">
+            <AccordionPanel value="tools">
+              <AccordionHeader>{{ t('integrations.mcp_tools_summary', { count: state.tools.length }) }}</AccordionHeader>
+              <AccordionContent>
+                <dl>
+                  <template v-for="g in groups" :key="g.key"><dt>{{ g.title }}</dt><dd>{{ g.names.join(', ') }}</dd></template>
+                </dl>
+              </AccordionContent>
+            </AccordionPanel>
+          </Accordion>
+        </template>
+      </Card>
 
-      <section class="sheet set-sec" aria-labelledby="mcp-k">
-        <h2 id="mcp-k">{{ t('integrations.mcp_keys_title') }}</h2>
-        <p class="d">{{ t('integrations.mcp_keys_intro') }}</p>
-        <div v-if="!state.tokens.length" class="mcp-empty"><EmptyState icon="key" :title="t('integrations.mcp_empty_title')" :text="t('integrations.mcp_empty_text')" /></div>
-        <div v-else class="mcp-tbl">
-          <table class="t t-stack" :aria-label="t('integrations.mcp_table_aria')">
-            <thead><tr><th>{{ t('integrations.mcp_col_key') }}</th><th>{{ t('integrations.mcp_col_owner') }}</th><th>{{ t('integrations.mcp_col_scopes') }}</th><th>{{ t('integrations.mcp_col_last') }}</th><th>{{ t('integrations.mcp_col_expires') }}</th><th /></tr></thead>
-            <tbody>
-              <tr v-for="tok in state.tokens" :key="tok.id">
-                <td class="ts-main"><b>{{ tok.name }}</b> <span class="muted num">…{{ tok.hint }}</span><br><span :class="['chip', stateChip[tok.state]]">{{ stateText[tok.state] }}</span></td>
-                <td class="ts-sub" :data-label="t('integrations.mcp_col_owner')">{{ tok.owner.name || tok.owner.email }}<template v-if="tok.owner.blocked"> <span class="chip fail">{{ t('integrations.mcp_blocked') }}</span></template></td>
-                <td class="ts-line" :data-label="t('integrations.mcp_col_scopes')">{{ tok.scopes.map((s) => scopeLabel[s] || s).join(', ') }}</td>
-                <td class="nw num ts-sub" :data-label="t('integrations.mcp_col_last')">{{ tok.lastUsedAt ? fmtDT(tok.lastUsedAt) : t('integrations.mcp_never_used') }}</td>
-                <td class="nw num ts-sub" :data-label="t('integrations.mcp_col_expires')">{{ tok.expiresAt ? fmtD(tok.expiresAt) : t('integrations.mcp_no_expiry') }}</td>
-                <td class="nw ts-acts"><button v-if="canEdit && tok.state === 'active'" type="button" :class="['btn sm', { loading: busy === tok.id }]" @click="revoke(tok)">{{ t('integrations.mcp_revoke_btn') }}</button></td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
+      <Card class="st-card" role="region" aria-labelledby="mcp-k">
+        <template #title><h2 id="mcp-k">{{ t('integrations.mcp_keys_title') }}</h2></template>
+        <template #subtitle>{{ t('integrations.mcp_keys_intro') }}</template>
+        <template #content>
+          <div v-if="!state.tokens.length" class="mcp-empty"><EmptyState icon="key" :title="t('integrations.mcp_empty_title')" :text="t('integrations.mcp_empty_text')" /></div>
+          <AdaptiveTable v-else class="mcp-tbl" :value="state.tokens" data-key="id" size="small" :table-props="{ 'aria-label': t('integrations.mcp_table_aria') }">
+            <Column :header="t('integrations.mcp_col_key')">
+              <template #body="{ data: tok }"><b>{{ tok.name }}</b> <span class="muted num">…{{ tok.hint }}</span><br><Tag :severity="stateSeverity[tok.state]" :value="stateText[tok.state]" /></template>
+            </Column>
+            <Column :header="t('integrations.mcp_col_owner')">
+              <template #body="{ data: tok }">{{ tok.owner.name || tok.owner.email }}<template v-if="tok.owner.blocked"> <Tag severity="danger" :value="t('integrations.mcp_blocked')" /></template></template>
+            </Column>
+            <Column :header="t('integrations.mcp_col_scopes')">
+              <template #body="{ data: tok }">{{ tok.scopes.map((s) => scopeLabel[s] || s).join(', ') }}</template>
+            </Column>
+            <Column :header="t('integrations.mcp_col_last')" class="nw num">
+              <template #body="{ data: tok }">{{ tok.lastUsedAt ? fmtDT(tok.lastUsedAt) : t('integrations.mcp_never_used') }}</template>
+            </Column>
+            <Column :header="t('integrations.mcp_col_expires')" class="nw num">
+              <template #body="{ data: tok }">{{ tok.expiresAt ? fmtD(tok.expiresAt) : t('integrations.mcp_no_expiry') }}</template>
+            </Column>
+            <Column class="nw">
+              <template #body="{ data: tok }">
+                <Button v-if="canEdit && tok.state === 'active'" type="button" size="small" variant="outlined" severity="secondary" :loading="busy === tok.id" :label="t('integrations.mcp_revoke_btn')" @click="revoke(tok)" />
+              </template>
+            </Column>
+            <template #card="{ data: tok }">
+              <div class="mcp-card">
+                <div class="mcp-card-top">
+                  <span><b>{{ tok.name }}</b> <span class="muted num">…{{ tok.hint }}</span></span>
+                  <Tag :severity="stateSeverity[tok.state]" :value="stateText[tok.state]" />
+                </div>
+                <div class="mcp-card-sub">{{ tok.owner.name || tok.owner.email }}<template v-if="tok.owner.blocked"> <Tag severity="danger" :value="t('integrations.mcp_blocked')" /></template></div>
+                <div class="mcp-card-sub">{{ tok.scopes.map((s) => scopeLabel[s] || s).join(', ') }}</div>
+                <div class="mcp-card-sub num">{{ t('integrations.mcp_col_last') }}: {{ tok.lastUsedAt ? fmtDT(tok.lastUsedAt) : t('integrations.mcp_never_used') }} · {{ t('integrations.mcp_col_expires') }}: {{ tok.expiresAt ? fmtD(tok.expiresAt) : t('integrations.mcp_no_expiry') }}</div>
+                <Button v-if="canEdit && tok.state === 'active'" type="button" size="small" variant="outlined" severity="secondary" :loading="busy === tok.id" :label="t('integrations.mcp_revoke_btn')" @click="revoke(tok)" />
+              </div>
+            </template>
+          </AdaptiveTable>
+        </template>
+      </Card>
     </template>
   </div>
 </template>
 
 <style scoped>
 .mcp-row{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin:6px 0 12px}
-.mcp-warn{margin:0 0 14px}
-.mcp-url{display:flex;align-items:center;gap:10px;margin:4px 0 14px}
-.mcp-url input{flex:1;min-width:0;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:var(--t-sm)}
+.mcp-warn{margin:0 0 6px}
+.mcp-url{margin:4px 0 14px}
+.mcp-url :deep(.p-inputtext){flex:1;min-width:0;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:var(--t-sm)}
 .mcp-ex{padding:10px 0 4px;border-top:1px solid var(--hair-2)}
 .mcp-ex-h{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .mcp-ex p{margin:4px 0 8px;font-size:var(--t-sm);max-width:70ch}
 .mcp-code{margin:0 0 10px;padding:10px 12px;background:var(--hair-2);border-radius:var(--r);overflow:auto;font:var(--t-xs)/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre}
-.mcp-tools-error{margin:6px 0 10px;font-size:var(--t-sm);color:var(--red);word-break:break-word}
+.mcp-tools-error{margin:6px 0 10px;word-break:break-word}
 .mcp-tools{margin:6px 0 10px;font-size:var(--t-sm)}
-.mcp-tools summary{cursor:pointer;font-weight:600;color:var(--brand-text)}
 .mcp-tools dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 14px;margin:8px 0 0}
 .mcp-tools dt{font-weight:600}
 .mcp-tools dd{margin:0;color:var(--ink-2);word-break:break-word}
-.mcp-tbl{overflow:auto;margin:0 -22px;padding:0 22px 8px}
-.mcp-empty{margin:0 -22px}
+.mcp-tbl{margin-bottom:8px}
+.mcp-empty{margin:0 -12px}
+.mcp-card{display:flex;flex-direction:column;gap:4px;align-items:flex-start}
+.mcp-card-top{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%}
+.mcp-card-sub{font-size:var(--t-sm);color:var(--ink-2)}
+.mcp-card :deep(.p-button){margin-top:6px}
+@media (max-width:767px){.mcp-tools dl{grid-template-columns:1fr}}
 </style>

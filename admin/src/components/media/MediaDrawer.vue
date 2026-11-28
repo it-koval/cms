@@ -3,7 +3,15 @@
 import { computed, ref, toRef, watch } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import { useMediaAlt } from './useMediaAlt.js'
-import Drawer from '@/components/ui/Drawer.vue'
+import Button from 'primevue/button'
+import Drawer from 'primevue/drawer'
+import InputGroup from 'primevue/inputgroup'
+import InputText from 'primevue/inputtext'
+import Message from 'primevue/message'
+import Select from 'primevue/select'
+import Tag from 'primevue/tag'
+import { RouterLink } from 'vue-router'
+import { useLayer } from '@/components/ui/overlayStack.js'
 import Icon from '@/components/ui/Icon.vue'
 import { PREVIEW, thumbUrl } from '@/utils/media.js'
 import { api } from '@/api/index.js'
@@ -44,6 +52,7 @@ const downloadHref = computed(() => (props.item && props.item.src) || '')
 const used = computed(() => props.usage || [])
 const editor = ref(false)
 const folderId = ref('')
+const NBSP = String.fromCharCode(160) // an empty Select label keeps the height of a line
 const framesText = computed(() => {
   const it = props.item
   if (!it || isPdf.value) return ''
@@ -70,11 +79,14 @@ const folderOptions = computed(() => {
   return out
 })
 
+// the list of the card: «Без папки» has the value '' (Select of PrimeVue shows no label for '', the #value slot reads our model: SPEC 13.6 П4)
+const folderChoices = computed(() => [{ id: '', label: t('forms.no_folder') }, ...folderOptions.value])
+const folderShown = computed(() => folderChoices.value.find((o) => o.id === folderId.value)?.label)
 watch(() => props.item && props.item.id, () => { editor.value = false })
 watch(() => props.item && props.item.folderId, (v) => { folderId.value = v || '' }, { immediate: true })
 
 async function saveFolder() {
-  if (!props.item || (props.item.folderId || '') === folderId.value) return
+  if (!props.item || (props.item.folderId || '') === (folderId.value ?? '')) return
   try {
     emit('changed', await api.media.update(props.item.id, { folderId: folderId.value || null }))
     toast.show(folderId.value ? t('forms.drawer_moved') : t('forms.drawer_unfiled'))
@@ -91,6 +103,8 @@ async function close() {
   emit('close')
   return true
 }
+// Escape closes the topmost layer only (SPEC 7.1): the card, or the confirmation / the editor above it. The Drawer never closes itself: the card closes by `close()` after the alt is saved.
+const layer = useLayer({ close })
 // Vue Router awaits the same decision for a usage link and Back. Modified links keep their native behaviour.
 onBeforeRouteLeave(close)
 
@@ -122,11 +136,14 @@ async function remove() {
 </script>
 
 <template>
-  <Drawer :open="open" :title="isPdf ? t('forms.drawer_document') : t('forms.photo')" :width="460" @update:open="(v) => !v && close()">
+  <Drawer
+    :visible="open" v-bind="layer.bind" class="md-drawer" position="right" :header="isPdf ? t('forms.drawer_document') : t('forms.photo')" modal dismissable :close-on-escape="false" :block-scroll="true"
+    :style="{ width: '460px' }" @update:visible="(v) => !v && close()"
+  >
     <template v-if="item">
       <div class="md-pre">
-        <span v-if="isPdf" class="md-pdf"><Icon name="doc" size="s20" />PDF</span>
-        <img v-else :src="thumbUrl(item.src, PREVIEW)" :alt="item.alt || item.name">
+        <Tag v-if="isPdf" class="md-pdf" severity="danger" value="PDF" size="large"><template #icon><Icon name="doc" size="s20" /></template></Tag>
+        <img v-else class="md-img" :src="thumbUrl(item.src, PREVIEW)" :alt="item.alt || item.name">
       </div>
 
       <div>
@@ -136,57 +153,76 @@ async function remove() {
 
       <div v-if="!isPdf" class="field md-alt">
         <div class="lbl"><label for="md-alt">{{ t('forms.alt_label') }}</label></div>
-        <div class="row">
-          <input id="md-alt" v-model="alt" type="text" maxlength="140" :readonly="!canEdit" :placeholder="canEdit ? t('forms.alt_placeholder') : t('forms.drawer_alt_none')" autocomplete="off" aria-describedby="md-alt-h" @keydown.enter.prevent="saveAlt">
-          <button v-if="canEdit" type="button" class="btn" :disabled="!altDirty || saving" @click="saveAlt"><Icon name="save" size="s16" />{{ t('forms.save') }}</button>
-        </div>
-        <div id="md-alt-h" class="help">{{ t('forms.drawer_alt_hint') }}</div>
+        <InputGroup>
+          <InputText id="md-alt" v-model="alt" maxlength="140" :readonly="!canEdit" :placeholder="canEdit ? t('forms.alt_placeholder') : t('forms.drawer_alt_none')" autocomplete="off" aria-describedby="md-alt-h" @keydown.enter.prevent="saveAlt" />
+          <Button v-if="canEdit" variant="outlined" severity="secondary" :disabled="!altDirty || saving" :loading="saving" :label="t('forms.save')" @click="saveAlt">
+            <template #icon><Icon name="save" size="s16" /></template>
+          </Button>
+        </InputGroup>
+        <small id="md-alt-h" class="help">{{ t('forms.drawer_alt_hint') }}</small>
       </div>
 
       <div v-if="folderOptions.length || item.folderId" class="field md-alt">
-        <div class="lbl"><label for="md-folder">{{ t('forms.folder') }}</label></div>
-        <select id="md-folder" v-model="folderId" :disabled="!canEdit" @change="saveFolder">
-          <option value="">{{ t('forms.no_folder') }}</option>
-          <option v-for="f in folderOptions" :key="f.id" :value="f.id">{{ f.label }}</option>
-        </select>
+        <div class="lbl"><label id="md-folder_l" for="md-folder">{{ t('forms.folder') }}</label></div>
+        <Select
+          v-model="folderId" label-id="md-folder" aria-labelledby="md-folder_l" :options="folderChoices" option-label="label" option-value="id" :disabled="!canEdit" append-to="body" fluid
+          @change="saveFolder"
+        >
+          <template #value="{ placeholder }">{{ folderShown ?? placeholder ?? NBSP }}</template>
+        </Select>
       </div>
 
       <div v-if="!isPdf" class="md-frames">
         <div class="md-h">{{ t('forms.drawer_framing') }}</div>
         <div class="muted md-hint">{{ framesText }}</div>
-        <button v-if="canEdit" type="button" class="btn sm md-edit" @click="editor = true"><Icon name="crop" size="s14" />{{ t('forms.drawer_frame_and_focal') }}</button>
+        <Button v-if="canEdit" class="md-edit" size="small" severity="secondary" variant="outlined" :label="t('forms.drawer_frame_and_focal')" @click="editor = true">
+          <template #icon><Icon name="crop" size="s14" /></template>
+        </Button>
       </div>
 
       <div class="md-used">
         <div class="md-h">{{ t('forms.drawer_used') }}</div>
-        <div v-if="usageError" class="alert err-a" role="alert"><Icon name="alert" size="s16" /><span>{{ t('forms.drawer_usage_failed') }}</span><button type="button" class="btn sm" @click="emit('retry-usage')">{{ t('forms.retry') }}</button></div>
+        <Message v-if="usageError" severity="error" :closable="false">
+          <template #icon><Icon name="alert" size="s16" /></template>
+          <span>{{ t('forms.drawer_usage_failed') }}</span>
+          <Button size="small" severity="secondary" variant="outlined" :label="t('forms.retry')" @click="emit('retry-usage')" />
+        </Message>
         <div v-else-if="usage === null" class="muted md-hint" role="status">{{ t('forms.drawer_checking') }}</div>
         <template v-else-if="used.length">
-          <router-link v-for="u in used" :key="u.label" :to="u.to"><Icon name="link" size="s14" />{{ u.label }}</router-link>
+          <Button v-for="u in used" :key="u.label" :as="RouterLink" :to="u.to" variant="link" size="small" :label="u.label">
+            <template #icon><Icon name="link" size="s14" /></template>
+          </Button>
         </template>
         <span v-else class="muted md-hint">{{ t('forms.drawer_unused') }}</span>
       </div>
-      <div v-if="used.length" class="alert warn-a"><Icon name="alert" size="s16" /><span>{{ t('forms.drawer_used_warning') }}</span></div>
+      <Message v-if="used.length" severity="warn" :closable="false">
+        <template #icon><Icon name="alert" size="s16" /></template>
+        <span>{{ t('forms.drawer_used_warning') }}</span>
+      </Message>
     </template>
     <template #footer>
-      <button v-if="canDelete" type="button" class="btn danger md-del" :disabled="deleting || !item || usage === null || usageError" @click="remove"><Icon name="trash" size="s14" />{{ t('forms.delete') }}</button>
-      <a v-if="downloadHref" class="btn" :href="downloadHref" :download="item && item.name"><Icon name="upload" size="s14" style="transform:rotate(180deg)" />{{ t('forms.drawer_download') }}</a>
-      <button type="button" class="btn" @click="close">{{ t('forms.close') }}</button>
+      <Button v-if="canDelete" class="md-del" severity="danger" variant="outlined" :disabled="deleting || !item || usage === null || usageError" :loading="deleting" :label="t('forms.delete')" @click="remove">
+        <template #icon><Icon name="trash" size="s14" /></template>
+      </Button>
+      <Button v-if="downloadHref" as="a" :href="downloadHref" :download="item && item.name" severity="secondary" variant="outlined" :label="t('forms.drawer_download')">
+        <template #icon><Icon name="download" size="s14" /></template>
+      </Button>
+      <Button severity="secondary" variant="outlined" :label="t('forms.close')" @click="close" />
     </template>
   </Drawer>
   <ImageEditorDialog v-model:open="editor" :item="item" :ratios="ratios" @saved="emit('changed', $event)" />
 </template>
 
 <style scoped>
+/* the layout of the Drawer content and footer is in styles/prime.css (block Э6): the Drawer is teleported to body, a scoped rule cannot reach it */
 .md-pre{border-radius:var(--r);overflow:hidden;background:var(--hair-2);aspect-ratio:4/3;display:grid;place-items:center;border:1px solid var(--hair);flex:none}
-.md-pre img{width:100%;height:100%;object-fit:contain;display:block}
-.md-pdf{display:flex;flex-direction:column;align-items:center;gap:6px;color:var(--red);font-weight:650}
+.md-img{width:100%;height:100%;object-fit:contain;display:block}
+.md-pdf.p-tag{background:none;flex-direction:column;align-items:center;gap:6px;font-weight:650}
 .md-name{font-weight:620;overflow-wrap:anywhere;word-break:normal}
 .md-meta{font-size:var(--t-sm)}
 .md-alt{margin:0 -12px}
-@media (max-width:767px){.md-alt{margin:0}.md-alt .row{flex-wrap:wrap}.md-alt .row input{flex:1 1 100%;min-width:0}.md-alt .row .btn{flex:1 1 auto}}
-.md-used{display:flex;flex-direction:column;gap:6px}
-.md-used a{display:flex;align-items:center;gap:6px;font-size:var(--t-sm)}
+@media (max-width:767px){.md-alt{margin:0}}
+.md-used{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
 .md-h{font-weight:620}
 .md-hint{font-size:var(--t-sm)}
 .md-del{margin-right:auto}

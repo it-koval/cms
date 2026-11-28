@@ -3,14 +3,28 @@
 // matrix (PermissionMatrix, rows generated from the site's structure) and, for pages, the template scope.
 // Built-in roles open read-only with «Дублировать, чтобы изменить»; custom roles can be created («Новая роль» / «Дублировать»), renamed, edited (saved with the bar at the
 // bottom) and deleted (people who have the role are moved to another one first).
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { api } from '@/api/index.js'
 import { app, can, refreshCurrentUser, useLocaleGuard } from '@/stores/app.js'
+import Button from 'primevue/button'
+import Card from 'primevue/card'
+import Column from 'primevue/column'
+import Dialog from 'primevue/dialog'
+import InputText from 'primevue/inputtext'
+import Message from 'primevue/message'
+import Select from 'primevue/select'
+import Tag from 'primevue/tag'
+import ToggleSwitch from 'primevue/toggleswitch'
+import Toolbar from 'primevue/toolbar'
 import Icon from '@/components/ui/Icon.vue'
 import ReadOnlyNote from '@/components/ui/ReadOnlyNote.vue'
-import Modal from '@/components/ui/Modal.vue'
-import Skeleton from '@/components/ui/Skeleton.vue'
+import AdaptiveTable from '@/components/ui/AdaptiveTable.vue'
+import { useLayer } from '@/components/ui/overlayStack.js'
+import { tip } from '@/primevue/tip.js'
+import { fieldPt } from '@/components/form/fieldProps.js'
+import PanelError from './PanelError.vue'
+import PanelLoading from './PanelLoading.vue'
 import PermissionMatrix from './PermissionMatrix.vue'
 import { articleTemplates, covers, permissionAreas, ROLE_TOO_BIG } from '@/utils/permissions.js'
 import { clone, same } from '@/utils/objects.js'
@@ -27,6 +41,7 @@ const users = ref([])
 const loading = ref(true)
 const loadError = ref('')
 const openId = ref(null)
+const rowClick = (event) => startEdit(event.data)
 
 const areas = computed(() => permissionAreas())
 const articles = computed(() => articleTemplates())
@@ -160,6 +175,8 @@ async function duplicate(r) {
 /* ---- delete ---- */
 const del = reactive({ open: false, role: null, moveTo: '', saving: false, error: '' })
 const moveTargets = computed(() => roles.value.filter((r) => del.role && r.id !== del.role.id))
+const moveChoices = computed(() => moveTargets.value.map((r) => ({ id: r.id, name: r.name, disabled: !covers(app.user, r) })))
+const pickMove = (v) => { if (v != null && v !== del.moveTo) del.moveTo = v } // Select announces the same option again as a change
 async function finishDelete(r, moveTo) {
   const res = await api.users.removeRole(r.id, { moveTo })
   if (openId.value === r.id) openId.value = null
@@ -195,8 +212,13 @@ const namesOf = (r) => usersOf(r).map((u) => u.name).join(', ')
 
 /* ---- «Требовать двухэтапный вход»: saved at once, for built-in roles too (it is not a right) ---- */
 const factorBusy = ref(false)
-async function toggleFactor(event) {
-  const on = event.target.checked
+// the switch is bound to a local model: after an error the code puts it back to what the role says (ToggleSwitch keeps its own copy and does not undo a value the parent refused)
+const require2fa = ref(false)
+watch(() => role.value?.require2fa, (v) => { require2fa.value = !!v }, { immediate: true })
+async function toggleFactor(on) {
+  on = !!on
+  require2fa.value = on
+  if (!role.value || factorBusy.value || on === !!role.value.require2fa) { if (role.value) require2fa.value = !!role.value.require2fa; return } // the same value again, or a request is on its way: nothing to send
   factorBusy.value = true
   try {
     const next = await api.users.updateRole(role.value.id, { require2fa: on })
@@ -204,183 +226,260 @@ async function toggleFactor(event) {
     if (i >= 0) roles.value[i] = { ...roles.value[i], require2fa: !!next.require2fa }
     toast.show(t(on ? 'people.roles_2fa_on' : 'people.roles_2fa_off', { name: next.name }))
   } catch (e) {
-    event.target.checked = !on
+    require2fa.value = !!role.value.require2fa // back to the confirmed value
     toast.error(e.message || t('people.save_failed'))
   } finally {
     factorBusy.value = false
   }
 }
-</script>
 
+const layerNew = useLayer({ close: () => { dlg.open = false }, initial: '#rl-new-name', restoreFocus: false })
+const layerDel = useLayer({ close: () => { if (!del.saving) del.open = false }, initial: '#rl-move', restoreFocus: false })
+const clickRow = () => 'click' // the row opens on a click: the pointer shows it
+</script>
 <template>
   <ReadOnlyNote v-if="!canEdit" :text="t('people.roles_readonly_note')" />
   <!-- the list of roles -->
-  <section v-if="!role" class="sheet rl">
-    <div class="rl-intro">
-      <h2>{{ t('people.roles_title') }}</h2>
-      <p class="d">{{ t('people.roles_intro') }}</p>
-    </div>
-    <div class="toolbar">
-      <span class="num muted">{{ t('people.roles_count', { count: roles.length }) }}</span>
-      <span class="grow" />
-      <button v-if="canEdit" type="button" class="btn primary" :disabled="loading || !!loadError" @click="openNew"><Icon name="plus" size="s16" />{{ t('people.roles_new') }}</button>
-    </div>
-    <div v-if="loading" class="rl-pad"><Skeleton :rows="5" /></div>
-    <div v-else-if="loadError" class="rl-pad"><div class="alert err-a"><Icon name="alert" size="s16" /><span>{{ loadError }}</span><button type="button" class="btn sm" @click="load">{{ t('people.retry') }}</button></div></div>
-    <table v-else class="t t-stack" :aria-label="t('people.roles_title')">
-      <thead><tr><th>{{ t('people.roles_th_role') }}</th><th>{{ t('people.roles_th_what') }}</th><th class="rl-n">{{ t('people.roles_th_users') }}</th><th><span class="sr">{{ t('people.actions') }}</span></th></tr></thead>
-      <tbody>
-        <tr v-for="r in roles" :key="r.id" class="click" @click="startEdit(r)">
-          <td class="rl-name ts-main">
-            <button type="button" class="rl-open" :aria-label="t('people.roles_open_aria', { name: r.name })" @click.stop="startEdit(r)">{{ r.name }}</button>
-            <span v-if="r.builtin" class="chip rl-tag"><Icon name="lock" size="s14" />{{ t('people.roles_builtin') }}</span>
-          </td>
-          <td class="rl-desc muted ts-line">{{ r.description }}</td>
-          <td class="rl-n num ts-sub" :data-label="t('people.roles_th_users')">{{ r.users }}</td>
-          <td class="nw rl-acts ts-acts" @click.stop>
-            <button v-if="canEdit" type="button" class="btn ghost icon sm" :aria-label="t('people.roles_duplicate_aria', { name: r.name })" :title="t('people.roles_duplicate')" @click="duplicate(r)"><Icon name="copy" size="s14" /></button>
-            <button v-if="!r.builtin && canDelete" type="button" class="btn ghost icon sm" :aria-label="t('people.roles_delete_aria', { name: r.name })" :title="t('people.btn_delete')" @click="askDelete(r)"><Icon name="trash" size="s14" /></button>
-          </td>
-        </tr>
-      </tbody>
-    </table>
-  </section>
+  <Card v-if="!role" class="st-card rl" role="region" aria-labelledby="rl-h">
+    <template #content>
+      <div class="rl-intro">
+        <h2 id="rl-h">{{ t('people.roles_title') }}</h2>
+        <p class="d">{{ t('people.roles_intro') }}</p>
+      </div>
+      <div class="rl-tools">
+        <span class="num muted">{{ t('people.roles_count', { count: roles.length }) }}</span>
+        <Button v-if="canEdit" type="button" :disabled="loading || !!loadError" :label="t('people.roles_new')" @click="openNew">
+          <template #icon="slot"><Icon :class="slot.class" name="plus" size="s16" /></template>
+        </Button>
+      </div>
+      <PanelLoading v-if="loading" :rows="5" />
+      <div v-else-if="loadError" class="rl-pad"><PanelError :text="loadError" :retry-label="t('people.retry')" @retry="load" /></div>
+      <AdaptiveTable v-else :value="roles" data-key="id" :row-class="clickRow" size="small" :table-props="{ 'aria-label': t('people.roles_title') }" @row-click="rowClick">
+        <Column :header="t('people.roles_th_role')" class="rl-name">
+          <template #body="{ data: r }">
+            <Button type="button" class="rl-open" variant="link" :label="r.name" :aria-label="t('people.roles_open_aria', { name: r.name })" @click.stop="startEdit(r)" />
+            <Tag v-if="r.builtin" class="rl-tag" severity="secondary" :value="t('people.roles_builtin')"><template #icon="slot"><Icon :class="slot.class" name="lock" size="s14" /></template></Tag>
+          </template>
+        </Column>
+        <Column :header="t('people.roles_th_what')">
+          <template #body="{ data: r }"><span class="rl-desc muted">{{ r.description }}</span></template>
+        </Column>
+        <Column :header="t('people.roles_th_users')" class="rl-n num" header-class="rl-n">
+          <template #body="{ data: r }">{{ r.users }}</template>
+        </Column>
+        <Column class="nw rl-acts">
+          <template #header><span class="sr">{{ t('people.actions') }}</span></template>
+          <template #body="{ data: r }">
+            <span class="rl-btns" @click.stop>
+              <Button v-if="canEdit" v-tooltip.bottom="tip(t('people.roles_duplicate'))" type="button" variant="text" severity="secondary" size="small" :aria-label="t('people.roles_duplicate_aria', { name: r.name })" @click="duplicate(r)">
+                <template #icon="slot"><Icon :class="slot.class" name="copy" size="s14" /></template>
+              </Button>
+              <Button v-if="!r.builtin && canDelete" v-tooltip.bottom="tip(t('people.btn_delete'))" type="button" variant="text" severity="secondary" size="small" :aria-label="t('people.roles_delete_aria', { name: r.name })" @click="askDelete(r)">
+                <template #icon="slot"><Icon :class="slot.class" name="trash" size="s14" /></template>
+              </Button>
+            </span>
+          </template>
+        </Column>
+        <template #card="{ data: r }">
+          <div class="rl-card click" @click="startEdit(r)">
+            <div class="rl-card-top">
+              <span class="rl-card-name">
+                <Button type="button" class="rl-open" variant="link" :label="r.name" :aria-label="t('people.roles_open_aria', { name: r.name })" @click.stop="startEdit(r)" />
+                <Tag v-if="r.builtin" class="rl-tag" severity="secondary" :value="t('people.roles_builtin')"><template #icon="slot"><Icon :class="slot.class" name="lock" size="s14" /></template></Tag>
+              </span>
+              <span class="rl-btns" @click.stop>
+                <Button v-if="canEdit" type="button" variant="text" severity="secondary" size="small" :aria-label="t('people.roles_duplicate_aria', { name: r.name })" @click="duplicate(r)">
+                  <template #icon="slot"><Icon :class="slot.class" name="copy" size="s14" /></template>
+                </Button>
+                <Button v-if="!r.builtin && canDelete" type="button" variant="text" severity="secondary" size="small" :aria-label="t('people.roles_delete_aria', { name: r.name })" @click="askDelete(r)">
+                  <template #icon="slot"><Icon :class="slot.class" name="trash" size="s14" /></template>
+                </Button>
+              </span>
+            </div>
+            <div v-if="r.description" class="rl-desc muted">{{ r.description }}</div>
+            <div class="muted rl-card-n num">{{ t('people.roles_th_users') }}: {{ r.users }}</div>
+          </div>
+        </template>
+      </AdaptiveTable>
+    </template>
+  </Card>
 
   <!-- one role -->
   <template v-else>
-    <section class="sheet rl-one">
-      <div class="rl-top">
-        <button type="button" class="btn ghost sm rl-back" @click="back"><Icon name="chevR" size="s14" class="rl-flip" />{{ t('people.roles_all') }}</button>
-        <span class="grow" />
-        <button v-if="canEdit" type="button" class="btn sm" @click="duplicate(role)"><Icon name="copy" size="s14" />{{ t('people.roles_duplicate') }}</button>
-        <button v-if="!role.builtin && canDelete" type="button" class="btn sm danger" @click="askDelete(role)"><Icon name="trash" size="s14" />{{ t('people.roles_delete') }}</button>
-      </div>
-
-      <div v-if="readonly" class="rl-head">
-        <h2>{{ role.name }} <span v-if="role.builtin" class="chip rl-tag"><Icon name="lock" size="s14" />{{ t('people.roles_builtin') }}</span></h2>
-        <p class="d">{{ role.description }}</p>
-        <div v-if="role.builtin" class="alert info-a rl-ro">
-          <Icon name="info" size="s16" />
-          <span>{{ t('people.roles_builtin_note') }}<template v-if="canEdit"> {{ t('people.roles_builtin_copy_hint') }}</template></span>
-          <button v-if="canEdit" type="button" class="btn primary sm" @click="duplicate(role)">{{ t('people.roles_duplicate_to_edit') }}</button>
+    <Card class="st-card rl-one" role="region" :aria-label="role.name">
+      <template #content>
+        <div class="rl-top">
+          <Button type="button" variant="text" size="small" class="rl-back" :label="t('people.roles_all')" @click="back">
+            <template #icon="slot"><Icon :class="slot.class" name="chevL" size="s14" /></template>
+          </Button>
+          <span class="grow" />
+          <Button v-if="canEdit" type="button" size="small" variant="outlined" severity="secondary" :label="t('people.roles_duplicate')" @click="duplicate(role)">
+            <template #icon="slot"><Icon :class="slot.class" name="copy" size="s14" /></template>
+          </Button>
+          <Button v-if="!role.builtin && canDelete" type="button" size="small" severity="danger" variant="outlined" :label="t('people.roles_delete')" @click="askDelete(role)">
+            <template #icon="slot"><Icon :class="slot.class" name="trash" size="s14" /></template>
+          </Button>
         </div>
-      </div>
-      <div v-else class="rl-head rl-form">
-        <div :class="['field', { 'is-error': submitted && !!nameError }]">
-          <div class="lbl"><label for="rl-name">{{ t('people.roles_name_label') }}</label></div>
-          <input id="rl-name" v-model="draft.name" type="text" maxlength="60" autocomplete="off" :aria-invalid="submitted && nameError ? 'true' : undefined">
-          <div v-if="submitted && nameError" class="err" role="alert"><Icon name="alert" size="s16" /><span>{{ nameError }}</span></div>
+
+        <div v-if="readonly" class="rl-head">
+          <h2>{{ role.name }} <Tag v-if="role.builtin" class="rl-tag" severity="secondary" :value="t('people.roles_builtin')"><template #icon="slot"><Icon :class="slot.class" name="lock" size="s14" /></template></Tag></h2>
+          <p class="d">{{ role.description }}</p>
+          <Message v-if="role.builtin" class="rl-ro" severity="info" :closable="false">
+            <template #icon><Icon name="info" size="s16" /></template>
+            <span class="rl-ro-t">{{ t('people.roles_builtin_note') }}<template v-if="canEdit"> {{ t('people.roles_builtin_copy_hint') }}</template></span>
+            <Button v-if="canEdit" type="button" size="small" :label="t('people.roles_duplicate_to_edit')" @click="duplicate(role)" />
+          </Message>
         </div>
-        <div class="field">
-          <div class="lbl"><label for="rl-desc">{{ t('people.description') }}</label></div>
-          <input id="rl-desc" v-model="draft.description" type="text" maxlength="200" autocomplete="off" :placeholder="t('people.roles_desc_placeholder')">
+        <div v-else class="rl-head rl-form">
+          <div :class="['field', { 'is-error': submitted && !!nameError }]">
+            <div class="lbl"><label for="rl-name">{{ t('people.roles_name_label') }}</label></div>
+            <InputText id="rl-name" v-model="draft.name" type="text" maxlength="60" autocomplete="off" fluid :invalid="submitted && !!nameError" :aria-invalid="submitted && nameError ? 'true' : undefined" />
+            <div v-if="submitted && nameError" class="err"><Message severity="error" variant="simple" size="small"><template #icon><Icon name="alert" size="s16" /></template>{{ nameError }}</Message></div>
+          </div>
+          <div class="field">
+            <div class="lbl"><label for="rl-desc">{{ t('people.description') }}</label></div>
+            <InputText id="rl-desc" v-model="draft.description" type="text" maxlength="200" autocomplete="off" fluid :placeholder="t('people.roles_desc_placeholder')" />
+          </div>
         </div>
-      </div>
 
-      <div class="rl-users muted"><Icon name="users" size="s14" />
-        <template v-if="role.users">{{ t('people.roles_users_with', { count: role.users, names: namesOf(role) }) }}</template>
-        <template v-else>{{ t('people.roles_unassigned') }}</template>
-      </div>
+        <div class="rl-users muted"><Icon name="users" size="s14" />
+          <template v-if="role.users">{{ t('people.roles_users_with', { count: role.users, names: namesOf(role) }) }}</template>
+          <template v-else>{{ t('people.roles_unassigned') }}</template>
+        </div>
 
-      <div class="rl-2fa">
-        <label class="rl-2fa-l"><input type="checkbox" :checked="!!role.require2fa" :disabled="!canEdit || factorBusy" @change="toggleFactor"> {{ t('people.roles_2fa_label') }}</label>
-        <div class="help">{{ t('people.roles_2fa_help', { save: t('people.btn_save') }) }}</div>
-      </div>
+        <div class="rl-2fa">
+          <span class="rl-2fa-l"><ToggleSwitch input-id="rl-2fa" :model-value="require2fa" :disabled="!canEdit || factorBusy" @update:model-value="toggleFactor" /><label for="rl-2fa">{{ t('people.roles_2fa_label') }}</label></span>
+          <div class="help">{{ t('people.roles_2fa_help', { save: t('people.btn_save') }) }}</div>
+        </div>
 
-      <PermissionMatrix
-        :areas="areas" :perms="readonly ? role.perms : draft.perms" :templates="readonly ? role.templates : draft.templates" :readonly="readonly" :keep="role.perms"
-        :article-templates="articles" :template-error="submitted ? templateError : ''"
-        @update:perms="(v) => (draft.perms = v)" @update:templates="(v) => (draft.templates = v)"
-      />
-      <div v-if="serverError" class="alert err-a rl-err" role="alert"><Icon name="alert" size="s16" /><span>{{ serverError }}</span></div>
-    </section>
+        <PermissionMatrix
+          :areas="areas" :perms="readonly ? role.perms : draft.perms" :templates="readonly ? role.templates : draft.templates" :readonly="readonly" :keep="role.perms"
+          :article-templates="articles" :template-error="submitted ? templateError : ''"
+          @update:perms="(v) => (draft.perms = v)" @update:templates="(v) => (draft.templates = v)"
+        />
+        <Message v-if="serverError" class="rl-err" severity="error" :closable="false">
+          <template #icon><Icon name="alert" size="s16" /></template>
+          {{ serverError }}
+        </Message>
+      </template>
+    </Card>
 
-    <div v-if="dirty" class="savebar rl-bar" role="region" :aria-label="t('people.roles_unsaved_aria')">
-      <span class="pmark" aria-hidden="true"><i /></span>
-      <span>{{ t('people.roles_unsaved') }}</span>
-      <button type="button" class="btn" :disabled="saving" @click="discard">{{ t('people.btn_revert') }}</button>
-      <button type="button" :class="['btn', 'primary', { loading: saving }]" @click="save"><Icon name="save" size="s16" />{{ t('people.roles_save') }}</button>
-    </div>
+    <Toolbar v-if="dirty" class="savebar rl-bar" role="region" :aria-label="t('people.roles_unsaved_aria')">
+      <template #start>
+        <span class="pmark" aria-hidden="true"><i /></span>
+        <span class="rl-bar-t">{{ t('people.roles_unsaved') }}</span>
+      </template>
+      <template #end>
+        <Button type="button" class="sb-b" variant="outlined" severity="secondary" :disabled="saving" :label="t('people.btn_revert')" @click="discard" />
+        <Button type="button" class="sb-b sb-main" data-action="save" :loading="saving" :label="t('people.roles_save')" @click="save">
+          <template #icon="slot"><Icon :class="slot.class" name="save" size="s16" /></template>
+        </Button>
+      </template>
+    </Toolbar>
   </template>
 
-  <Modal v-model:open="dlg.open" :title="t('people.roles_new')" :width="500" initial-focus="#rl-new-name">
+  <Dialog :visible="dlg.open" modal dismissable-mask :header="t('people.roles_new')" :style="{ width: '500px' }" :close-on-escape="false" v-bind="layerNew.bind" @update:visible="(v) => !v && (dlg.open = false)">
     <form id="rl-form" class="rl-mform" novalidate @submit.prevent="create">
       <div :class="['field', { 'is-error': dlgSubmitted && !!dlgError }]">
         <div class="lbl"><label for="rl-new-name">{{ t('people.roles_name_label') }}</label></div>
-        <input id="rl-new-name" v-model="dlg.name" type="text" maxlength="60" autocomplete="off" :placeholder="t('people.roles_name_placeholder')" :aria-invalid="dlgSubmitted && dlgError ? 'true' : undefined">
-        <div v-if="dlgSubmitted && dlgError" class="err" role="alert"><Icon name="alert" size="s16" /><span>{{ dlgError }}</span></div>
+        <InputText id="rl-new-name" v-model="dlg.name" type="text" maxlength="60" autocomplete="off" :placeholder="t('people.roles_name_placeholder')" fluid :invalid="dlgSubmitted && !!dlgError" :aria-invalid="dlgSubmitted && dlgError ? 'true' : undefined" />
+        <div v-if="dlgSubmitted && dlgError" class="err"><Message severity="error" variant="simple" size="small"><template #icon><Icon name="alert" size="s16" /></template>{{ dlgError }}</Message></div>
       </div>
       <div class="field">
         <div class="lbl"><label for="rl-new-desc">{{ t('people.description') }}</label></div>
-        <input id="rl-new-desc" v-model="dlg.description" type="text" maxlength="200" autocomplete="off" :placeholder="t('people.roles_desc_placeholder')">
+        <InputText id="rl-new-desc" v-model="dlg.description" type="text" maxlength="200" autocomplete="off" fluid :placeholder="t('people.roles_desc_placeholder')" />
         <div class="help">{{ t('people.roles_new_help', { duplicate: t('people.roles_duplicate') }) }}</div>
       </div>
-      <div v-if="dlgServer" class="alert err-a" role="alert"><Icon name="alert" size="s16" /><span>{{ dlgServer }}</span></div>
+      <Message v-if="dlgServer" severity="error" :closable="false">
+        <template #icon><Icon name="alert" size="s16" /></template>
+        {{ dlgServer }}
+      </Message>
     </form>
     <template #footer>
-      <button type="button" class="btn" @click="dlg.open = false">{{ t('people.btn_cancel') }}</button>
-      <button type="submit" form="rl-form" :class="['btn', 'primary', { loading: dlgSaving }]">{{ t('people.roles_create') }}</button>
+      <Button type="button" variant="outlined" severity="secondary" :label="t('people.btn_cancel')" @click="dlg.open = false" />
+      <Button type="submit" form="rl-form" :loading="dlgSaving" :label="t('people.roles_create')" />
     </template>
-  </Modal>
+  </Dialog>
 
-  <Modal v-model:open="del.open" :title="del.role ? t('people.roles_delete_title', { name: del.role.name }) : t('people.roles_delete')" :width="500">
+  <Dialog
+    :visible="del.open" modal dismissable-mask :header="del.role ? t('people.roles_delete_title', { name: del.role.name }) : t('people.roles_delete')" :style="{ width: '500px' }"
+    :close-on-escape="false" v-bind="layerDel.bind" @update:visible="(v) => !v && !del.saving && (del.open = false)"
+  >
     <template v-if="del.role">
       <p class="muted rl-dp">{{ t('people.roles_delete_users', { count: del.role.users, names: namesOf(del.role) }) }}</p>
       <div class="field rl-mv">
-        <div class="lbl"><label for="rl-move">{{ t('people.roles_move_label') }}</label></div>
-        <select id="rl-move" v-model="del.moveTo">
-          <option value="" disabled>{{ t('people.roles_pick') }}</option>
-          <option v-for="r in moveTargets" :key="r.id" :value="r.id" :disabled="!covers(app.user, r)" :title="covers(app.user, r) ? undefined : ROLE_TOO_BIG">{{ r.name }}</option>
-        </select>
-        <div v-if="del.moveTo" class="help">{{ (moveTargets.find((r) => r.id === del.moveTo) || {}).description }}</div>
+        <div class="lbl"><label id="rl-move_l" for="rl-move">{{ t('people.roles_move_label') }}</label></div>
+        <Select
+          label-id="rl-move" aria-labelledby="rl-move_l" :model-value="del.moveTo" :options="moveChoices" option-label="name" option-value="id" option-disabled="disabled" :placeholder="t('people.roles_pick')" append-to="body" fluid
+          :pt="fieldPt('select', 'rl-move', !!del.moveTo, '')" @update:model-value="pickMove"
+        >
+          <template #option="{ option }"><span v-if="option.disabled" v-tooltip.left="tip(ROLE_TOO_BIG)">{{ option.name }}</span><template v-else>{{ option.name }}</template></template>
+        </Select>
+        <div v-if="del.moveTo" id="rl-move_h" class="help">{{ (moveTargets.find((r) => r.id === del.moveTo) || {}).description }}</div>
       </div>
-      <div v-if="del.error" class="alert err-a" role="alert"><Icon name="alert" size="s16" /><span>{{ del.error }}</span></div>
+      <Message v-if="del.error" severity="error" :closable="false">
+        <template #icon><Icon name="alert" size="s16" /></template>
+        {{ del.error }}
+      </Message>
     </template>
     <template #footer>
-      <button type="button" class="btn" @click="del.open = false">{{ t('people.btn_cancel') }}</button>
-      <button type="button" :class="['btn', 'danger', { loading: del.saving }]" :disabled="!del.moveTo" @click="confirmDelete">{{ t('people.roles_move_delete') }}</button>
+      <Button type="button" variant="outlined" severity="secondary" :disabled="del.saving" :label="t('people.btn_cancel')" @click="del.open = false" />
+      <Button type="button" severity="danger" :loading="del.saving" :disabled="!del.moveTo" :label="t('people.roles_move_delete')" @click="confirmDelete" />
     </template>
-  </Modal>
+  </Dialog>
 </template>
 
 <style scoped>
 .rl{margin-bottom:16px}
+.rl :deep(.p-card-body){padding:0}
+.rl-one :deep(.p-card-body){padding:0}
 .rl-intro{padding:20px 22px 12px}
-.rl-intro h2{font-size:var(--t-md);font-weight:650;margin-bottom:2px}
-.rl-intro .d{color:var(--ink-2);font-size:var(--t-sm);max-width:68ch}
+.rl-intro h2{font-size:var(--t-md);font-weight:650;margin:0 0 2px}
+.rl-intro .d{color:var(--ink-2);font-size:var(--t-sm);max-width:68ch;margin:0}
+.rl-tools{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 22px 12px}
 .rl-pad{padding:14px}
-.rl-name{white-space:nowrap}
-.rl-open{background:none;border:0;padding:0;font:inherit;font-weight:580;color:var(--ink);text-align:left}
-.rl-open:hover{color:var(--brand-text)}
+.rl :deep(.p-datatable){padding:0 12px 8px}
+.rl :deep(tr.click){cursor:pointer}
+.rl :deep(.rl-open.p-button){min-height:0;padding:0;font-weight:580;color:var(--ink);text-align:left;display:inline-flex}
+.rl :deep(.rl-open.p-button:hover){color:var(--brand-text);background:none}
+/* the name is the link that opens the record: 44 px high where the finger sizes hold (the condition of tokens.css) */
+@media (max-width:1199px) and (not ((min-width:768px) and (pointer:fine))){ .rl :deep(.rl-open.p-button){min-height:44px} }
 .rl-tag{margin-left:8px;vertical-align:1px}
 .rl-desc{font-size:var(--t-sm);max-width:46ch;line-height:1.4}
-.rl-n{width:110px;text-align:right}
-th.rl-n{text-align:right}
+.rl :deep(th.rl-n),.rl :deep(td.rl-n){width:110px;text-align:right}
 .rl-acts{text-align:right}
+.rl-btns{display:inline-flex;gap:2px}
+.rl-card{display:flex;flex-direction:column;gap:4px;cursor:pointer}
+.rl-card-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.rl-card-name{min-width:0}
+.rl-card-n{font-size:var(--t-sm)}
 .rl-one{margin-bottom:16px;padding-bottom:18px}
 .rl-top{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--hair)}
 .rl-top .grow{flex:1}
-.rl-back{padding-left:6px}
-.rl-flip{transform:rotate(180deg)}
 .rl-head{padding:18px 22px 4px}
-.rl-head h2{font-size:var(--t-lg);font-weight:650;line-height:1.2}
+.rl-head h2{font-size:var(--t-lg);font-weight:650;line-height:1.2;margin:0}
 .rl-head h2 .rl-tag{font-size:var(--t-xs);vertical-align:3px}
 .rl-head .d{color:var(--ink-2);margin-top:4px;max-width:66ch}
-.rl-ro{margin-top:14px;align-items:center}
-.rl-ro span{flex:1}
-@media (max-width:767px){
-  .rl-ro{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start}
-  .rl-ro .btn{grid-column:1 / -1;justify-self:start;max-width:100%;white-space:normal}
-}
+.rl-ro{margin-top:14px}
+.rl-ro-t{margin-right:12px}
 .rl-form{display:grid;grid-template-columns:1fr 1.6fr;gap:0 24px}
 .rl-form .field{margin:0 -12px}
 .rl-2fa{padding:0 22px 14px}
-.rl-2fa-l{display:flex;align-items:center;gap:8px;font-size:var(--t-sm);font-weight:600}
+.rl-2fa-l{display:inline-flex;align-items:center;gap:8px;font-size:var(--t-sm);font-weight:600}
 .rl-2fa .help{margin-top:4px;max-width:68ch}
 .rl-users{display:flex;align-items:center;gap:8px;padding:6px 22px 14px;font-size:var(--t-sm)}
 .rl-err{margin:14px 22px 0}
+.rl-bar-t{min-width:0}
 @media (min-width:1200px){
   .rl-bar{left:calc(var(--rail-w) + (100vw - var(--rail-w)) / 2);bottom:78px} /* above the toasts, which sit at the bottom edge */
+}
+@media (max-width:767px){
+  .rl-intro{padding:12px 12px 8px}
+  .rl-tools{padding:0 12px 10px}
+  .rl-head,.rl-2fa,.rl-users{padding-left:12px;padding-right:12px}
+  .rl-form{grid-template-columns:1fr}
+  .rl-err{margin:14px 12px 0}
+  .rl :deep(.p-dataview){padding:0 12px 12px}
 }
 .rl-mform{display:flex;flex-direction:column}
 .rl-mform .field{margin:0 -12px}

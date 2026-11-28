@@ -3,7 +3,7 @@
 //   <RichText v-model="html" mode="headline" aria-label="Заголовок" />   one block; Enter = line break; the only mark is «Градиент», offered only when the site design has gradient text
 //   <RichText v-model="html" mode="rich" />                              the DESCRIPTION editor, for all prose: paragraphs, Shift+Enter line break, bold, italic, link, bullet / numbered list (no gradient, no headings)
 //   <RichText v-model="html" mode="article" />                           long text (blog): + headings H2/H3, quote, divider, photo from the media library, simple table (rows / columns); undo/redo
-// props: mode, modelValue, placeholder, invalid, allowBreak (headline), ariaLabel / ariaLabelledby / ariaDescribedby, minHeight (rich, px)
+// props: mode, modelValue, placeholder, invalid, required (aria-required of the textbox), allowBreak (headline), ariaLabel / ariaLabelledby / ariaDescribedby, minHeight (rich, px)
 // exposes: focus(), focusEnd()
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { EditorContent, useEditor } from '@tiptap/vue-3'
@@ -15,8 +15,15 @@ import { DOMSerializer } from '@tiptap/pm/model'
 import { thumbUrl } from '@/utils/media.js'
 import { EnterIsBreak, Gradient, SingleBlockDoc } from '@/utils/gradientMark.js'
 import { escapeHtml, headlineMarks, sanitizeHtml } from '@/utils/html.js'
+import Button from 'primevue/button'
+import Divider from 'primevue/divider'
+import InputGroup from 'primevue/inputgroup'
+import InputText from 'primevue/inputtext'
+import Toolbar from 'primevue/toolbar'
 import Icon from '@/components/ui/Icon.vue'
 import MediaPickerDialog from './MediaPickerDialog.vue'
+import RichToggle from './RichToggle.vue'
+import { tip } from '@/primevue/tip.js'
 import '@/styles/richtext.css'
 import { t } from '@/i18n/index.js'
 
@@ -25,6 +32,7 @@ const props = defineProps({
   mode: { type: String, default: 'rich' }, // 'headline' | 'rich' | 'article'
   placeholder: { type: String, default: '' },
   invalid: { type: Boolean, default: false },
+  required: { type: Boolean, default: false },
   allowBreak: { type: Boolean, default: true },
   ariaLabel: { type: String, default: '' },
   ariaLabelledby: { type: String, default: '' },
@@ -107,6 +115,7 @@ const editor = useEditor({
     attributes: {
       role: 'textbox',
       ...(props.invalid ? { 'aria-invalid': 'true' } : {}),
+      ...(props.required ? { 'aria-required': 'true' } : {}),
       'aria-multiline': headline ? 'false' : 'true',
       ...(props.ariaLabel ? { 'aria-label': props.ariaLabel } : {}),
       ...(props.ariaLabelledby ? { 'aria-labelledby': props.ariaLabelledby } : {}),
@@ -130,12 +139,13 @@ const editor = useEditor({
 })
 
 // Validation can arrive after the editor mounted; update the actual focused textbox.
-watch(() => [props.invalid, props.ariaDescribedby, props.ariaLabel, props.ariaLabelledby], () => {
+watch(() => [props.invalid, props.required, props.ariaDescribedby, props.ariaLabel, props.ariaLabelledby], () => {
   const ed = editor.value
   if (!ed) return
   ed.setOptions({ editorProps: { ...ed.options.editorProps, attributes: {
     role: 'textbox', 'aria-multiline': headline ? 'false' : 'true', spellcheck: 'true',
     ...(props.invalid ? { 'aria-invalid': 'true' } : {}),
+    ...(props.required ? { 'aria-required': 'true' } : {}),
     ...(props.ariaDescribedby ? { 'aria-describedby': props.ariaDescribedby } : {}),
     ...(props.ariaLabel ? { 'aria-label': props.ariaLabel } : {}),
     ...(props.ariaLabelledby ? { 'aria-labelledby': props.ariaLabelledby } : {}),
@@ -195,13 +205,16 @@ function insertPhoto({ src, alt }) {
   editor.value.chain().focus().setImage({ src, alt: alt || '' }).run()
 }
 
+// the look of a plain action button of the toolbar (the toggles are RichToggle)
+const PLAIN = { type: 'button', size: 'small', severity: 'secondary', variant: 'text', class: 'rt-btn' }
+
 const link = reactive({ open: false, url: '' })
 const linkInput = ref(null)
 function openLink() {
   const ed = editor.value
   link.url = ed.getAttributes('link').href || ''
   link.open = !link.open
-  if (link.open) setTimeout(() => linkInput.value && linkInput.value.focus(), 0)
+  if (link.open) setTimeout(() => linkInput.value && linkInput.value.$el.focus(), 0)
 }
 function normalizeUrl(u) {
   const v = u.trim()
@@ -231,53 +244,59 @@ defineExpose({
 
 <template>
   <div :class="['rt', headline ? 'headline' : 'rich', article && 'article']" :style="headline ? undefined : { '--rt-min': minHeight + 'px' }">
-    <div v-if="article && editor" class="rt-tb" role="toolbar" :aria-label="t('forms.rt_toolbar_article')">
-      <button type="button" class="rt-b" @mousedown.prevent :disabled="!editor.can().undo()" :title="t('forms.rt_undo_title')" :aria-label="t('forms.rt_undo')" @click="editor.chain().focus().undo().run()"><Icon name="undo" size="s14" /></button>
-      <button type="button" class="rt-b" @mousedown.prevent :disabled="!editor.can().redo()" :title="t('forms.rt_redo_title')" :aria-label="t('forms.rt_redo')" @click="editor.chain().focus().redo().run()"><Icon name="redo" size="s14" /></button>
-      <span class="rt-sep" aria-hidden="true" />
-      <button type="button" class="rt-b rt-h" @mousedown.prevent :aria-pressed="on('paragraph')" :title="t('forms.rt_paragraph_title')" :aria-label="t('forms.rt_paragraph_title')" @click="editor.chain().focus().setParagraph().run()">{{ t('forms.rt_paragraph') }}</button>
-      <button type="button" class="rt-b rt-h" @mousedown.prevent :aria-pressed="editor.isActive('heading', { level: 2 })" :title="t('forms.rt_h2_title')" :aria-label="t('forms.rt_h2_label')" @click="editor.chain().focus().toggleHeading({ level: 2 }).run()">H2</button>
-      <button type="button" class="rt-b rt-h" @mousedown.prevent :aria-pressed="editor.isActive('heading', { level: 3 })" :title="t('forms.rt_h3_title')" :aria-label="t('forms.rt_h3_label')" @click="editor.chain().focus().toggleHeading({ level: 3 }).run()">H3</button>
-      <span class="rt-sep" aria-hidden="true" />
-      <button type="button" class="rt-b" @mousedown.prevent :aria-pressed="on('bold')" :title="t('forms.rt_bold_title')" :aria-label="t('forms.rt_bold')" @click="editor.chain().focus().toggleBold().run()"><Icon name="bold" size="s14" /></button>
-      <button type="button" class="rt-b" @mousedown.prevent :aria-pressed="on('italic')" :title="t('forms.rt_italic_title')" :aria-label="t('forms.rt_italic')" @click="editor.chain().focus().toggleItalic().run()"><Icon name="italic" size="s14" /></button>
-      <button type="button" class="rt-b" @mousedown.prevent :aria-pressed="on('link') || link.open" :title="t('forms.rt_link')" :aria-label="t('forms.rt_link')" @click="openLink"><Icon name="link" size="s14" /></button>
-      <span class="rt-sep" aria-hidden="true" />
-      <button type="button" class="rt-b" @mousedown.prevent :aria-pressed="on('bulletList')" :title="t('forms.rt_bullet')" :aria-label="t('forms.rt_bullet')" @click="editor.chain().focus().toggleBulletList().run()"><Icon name="listUl" size="s14" /></button>
-      <button type="button" class="rt-b" @mousedown.prevent :aria-pressed="on('orderedList')" :title="t('forms.rt_ordered')" :aria-label="t('forms.rt_ordered')" @click="editor.chain().focus().toggleOrderedList().run()"><Icon name="listOl" size="s14" /></button>
-      <button type="button" class="rt-b" @mousedown.prevent :aria-pressed="on('blockquote')" :title="t('forms.rt_quote')" :aria-label="t('forms.rt_quote')" @click="editor.chain().focus().toggleBlockquote().run()">{{ t('forms.rt_quote') }}</button>
-      <span class="rt-sep" aria-hidden="true" />
-      <button type="button" class="rt-b" @mousedown.prevent :title="t('forms.rt_photo_title')" :aria-label="t('forms.rt_photo_label')" @click="pickPhoto = true"><Icon name="image" size="s14" />{{ t('forms.photo') }}</button>
-      <button type="button" class="rt-b" @mousedown.prevent :title="t('forms.rt_rule_label')" :aria-label="t('forms.rt_rule_label')" @click="editor.chain().focus().setHorizontalRule().run()">{{ t('forms.rt_rule') }}</button>
-      <button type="button" class="rt-b" @mousedown.prevent :disabled="!canInsertTable" :title="t('forms.rt_table_title')" :aria-label="t('forms.rt_table_label')" @click="insertTable">{{ t('forms.rt_table') }}</button>
-      <button type="button" class="rt-b" @mousedown.prevent :title="t('forms.rt_clear')" :aria-label="t('forms.rt_clear')" @click="editor.chain().focus().unsetAllMarks().clearNodes().run()"><Icon name="eraser" size="s14" /></button>
-    </div>
-    <div v-else-if="!headline && editor" class="rt-tb" role="toolbar" :aria-label="t('forms.rt_toolbar_text')">
-      <button type="button" class="rt-b" @mousedown.prevent :aria-pressed="on('bold')" :title="t('forms.rt_bold_title')" :aria-label="t('forms.rt_bold')" @click="editor.chain().focus().toggleBold().run()"><Icon name="bold" size="s14" /></button>
-      <button type="button" class="rt-b" @mousedown.prevent :aria-pressed="on('italic')" :title="t('forms.rt_italic_title')" :aria-label="t('forms.rt_italic')" @click="editor.chain().focus().toggleItalic().run()"><Icon name="italic" size="s14" /></button>
-      <button type="button" class="rt-b" @mousedown.prevent :aria-pressed="on('link') || link.open" :title="t('forms.rt_link')" :aria-label="t('forms.rt_link')" @click="openLink"><Icon name="link" size="s14" /></button>
-      <span class="rt-sep" aria-hidden="true" />
-      <button type="button" class="rt-b" @mousedown.prevent :aria-pressed="on('bulletList')" :title="t('forms.rt_bullet')" :aria-label="t('forms.rt_bullet')" @click="editor.chain().focus().toggleBulletList().run()"><Icon name="listUl" size="s14" /></button>
-      <button type="button" class="rt-b" @mousedown.prevent :aria-pressed="on('orderedList')" :title="t('forms.rt_ordered')" :aria-label="t('forms.rt_ordered')" @click="editor.chain().focus().toggleOrderedList().run()"><Icon name="listOl" size="s14" /></button>
-      <span class="rt-sep" aria-hidden="true" />
-      <button type="button" class="rt-b" @mousedown.prevent :title="t('forms.rt_clear')" :aria-label="t('forms.rt_clear')" @click="clearFormat"><Icon name="eraser" size="s14" /></button>
-    </div>
-    <div v-if="article && editor && inTable" class="rt-tb" role="toolbar" :aria-label="t('forms.rt_table')">
-      <span class="rt-tl">{{ t('forms.rt_table_colon') }}</span>
-      <button type="button" class="rt-b" @mousedown.prevent :title="t('forms.rt_row_add_title')" :aria-label="t('forms.rt_row_add_label')" @click="tableCmd('addRowAfter')">{{ t('forms.rt_row_add') }}</button>
-      <button type="button" class="rt-b" @mousedown.prevent :disabled="!editor.can().deleteRow()" :title="t('forms.rt_row_del_title')" :aria-label="t('forms.rt_row_del_label')" @click="tableCmd('deleteRow')">{{ t('forms.rt_row_del') }}</button>
-      <span class="rt-sep" aria-hidden="true" />
-      <button type="button" class="rt-b" @mousedown.prevent :title="t('forms.rt_col_add_title')" :aria-label="t('forms.rt_col_add_label')" @click="tableCmd('addColumnAfter')">{{ t('forms.rt_col_add') }}</button>
-      <button type="button" class="rt-b" @mousedown.prevent :disabled="!editor.can().deleteColumn()" :title="t('forms.rt_col_del_title')" :aria-label="t('forms.rt_col_del_label')" @click="tableCmd('deleteColumn')">{{ t('forms.rt_col_del') }}</button>
-      <span class="rt-sep" aria-hidden="true" />
-      <button type="button" class="rt-b" @mousedown.prevent :title="t('forms.rt_header_title')" :aria-label="t('forms.rt_header_label')" @click="tableCmd('toggleHeaderRow')">{{ t('forms.rt_header') }}</button>
-      <button type="button" class="rt-b" @mousedown.prevent :title="t('forms.rt_table_del_title')" :aria-label="t('forms.rt_table_del')" @click="tableCmd('deleteTable')">{{ t('forms.rt_table_del') }}</button>
-    </div>
-    <div v-if="!headline && link.open" class="rt-link">
-      <input ref="linkInput" v-model="link.url" type="text" placeholder="https://" :aria-label="t('forms.rt_link_url')" @keydown.enter.prevent="applyLink" @keydown.esc.stop.prevent="link.open = false">
-      <button type="button" class="btn sm primary" @click="applyLink">{{ t('forms.rt_apply') }}</button>
-      <button type="button" class="btn sm" :disabled="!on('link')" @click="removeLink"><Icon name="unlink" size="s14" />{{ t('forms.rt_unlink') }}</button>
-    </div>
+    <Toolbar v-if="article && editor" class="rt-tb ro-hide" :aria-label="t('forms.rt_toolbar_article')">
+      <template #start>
+        <span v-tooltip.bottom="tip(t('forms.rt_undo_title'))"><Button v-bind="PLAIN" :disabled="!editor.can().undo()" :aria-label="t('forms.rt_undo')" @mousedown.prevent @click="editor.chain().focus().undo().run()"><template #icon><Icon name="undo" size="s14" /></template></Button></span>
+        <span v-tooltip.bottom="tip(t('forms.rt_redo_title'))"><Button v-bind="PLAIN" :disabled="!editor.can().redo()" :aria-label="t('forms.rt_redo')" @mousedown.prevent @click="editor.chain().focus().redo().run()"><template #icon><Icon name="redo" size="s14" /></template></Button></span>
+        <Divider layout="vertical" class="rt-sep" />
+        <RichToggle v-tooltip.bottom="tip(t('forms.rt_paragraph_title'))" class="rt-h" :pressed="on('paragraph')" :label="t('forms.rt_paragraph')" :aria-label="t('forms.rt_paragraph_title')" @mousedown.prevent @press="editor.chain().focus().setParagraph().run()" />
+        <RichToggle v-tooltip.bottom="tip(t('forms.rt_h2_title'))" class="rt-h" :pressed="editor.isActive('heading', { level: 2 })" label="H2" :aria-label="t('forms.rt_h2_label')" @mousedown.prevent @press="editor.chain().focus().toggleHeading({ level: 2 }).run()" />
+        <RichToggle v-tooltip.bottom="tip(t('forms.rt_h3_title'))" class="rt-h" :pressed="editor.isActive('heading', { level: 3 })" label="H3" :aria-label="t('forms.rt_h3_label')" @mousedown.prevent @press="editor.chain().focus().toggleHeading({ level: 3 }).run()" />
+        <Divider layout="vertical" class="rt-sep" />
+        <RichToggle v-tooltip.bottom="tip(t('forms.rt_bold_title'))" :pressed="on('bold')" :aria-label="t('forms.rt_bold')" @mousedown.prevent @press="editor.chain().focus().toggleBold().run()"><Icon name="bold" size="s14" /></RichToggle>
+        <RichToggle v-tooltip.bottom="tip(t('forms.rt_italic_title'))" :pressed="on('italic')" :aria-label="t('forms.rt_italic')" @mousedown.prevent @press="editor.chain().focus().toggleItalic().run()"><Icon name="italic" size="s14" /></RichToggle>
+        <RichToggle v-tooltip.bottom="tip(t('forms.rt_link'))" :pressed="on('link') || link.open" :aria-label="t('forms.rt_link')" @mousedown.prevent @press="openLink"><Icon name="link" size="s14" /></RichToggle>
+        <Divider layout="vertical" class="rt-sep" />
+        <RichToggle v-tooltip.bottom="tip(t('forms.rt_bullet'))" :pressed="on('bulletList')" :aria-label="t('forms.rt_bullet')" @mousedown.prevent @press="editor.chain().focus().toggleBulletList().run()"><Icon name="listUl" size="s14" /></RichToggle>
+        <RichToggle v-tooltip.bottom="tip(t('forms.rt_ordered'))" :pressed="on('orderedList')" :aria-label="t('forms.rt_ordered')" @mousedown.prevent @press="editor.chain().focus().toggleOrderedList().run()"><Icon name="listOl" size="s14" /></RichToggle>
+        <RichToggle v-tooltip.bottom="tip(t('forms.rt_quote'))" :pressed="on('blockquote')" :label="t('forms.rt_quote')" :aria-label="t('forms.rt_quote')" @mousedown.prevent @press="editor.chain().focus().toggleBlockquote().run()" />
+        <Divider layout="vertical" class="rt-sep" />
+        <Button v-tooltip.bottom="tip(t('forms.rt_photo_title'))" v-bind="PLAIN" :label="t('forms.photo')" :aria-label="t('forms.rt_photo_label')" @mousedown.prevent @click="pickPhoto = true"><template #icon><Icon name="image" size="s14" /></template></Button>
+        <Button v-tooltip.bottom="tip(t('forms.rt_rule_label'))" v-bind="PLAIN" :label="t('forms.rt_rule')" :aria-label="t('forms.rt_rule_label')" @mousedown.prevent @click="editor.chain().focus().setHorizontalRule().run()" />
+        <span v-tooltip.bottom="tip(t('forms.rt_table_title'))"><Button v-bind="PLAIN" :label="t('forms.rt_table')" :disabled="!canInsertTable" :aria-label="t('forms.rt_table_label')" @mousedown.prevent @click="insertTable" /></span>
+        <Button v-tooltip.bottom="tip(t('forms.rt_clear'))" v-bind="PLAIN" :aria-label="t('forms.rt_clear')" @mousedown.prevent @click="editor.chain().focus().unsetAllMarks().clearNodes().run()"><template #icon><Icon name="eraser" size="s14" /></template></Button>
+      </template>
+    </Toolbar>
+    <Toolbar v-else-if="!headline && editor" class="rt-tb ro-hide" :aria-label="t('forms.rt_toolbar_text')">
+      <template #start>
+        <RichToggle v-tooltip.bottom="tip(t('forms.rt_bold_title'))" :pressed="on('bold')" :aria-label="t('forms.rt_bold')" @mousedown.prevent @press="editor.chain().focus().toggleBold().run()"><Icon name="bold" size="s14" /></RichToggle>
+        <RichToggle v-tooltip.bottom="tip(t('forms.rt_italic_title'))" :pressed="on('italic')" :aria-label="t('forms.rt_italic')" @mousedown.prevent @press="editor.chain().focus().toggleItalic().run()"><Icon name="italic" size="s14" /></RichToggle>
+        <RichToggle v-tooltip.bottom="tip(t('forms.rt_link'))" :pressed="on('link') || link.open" :aria-label="t('forms.rt_link')" @mousedown.prevent @press="openLink"><Icon name="link" size="s14" /></RichToggle>
+        <Divider layout="vertical" class="rt-sep" />
+        <RichToggle v-tooltip.bottom="tip(t('forms.rt_bullet'))" :pressed="on('bulletList')" :aria-label="t('forms.rt_bullet')" @mousedown.prevent @press="editor.chain().focus().toggleBulletList().run()"><Icon name="listUl" size="s14" /></RichToggle>
+        <RichToggle v-tooltip.bottom="tip(t('forms.rt_ordered'))" :pressed="on('orderedList')" :aria-label="t('forms.rt_ordered')" @mousedown.prevent @press="editor.chain().focus().toggleOrderedList().run()"><Icon name="listOl" size="s14" /></RichToggle>
+        <Divider layout="vertical" class="rt-sep" />
+        <Button v-tooltip.bottom="tip(t('forms.rt_clear'))" v-bind="PLAIN" :aria-label="t('forms.rt_clear')" @mousedown.prevent @click="clearFormat"><template #icon><Icon name="eraser" size="s14" /></template></Button>
+      </template>
+    </Toolbar>
+    <Toolbar v-if="article && editor && inTable" class="rt-tb ro-hide" :aria-label="t('forms.rt_table')">
+      <template #start>
+        <span class="rt-tl">{{ t('forms.rt_table_colon') }}</span>
+        <Button v-tooltip.bottom="tip(t('forms.rt_row_add_title'))" v-bind="PLAIN" :label="t('forms.rt_row_add')" :aria-label="t('forms.rt_row_add_label')" @mousedown.prevent @click="tableCmd('addRowAfter')" />
+        <span v-tooltip.bottom="tip(t('forms.rt_row_del_title'))"><Button v-bind="PLAIN" :label="t('forms.rt_row_del')" :disabled="!editor.can().deleteRow()" :aria-label="t('forms.rt_row_del_label')" @mousedown.prevent @click="tableCmd('deleteRow')" /></span>
+        <Divider layout="vertical" class="rt-sep" />
+        <Button v-tooltip.bottom="tip(t('forms.rt_col_add_title'))" v-bind="PLAIN" :label="t('forms.rt_col_add')" :aria-label="t('forms.rt_col_add_label')" @mousedown.prevent @click="tableCmd('addColumnAfter')" />
+        <span v-tooltip.bottom="tip(t('forms.rt_col_del_title'))"><Button v-bind="PLAIN" :label="t('forms.rt_col_del')" :disabled="!editor.can().deleteColumn()" :aria-label="t('forms.rt_col_del_label')" @mousedown.prevent @click="tableCmd('deleteColumn')" /></span>
+        <Divider layout="vertical" class="rt-sep" />
+        <Button v-tooltip.bottom="tip(t('forms.rt_header_title'))" v-bind="PLAIN" :label="t('forms.rt_header')" :aria-label="t('forms.rt_header_label')" @mousedown.prevent @click="tableCmd('toggleHeaderRow')" />
+        <Button v-tooltip.bottom="tip(t('forms.rt_table_del_title'))" v-bind="PLAIN" :label="t('forms.rt_table_del')" :aria-label="t('forms.rt_table_del')" @mousedown.prevent @click="tableCmd('deleteTable')" />
+      </template>
+    </Toolbar>
+    <InputGroup v-if="!headline && link.open" class="rt-link">
+      <InputText ref="linkInput" v-model="link.url" placeholder="https://" :aria-label="t('forms.rt_link_url')" @keydown.enter.prevent="applyLink" @keydown.esc.stop.prevent="link.open = false" />
+      <Button size="small" :label="t('forms.rt_apply')" @click="applyLink" />
+      <Button size="small" severity="secondary" variant="outlined" :disabled="!on('link')" :label="t('forms.rt_unlink')" @click="removeLink"><template #icon><Icon name="unlink" size="s14" /></template></Button>
+    </InputGroup>
 
     <div class="rt-ed" :aria-invalid="invalid ? 'true' : undefined">
       <EditorContent :editor="editor" />
@@ -286,9 +305,11 @@ defineExpose({
 
     <MediaPickerDialog v-if="article" v-model:open="pickPhoto" @pick="insertPhoto" />
 
-    <div v-if="headline && editor && (gradient || allowBreak)" class="rt-tb" role="group" :aria-label="t('forms.rt_toolbar_headline')">
-      <button v-if="gradient" type="button" class="rt-b" @mousedown.prevent :aria-pressed="on('gradient')" :title="t('forms.rt_gradient_title')" :aria-label="t('forms.rt_gradient')" @click="toggleGradient"><span class="rt-sw" aria-hidden="true" />{{ t('forms.rt_gradient') }}</button>
-      <button v-if="allowBreak" type="button" class="rt-b" :title="t('forms.rt_break_title')" :aria-label="t('forms.rt_break')" @click="breakLine"><Icon name="enter" size="s14" />{{ t('forms.rt_break') }}</button>
-    </div>
+    <Toolbar v-if="headline && editor && (gradient || allowBreak)" class="rt-tb ro-hide" :aria-label="t('forms.rt_toolbar_headline')" :pt="{ root: { role: 'group' } }">
+      <template #start>
+        <RichToggle v-if="gradient" v-tooltip.bottom="tip(t('forms.rt_gradient_title'))" :pressed="on('gradient')" :aria-label="t('forms.rt_gradient')" @mousedown.prevent @press="toggleGradient"><span class="rt-sw" aria-hidden="true" />{{ t('forms.rt_gradient') }}</RichToggle>
+        <Button v-if="allowBreak" v-tooltip.bottom="tip(t('forms.rt_break_title'))" v-bind="PLAIN" :label="t('forms.rt_break')" :aria-label="t('forms.rt_break')" @click="breakLine"><template #icon><Icon name="enter" size="s14" /></template></Button>
+      </template>
+    </Toolbar>
   </div>
 </template>
