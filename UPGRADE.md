@@ -36,6 +36,30 @@ See the [ITK CMS public API](packages/cms/API.md) for the supported types, metho
 
 This section lists the manual steps a release needs, newest first.
 
+### Unreleased
+
+This version has no database migrations or incompatible changes.
+
+#### Admin plugin contract 2.1
+
+`ITK.version` is now **2.1.0**. Plugins built for 2.0.0 continue to work. `ITK.openDialog` opens a modal with plugin content, and editor actions receive `ctx.trigger` for focus restoration.
+
+If your plugin reads `__vue_app__` to set the component's app context and mounts it by hand, pass the content component and its props to `ITK.openDialog` in the action. Use `typeof ITK.openDialog === 'function'` to check for support when running on multiple versions.
+
+```js
+if (typeof ITK.openDialog === 'function') {
+  const result = await ITK.openDialog(TagForm, {
+    title: ITK.i18n.t('tags.pick'),
+    props: { pageId: ctx.pageId },
+    trigger: ctx.trigger,
+    submitLabel: ITK.i18n.t('tags.choose'),
+  })
+  if (result.status === 'resolved') await ctx.reload()
+}
+```
+
+In this example, `TagForm` receives the `dialog` prop, uses `dialog.formId` for its form ID and calls `dialog.resolve(value)` after saving. See the complete example in the [admin plugin guide](admin/src/README.md#windows-of-a-plugin).
+
 ### 0.4.0
 
 This version has no database migrations. A rollback to 0.3.x means installing the previous release again, with no database restore. Revert the site code that uses the 0.4.0 public API together with the bundle, because 0.3.x has no `ContentReader::redirect()`, no `MediaLibrary` and no `previousUrl`.

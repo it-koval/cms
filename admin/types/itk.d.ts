@@ -1,5 +1,5 @@
 // window.ITK: the contract between the admin and the scripts of a site's plugins (Registry::adminAssets(js: [...]) on the server).
-// Version 2.0.0 (ITK.version). Described in prose in admin/src/README.md, «Плагины админки».
+// Version 2.1.0 (ITK.version). See the Admin plugins section of admin/src/README.md.
 // The admin is not published to npm (the package is private), so the file is not in node_modules: copy it into the plugin project (for example to types/itk.d.ts) or point at it by a relative path
 // to a checkout of the CMS, and let the project see it:
 //
@@ -10,7 +10,7 @@
 //
 // Minor versions add things, a major one changes or removes something a plugin could rely on. `vue` is the package `vue` of the plugin project, used for types only: at run time the plugin gets the admin's Vue (ITK.vue).
 import type * as VueNamespace from 'vue'
-import type { Component, Directive } from 'vue'
+import type { Component, Directive, Ref } from 'vue'
 
 export type ItkAction = 'view' | 'edit' | 'publish' | 'delete'
 
@@ -48,6 +48,50 @@ export interface ItkConfirmOptions {
   confirmLabel?: string
   cancelLabel?: string
   danger?: boolean
+}
+
+/** How a window of `ITK.openDialog` ended. Cancellation and success both resolve; only a technical failure rejects with ItkDialogError. */
+export type ItkDialogResult<T> =
+  | { status: 'resolved'; value: T }
+  | { status: 'cancelled'; reason: 'close' | 'escape' | 'route-change' | 'host-unmount' }
+
+export interface ItkDialogOptions<P extends object = Record<string, unknown>> {
+  /** The visible title and accessible name of the dialog. Must be non-empty. */
+  title: string
+  /** Props for the content component. The dialog prop is reserved for the controls. */
+  props?: P & { dialog?: never }
+  /** While a window with this key is alive (including its closing animation), repeat calls share its Promise and keep the first call's options. */
+  key?: string
+  /** A CSS selector inside the dialog for initial focus. */
+  initialFocus?: string
+  /** The element to focus after the dialog closes. Defaults to the active element at the time of the call. */
+  trigger?: HTMLElement | null
+  /** A non-empty label adds a submit button associated with the form identified by dialog.formId. */
+  submitLabel?: string | Readonly<Ref<string>>
+}
+
+/** The `dialog` prop supplied to the content component by `ITK.openDialog`. */
+export interface ItkDialogControls<T = unknown> {
+  /** A unique form ID targeted by the footer's submit button; also a prefix for field IDs. */
+  readonly formId: string
+  /** Reactive: true while `setBusy(true)`. A busy window cannot be closed by the user or by `close()`. */
+  readonly busy: boolean
+  /** Aborted as soon as closing starts, including a route change or host unmount. Stop pending work that nobody waits for. */
+  readonly signal: AbortSignal
+  /** Mark the window busy; calls after closing starts are ignored. */
+  setBusy(value: boolean): void
+  /** Cancel with { status: 'cancelled', reason: 'close' }. Does nothing while busy or after closing starts. */
+  close(): void
+  /** Resolve with { status: 'resolved', value }, even while busy. Calls after closing starts are ignored. */
+  resolve(value: T): void
+}
+
+export type ItkDialogErrorCode = 'INVALID_OPTIONS' | 'INVALID_COMPONENT' | 'HOST_UNAVAILABLE' | 'UI_LOAD_FAILED' | 'COMPONENT_FAILED'
+
+/** What `ITK.openDialog` rejects with. `message` is in the interface language; `cause`, when present, is the original failure. */
+export interface ItkDialogError extends Error {
+  code: ItkDialogErrorCode
+  cause?: unknown
 }
 
 /** A text of a catalogue: a string, or the forms by the categories of Intl.PluralRules (`other` is always there). */
@@ -94,6 +138,8 @@ export interface ItkEditorContext {
   /** The key of the template of the page. */
   template: string
   readOnly: boolean
+  /** The button that started the action (on a phone: the «⋯» button). Pass it as `ITK.openDialog`'s trigger to restore focus. null in `when(ctx)`, before any press. */
+  trigger?: HTMLElement | null
   /** A copy of the page as it is on screen (read when you ask: nothing you change in it reaches the editor). */
   readonly page: { id: string; title: string; url: string; template: string; fields: Record<string, unknown>; sections: Array<{ id: string; type: string; data: Record<string, unknown>; hidden?: boolean }>; [more: string]: unknown }
   /** Save what waits for the autosave. `run` is called after it already. */
@@ -266,6 +312,11 @@ export interface ItkApi {
   readonly http: ItkHttp
   readonly toast: ItkToast
   confirm(options?: ItkConfirmOptions): Promise<boolean>
+  /**
+   * Opens a plugin window in the admin shell (title, cancel and optional submit buttons, focus, Escape, scroll lock, bottom sheet on a phone).
+   * The component draws the content and receives its props plus `dialog` (ItkDialogControls). Since 2.1: check `typeof ITK.openDialog === 'function'`.
+   */
+  openDialog<T = void, P extends object = Record<string, unknown>>(component: Component, options: ItkDialogOptions<P>): Promise<ItkDialogResult<T>>
   /** The language of the interface and the texts of the plugin. */
   i18n: ItkI18n
   /** The building blocks. Ready on the first line of a plugin script (the page has plugins); undefined until `loadUi()` resolves when the page had none at the start, and after a failed load of the chunk (then call `loadUi()` again). */

@@ -1,6 +1,12 @@
 {
   "core.retry": "Try again",
   "core.app_open_failed": "Could not open the admin panel",
+  "core.dialog_cancel": "Cancel",
+  "core.dialog_err_invalid_options": "The window could not be opened: the option “{option}” is wrong.",
+  "core.dialog_err_invalid_component": "The window could not be opened: its content is not a component ({detail}).",
+  "core.dialog_err_host_unavailable": "The window could not be opened: the admin panel is not ready for it.",
+  "core.dialog_err_ui_load_failed": "The window could not be opened: part of the interface did not load. Try again.",
+  "core.dialog_err_component_failed": "The window was closed because its content failed.",
   "core.nav_open_site": "Open site",
   "core.nav_content_language": "Content language",
   "core.nav_open_menu": "Open menu",

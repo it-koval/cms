@@ -14,7 +14,7 @@
 // once from start.js, async) takes what the stub collected, from then on registerPlugin() works at once, and loadPluginScripts() starts the scripts, in their order. Registering is live: the maps are reactive, so a plugin that arrives after the first screen
 // is drawn still shows up. A broken plugin definition is skipped, it never breaks the admin.
 // What a plugin can use (window.ITK): version (the contract, semver), vue (the whole of Vue: h, ref, reactive, computed, watch, ... and everything the compiled .vue files of a plugin
-// import, the same Vue as the admin, so reactivity is shared), http (the API client with the CSRF token), toast, confirm, i18n ({ t, locale, add(locale, messages): the language of the
+// import, the same Vue as the admin, so reactivity is shared), http (the API client with the CSRF token), toast, confirm, openDialog (mounts plugin content in an admin dialog), i18n ({ t, locale, add(locale, messages): the language of the
 // interface and the plugin's own texts), ui (the PrimeVue components and the building blocks of the admin, see plugins/uiKit.js; there on the first line of a plugin script, later `await ITK.loadUi()`), loadUi, addRoute.
 // The types of all this: admin/types/itk.d.ts.
 import * as Vue from 'vue'
@@ -23,6 +23,7 @@ import { addMessages, locale, t } from '@/i18n/index.js'
 import { router } from '@/router/index.js'
 import { toast } from '@/components/ui/useToast.js'
 import { confirm } from '@/components/ui/useConfirm.js'
+import { openDialog, setUiLoader } from './dialogs.js'
 import { addPluginRoute } from './routes.js'
 import { ITK_VERSION, registerPlugin, registeredPlugins } from './state.js'
 
@@ -60,6 +61,8 @@ export async function installPlugins() {
   ITK.http = http
   ITK.toast = toast
   ITK.confirm = confirm
+  setUiLoader(() => Promise.all([loadUi(), import('@/components/ui/PluginDialogFrame.vue')]))
+  ITK.openDialog = openDialog
   ITK.i18n = { t, get locale() { return locale }, add: addMessages }
   ITK.loadUi = loadUi
   // a lost chunk must not keep the admin from starting: ITK.ui stays undefined, the plugins are still registered and ITK.loadUi() may ask for the chunk again

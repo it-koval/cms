@@ -4,6 +4,7 @@ import Button from 'primevue/button'
 import Message from 'primevue/message'
 import AppLayout from '@/layouts/AppLayout.vue'
 import AppOverlays from '@/components/ui/AppOverlays.vue'
+import PluginDialogHost from '@/components/ui/PluginDialogHost.vue'
 import { app } from '@/stores/app.js'
 import { refreshTitle } from '@/router/index.js'
 import { t } from '@/i18n/index.js'
@@ -26,6 +27,7 @@ watch(() => app.siteInfo && app.siteInfo.name, () => refreshTitle())
     <component :is="Component" v-else :key="viewKey(route)" />
   </router-view>
   <AppOverlays />
+  <PluginDialogHost v-if="!app.error" />
 </template>
 
 <style>

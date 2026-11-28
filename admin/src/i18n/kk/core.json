@@ -1,6 +1,12 @@
 {
   "core.retry": "Қайталау",
   "core.app_open_failed": "Әкімші панелін ашу мүмкін болмады",
+  "core.dialog_cancel": "Болдырмау",
+  "core.dialog_err_invalid_options": "Терезе ашылмады: «{option}» параметрі қате көрсетілген.",
+  "core.dialog_err_invalid_component": "Терезе ашылмады: оның мазмұны компонент емес ({detail}).",
+  "core.dialog_err_host_unavailable": "Терезе ашылмады: әкімші панелі оны көрсетуге әлі дайын емес.",
+  "core.dialog_err_ui_load_failed": "Терезе ашылмады: интерфейстің бір бөлігі жүктелмеді. Қайталап көріңіз.",
+  "core.dialog_err_component_failed": "Терезе жабылды: оның мазмұнында қате пайда болды.",
   "core.nav_open_site": "Сайтты ашу",
   "core.nav_content_language": "Мазмұн тілі",
   "core.nav_open_menu": "Мәзірді ашу",

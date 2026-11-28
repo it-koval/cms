@@ -1,8 +1,15 @@
 // @vitest-environment jsdom
 // SPEC 6.7: a plugin written as a site writes it (fixtures/samplePlugin.js: no imports, only window.ITK) against the real admin: registers, draws, opens a Dialog,
 // calls ITK.toast and ITK.confirm, and answers Escape by SPEC 7.1 in two nested cases.
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { h, ref } from 'vue'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { h, provide, ref } from 'vue'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import EditorTopBar from '@/components/editor/EditorTopBar.vue'
+import { EDITOR_KEY, EDITOR_UI_KEY } from '@/components/editor/editorState.js'
+import PluginDialogHost from '@/components/ui/PluginDialogHost.vue'
+import { mountWithPrimeVue } from '@/test/mountWithPrimeVue.js'
 import { installPlugins } from './registry.js'
 import { pluginAction, pluginEditorActions, pluginField, pluginPanel, pluginWidgets, resetPlugins } from './state.js'
 import { makeLower, mountRender, pressEscape, resetAll, settle } from '@/test/overlayKit.js'
@@ -20,6 +27,46 @@ afterAll(() => { resetPlugins(); delete window.ITK })
 
 const click = (selector) => document.querySelector(selector).click()
 const dialogs = () => document.querySelectorAll('.p-dialog')
+
+async function mountEditor() {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/:pathMatch(.*)*', component: { render: () => null } }],
+  })
+  await router.push('/pages/p1')
+  mounted = await mountWithPrimeVue({
+    setup() {
+      provide(EDITOR_KEY, {
+        page: { title: 'Front page' }, pageId: 'p1', pageTitle: 'Front page', locale: 'en',
+        locales: {}, pages: [], changes: [], errors: [], sections: [], save: 'saved',
+        status: 'draft', pane: 'form', device: 'desktop', canPublish: true, flushAll: async () => {},
+      })
+      provide(EDITOR_UI_KEY, {})
+      return () => [h(EditorTopBar), h(PluginDialogHost)]
+    },
+  }, { global: { router }, overlays: true })
+}
+
+describe('the editor action of a site plugin', () => {
+  it('opens its dialog from the button and receives the submitted value', async () => {
+    await mountEditor()
+    const label = pluginEditorActions().find((action) => action.name === 'sample').label
+    click(`button[aria-label="${label}"]`)
+    await vi.waitFor(() => expect(document.querySelector('.itk-plugin-dialog input')?.value).toBe('Front page'))
+    const input = document.querySelector('.itk-plugin-dialog input')
+    input.value = 'Updated title'
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    click('.itk-plugin-dialog button[type="submit"]')
+    await vi.waitFor(() => expect(document.querySelector('.p-toast')?.textContent).toContain('Updated title'))
+  })
+})
+
+it('does not read Vue internals from production admin source', () => {
+  const files = readdirSync('src', { recursive: true, withFileTypes: true })
+    .filter((file) => file.isFile() && /\.(?:[cm]?[jt]sx?|vue)$/.test(file.name) && !file.name.includes('.test.'))
+    .map((file) => join(file.parentPath, file.name))
+  expect(files.filter((file) => readFileSync(file, 'utf8').includes('__vue_app__'))).toEqual([])
+})
 
 describe('the fixture plugin registers every kind of extension', () => {
   it('panels, fields, actions with a modal, widgets and editor actions are found by the screens', () => {

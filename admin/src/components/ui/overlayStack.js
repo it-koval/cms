@@ -5,7 +5,7 @@
 //   const layer = useLayer({ close, initial, restoreFocus, modeless, scrollLock })   // in setup()
 //   <Drawer v-bind="layer.bind" :close-on-escape="false" ... />                      // bind = { data-itk-layer, onShow, onHide, onAfterHide }
 //   layer.remember(event.currentTarget)                                              // wrappers that open by an event: the element focus goes back to
-import { getCurrentInstance, onBeforeUnmount } from 'vue'
+import { getCurrentInstance, onBeforeUnmount, onUnmounted } from 'vue'
 import { vp } from '@/utils/viewport.js'
 
 /** Fixed against the real DOM by prototype P8 (every kind is exactly one direct child of body with a z-index above 1000). */
@@ -143,6 +143,13 @@ function prune(except) {
 }
 const lockOf = (id) => { const l = layers.get(id); return typeof l?.scrollLock === 'function' ? l.scrollLock() : !!l?.scrollLock }
 
+/** PrimeVue uses one class for all modal dialogs and scroll-locking drawers. Reconcile it after a leave or an unmount. */
+export function syncScrollLock(clear = false) {
+  const locked = opened.some((id) => alive(id) && lockOf(id))
+    || !!document.querySelector('body > .p-dialog-mask .p-dialog[aria-modal="true"]')
+  if (locked || clear) document.body.classList.toggle(SCROLL_LOCK_CLASS, locked)
+}
+
 /**
  * Registers an overlay in the stack. Call in setup(). Put `v-bind="layer.bind"` on Dialog, Drawer, Popover, Menu and set :close-on-escape="false" where the prop exists.
  * close: called by the coordinator on Escape, holds every guard of the screen (busy, unsaved edits, closeDisabled: then it does nothing).
@@ -206,10 +213,13 @@ export function useLayer({ close, initial, restoreFocus = true, modeless = false
   // PrimeVue blocks page scroll with one class and no counter: the first of two stacked modal layers to finish hiding removes it for both
   // (blockBodyScroll/unblockBodyScroll). `after-hide` comes after that removal, so a layer that still has a lock open puts the class back.
   function onAfterHide() {
-    if (opened.some((id) => alive(id) && lockOf(id))) document.body.classList.add(SCROLL_LOCK_CLASS)
+    syncScrollLock()
   }
 
-  if (getCurrentInstance()) onBeforeUnmount(unregister)
+  if (getCurrentInstance()) {
+    onBeforeUnmount(unregister)
+    onUnmounted(onAfterHide)
+  }
 
   return {
     id,

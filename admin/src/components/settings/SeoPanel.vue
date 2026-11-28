@@ -87,7 +87,7 @@ const pickLocale = (v) => { if (v != null && v !== dlg.locale) dlg.locale = v }
 const pickRobots = (v) => { if (v != null && v !== dlg.robots) dlg.robots = v }
 const pickCheckLocale = (v) => { if (v != null && v !== checkLocale.value) checkLocale.value = v }
 const onActive = (v) => { if (!!v !== !!dlg.active) dlg.active = !!v } // ToggleSwitch keeps its own copy of the value
-const layer = useLayer({ close: () => { dlg.open = false }, initial: '#seo-path' })
+const layer = useLayer({ close: () => { dlg.open = false }, initial: '#seo-path', scrollLock: true })
 const ruleRowClass = (r) => ({ click: true, 'seo-off': !r.active })
 const rowClick = (event) => openEdit(event.data)
 const blank = () => ({ id: null, path: '', match: 'exact', locale: '', title: '', description: '', robots: '', canonical: '', ogImage: '', active: true })

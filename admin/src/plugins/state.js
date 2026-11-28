@@ -4,7 +4,7 @@ import { markRaw, shallowReactive } from 'vue'
 import { t } from '@/i18n/index.js'
 
 /** The version of the contract of window.ITK (semver). Minor: something was added; major: something a plugin could rely on changed or went. Described in src/README.md, typed in types/itk.d.ts. */
-export const ITK_VERSION = '2.0.0'
+export const ITK_VERSION = '2.1.0'
 
 const state = shallowReactive({ fields: {}, panels: {}, actions: {}, previews: {}, widgets: {}, editorActions: {} })
 const registered = []
