@@ -23,7 +23,7 @@ NODE = docker compose -f admin/compose.yaml -p itk-cms-admin
 .DEFAULT_GOAL := help
 .PHONY: help up down build build-php install admin-install sh logs
 .PHONY: test test-php test-random test-admin schema validate lint lint-php lint-admin
-.PHONY: admin-build admin-build-check admin-dev admin-mock audit audit-prod audit-report
+.PHONY: admin-build admin-build-check admin-size admin-npm-add admin-dev admin-mock audit audit-prod audit-report
 .PHONY: ci-deps test-max smoke-dev no-node site-clean smoke-prod
 
 help: ## Показать список целей
@@ -92,6 +92,13 @@ admin-build: ## Собрать админку в packages/cms/public/admin
 admin-build-check: admin-build ## Сверить сборку админки с файлами в Git
 	git add --intent-to-add packages/cms/public/admin
 	git diff --exit-code packages/cms/public/admin
+
+admin-size: ## Сравнить размер собранной админки с базой admin/build/bundle-baseline.json
+	$(NODE) run --rm --no-deps node node scripts/bundle-size.mjs
+
+admin-npm-add: ## Добавить зависимости админки с точными версиями: make admin-npm-add PKGS="имя@версия ..."
+	@test -n "$(PKGS)" || (echo "PKGS не задан" && exit 1)
+	$(NODE) run --rm --no-deps node npm install --save-exact $(PKGS)
 
 admin-dev: ## Запустить Vite для разработки админки
 	$(NODE) up node

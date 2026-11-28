@@ -1,0 +1,99 @@
+{
+  "version": 1,
+  "firstScreen": {
+    "js": {
+      "raw": 334292,
+      "gzip": 119390
+    },
+    "css": {
+      "raw": 86774,
+      "gzip": 19184
+    }
+  },
+  "files": {
+    "assets/LangTag-ECepXH-a.css": {
+      "raw": 306,
+      "gzip": 227
+    },
+    "assets/LangTag-nz6tz4xX.js": {
+      "raw": 441,
+      "gzip": 324
+    },
+    "assets/TodayView-BkJ0T3kz.css": {
+      "raw": 3806,
+      "gzip": 1096
+    },
+    "assets/TodayView-DWbGjW6Y.js": {
+      "raw": 19499,
+      "gzip": 6326
+    },
+    "assets/http-DGYLswXU.js": {
+      "raw": 2985,
+      "gzip": 1559
+    },
+    "assets/index-Cd5ThLxR.js": {
+      "raw": 7703,
+      "gzip": 2763
+    },
+    "assets/index-DDaFtMbU.css": {
+      "raw": 61553,
+      "gzip": 13343
+    },
+    "assets/requests-Dm9dxyi3.js": {
+      "raw": 248,
+      "gzip": 180
+    },
+    "assets/start-C9kQI-N3.js": {
+      "raw": 185721,
+      "gzip": 62446
+    },
+    "assets/start-DjIM3qc6.css": {
+      "raw": 21109,
+      "gzip": 4518
+    },
+    "assets/vue-BYovogV0.js": {
+      "raw": 117695,
+      "gzip": 45792
+    }
+  },
+  "i18n": {
+    "raw": 599480,
+    "gzip": 132220,
+    "files": {
+      "assets/i18n-en-CO7kVUhA.js": {
+        "raw": 155279,
+        "gzip": 38486
+      },
+      "assets/i18n-kk-DhgyAwvv.js": {
+        "raw": 219532,
+        "gzip": 45901
+      },
+      "assets/i18n-ru-DOnCHF9-.js": {
+        "raw": 224669,
+        "gzip": 47833
+      }
+    }
+  },
+  "fonts": {
+    "raw": 96636,
+    "gzip": 96730,
+    "files": {
+      "assets/golos-text-cyrillic-ext-wght-normal-hICkpzq7.woff2": {
+        "raw": 17508,
+        "gzip": 17536
+      },
+      "assets/golos-text-cyrillic-wght-normal-mKek_fSS.woff2": {
+        "raw": 22032,
+        "gzip": 22060
+      },
+      "assets/golos-text-latin-ext-wght-normal-B-I5lbAQ.woff2": {
+        "raw": 19180,
+        "gzip": 19208
+      },
+      "assets/golos-text-latin-wght-normal-BS5oQT7X.woff2": {
+        "raw": 37916,
+        "gzip": 37926
+      }
+    }
+  }
+}

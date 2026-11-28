@@ -61,7 +61,7 @@ If you supply your own `DATABASE_URL` in the PHP shell, keep `serverVersion` in 
 
 ### Admin panel
 
-`make test-admin` runs Vitest. `make lint-admin` runs ESLint and checks the interface catalogs and Cyrillic in the code. `make audit` checks npm dependencies. `make admin-build` writes the build to `packages/cms/public/admin`. `make admin-build-check` rebuilds the admin panel and checks for differences against the Git index, including new files.
+`make test-admin` runs Vitest. `make lint-admin` runs ESLint and checks the interface catalogs and Cyrillic in the code. `make audit` checks npm dependencies. `make admin-build` writes the build to `packages/cms/public/admin`. `make admin-build-check` rebuilds the admin panel and checks for differences against the Git index, including new files. `make admin-size` compares the first screen of the build with `admin/build/bundle-baseline.json` and fails above the budget. `make admin-npm-add PKGS="name@1.2.3"` adds an admin dependency with an exact version.
 
 `make admin-dev` starts Vite at `http://127.0.0.1:18023/bundles/itkcms/admin/`. By default the container reaches the site API at `host.docker.internal:8080`. Set `ITK_SITE_URL` to use another address.
 

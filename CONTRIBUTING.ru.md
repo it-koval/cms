@@ -61,7 +61,7 @@ make admin-build
 
 ### Админка
 
-`make test-admin` запускает Vitest. `make lint-admin` запускает ESLint, сверяет каталоги интерфейса и проверяет код на кириллицу. `make audit` проверяет зависимости npm. `make admin-build` записывает сборку в `packages/cms/public/admin`. `make admin-build-check` пересобирает админку и проверяет отличия от индекса Git, включая новые файлы.
+`make test-admin` запускает Vitest. `make lint-admin` запускает ESLint, сверяет каталоги интерфейса и проверяет код на кириллицу. `make audit` проверяет зависимости npm. `make admin-build` записывает сборку в `packages/cms/public/admin`. `make admin-build-check` пересобирает админку и проверяет отличия от индекса Git, включая новые файлы. `make admin-size` сравнивает первый экран сборки с `admin/build/bundle-baseline.json` и падает сверх бюджета. `make admin-npm-add PKGS="имя@1.2.3"` добавляет зависимость админки с точной версией.
 
 `make admin-dev` запускает Vite на `http://127.0.0.1:18023/bundles/itkcms/admin/`. По умолчанию контейнер обращается к API сайта по адресу `host.docker.internal:8080`. Другой адрес задаётся переменной `ITK_SITE_URL`.
 
