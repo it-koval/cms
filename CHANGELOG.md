@@ -4,7 +4,9 @@ English | [Русский](CHANGELOG.ru.md)
 
 All notable changes to ITK CMS are recorded in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The [public API reference](packages/cms/API.md) defines the supported integration points.
 
-## [Unreleased]
+## [0.6.0] - 2026-11-30
+
+ITK CMS 0.6.0 adds a social image field to page settings, merges page SEO on save instead of replacing it, and makes the 70/160 search lengths a recommendation everywhere. It requires no database migrations.
 
 ### Added
 
@@ -13,7 +15,7 @@ All notable changes to ITK CMS are recorded in this file. The format follows [Ke
 
 ### Changed
 
-- Page SEO is merged on save. `update($id, $locale, ['seo' => ['title' => '...']])` and `saveDraft()` change only the keys that were sent. Sending only the title preserves the description. A key is removed by sending `''` or `null` for `robots`, `canonical` or `ogImage`. See [UPGRADE.md](UPGRADE.md#unreleased).
+- Page SEO is merged on save. `update($id, $locale, ['seo' => ['title' => '...']])` and `saveDraft()` change only the keys that were sent. Sending only the title preserves the description. A key is removed by sending `''` or `null` for `robots`, `canonical` or `ogImage`. See [UPGRADE.md](UPGRADE.md#060).
 - 70 characters for the title and 160 for the description in search are a recommendation everywhere. The page settings window in the list shows a warning and saves longer text. MCP saves longer text and returns a `warning`.
 - A translation made by copying a language version omits `canonical`. That address points to the source language version.
 
@@ -329,6 +331,7 @@ The first public release.
 - A Docker kit in `docker/`: PHP-FPM, nginx, a queue worker, PostgreSQL 17 with pgvector, and Mailpit, with development and production stages.
 - Rules for an AI agent that builds a site on the bundle (`SITE-AGENTS.md`).
 
+[0.6.0]: https://github.com/it-koval/cms/releases/tag/v0.6.0
 [0.5.0]: https://github.com/it-koval/cms/releases/tag/v0.5.0
 [0.4.0]: https://github.com/it-koval/cms/releases/tag/v0.4.0
 [0.3.0]: https://github.com/it-koval/cms/releases/tag/v0.3.0
