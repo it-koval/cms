@@ -38,7 +38,8 @@ use Twig\Environment;
  *
  * Template lookup: templates/pages/<template>.html.twig of the site, then @ItkCms/pages/<template>.html.twig, then @ItkCms/pages/default.html.twig.
  * Variables: page { id, parentId, template, locale, html_lang, og_locale, translations, title, url, seo, fields, sections, h1Id }, site (settings + name, domain, locale).
- * page.seo is { title, description } of the page with the SEO rule of its address laid over it (SeoResolver) + robots, canonical, ogImage, rule; itk_seo() turns it into the meta tags.
+ * page.seo carries title, description, robots, canonical and ogImage from the rendered version with the address rule laid over them, plus rule.
+ * itk_seo() uses its defaults for fields both sources leave empty.
  *
  * @internal
  */

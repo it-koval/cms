@@ -7,6 +7,7 @@ namespace Itk\Cms\Mcp\Tool;
 use Itk\Cms\Content\FieldValues;
 use Itk\Cms\Content\PageInputRules;
 use Itk\Cms\Content\PageService;
+use Itk\Cms\Content\SeoValues;
 use Itk\Cms\Mcp\AbstractMcpTool;
 use Itk\Cms\Mcp\McpContext;
 use Itk\Cms\Mcp\McpScopes;
@@ -20,6 +21,11 @@ use Itk\Cms\Support\Json;
 final class PageCreateTool extends AbstractMcpTool
 {
     use FixInput;
+
+    public const SEO_DESCRIPTION = 'SEO string keys: title (recommended ' . SeoValues::TITLE_RECOMMENDED
+        . ' characters), description (recommended ' . SeoValues::DESCRIPTION_RECOMMENDED
+        . ' characters), ogImage (site path or full http(s):// address, max ' . SeoValues::LINK_MAX
+        . ' characters, empty to remove). Longer title or description returns a warning. canonical and robots shown by page_get are not to be sent back.';
 
     public function __construct(
         private readonly Schema $schema,
@@ -55,7 +61,7 @@ final class PageCreateTool extends AbstractMcpTool
             'template' => self::string('Template key from site_schema; default "default".', 64),
             'parent_id' => self::string('Id of the parent page; omit for the top level (the template decides where it may stand).', 64),
             'fields' => ['type' => 'object', 'description' => 'Template fields by key (see site_schema kind=template).'],
-            'seo' => ['type' => 'object', 'description' => 'SEO: {"title": "≤70", "description": "≤160"}.'],
+            'seo' => ['type' => 'object', 'description' => self::SEO_DESCRIPTION],
             'sections' => ['type' => 'array', 'description' => 'Sections in order: [{"type": "<section type>", "data": {…fields…}, "hidden": false}]. See site_schema kind=section.', 'maxItems' => 40, 'items' => ['type' => 'object']],
         ], ['title', 'url']);
     }
@@ -114,7 +120,12 @@ final class PageCreateTool extends AbstractMcpTool
         }
         $page = $this->pages->create($input);
 
-        return ['created' => true, 'note' => 'Saved as a draft; it is not on the site until published.', 'page' => $this->shapes->pageView($this->pages->getDraft($page['id']), false)];
+        $out = ['created' => true, 'note' => 'Saved as a draft; it is not on the site until published.', 'page' => $this->shapes->pageView($this->pages->getDraft($page['id']), false)];
+        if (null !== ($warning = self::seoWarning($args['seo'] ?? null))) {
+            $out['warning'] = $warning;
+        }
+
+        return $out;
     }
 
     /** @return list<string> */
@@ -124,19 +135,39 @@ final class PageCreateTool extends AbstractMcpTool
             return [];
         }
         if (!\is_array($seo)) {
-            return ['seo: must be an object {title, description}'];
+            return ['seo: must be an object {title, description, ogImage}'];
         }
         $out = [];
         foreach ($seo as $k => $v) {
-            if (!\in_array($k, ['title', 'description'], true)) {
-                $out[] = \sprintf('seo.%s: unknown key (title, description)', $k);
+            if (!\in_array($k, ['title', 'description', 'ogImage'], true)) {
+                $out[] = \sprintf('seo.%s: unknown key (title, description, ogImage)', $k);
             } elseif (!\is_string($v)) {
                 $out[] = \sprintf('seo.%s: must be a string', $k);
-            } elseif (\mb_strlen($v) > ('title' === $k ? 70 : 160)) {
-                $out[] = \sprintf('seo.%s: at most %d characters (got %d)', $k, 'title' === $k ? 70 : 160, \mb_strlen($v));
+            } elseif ('ogImage' === $k) {
+                $image = \trim($v);
+                if ('' !== $image && (\mb_strlen($image) > SeoValues::LINK_MAX || !SeoValues::isLink($image))) {
+                    $out[] = \sprintf('seo.ogImage: a site path starting with / or a full http(s):// address, at most %d characters', SeoValues::LINK_MAX);
+                }
             }
         }
 
         return $out;
+    }
+
+    /** A sentence for each sent title or description longer than search results usually show; null when none is. */
+    public static function seoWarning(mixed $seo): ?string
+    {
+        if (!\is_array($seo)) {
+            return null;
+        }
+        $warnings = [];
+        foreach (['title' => SeoValues::TITLE_RECOMMENDED, 'description' => SeoValues::DESCRIPTION_RECOMMENDED] as $key => $limit) {
+            $value = $seo[$key] ?? null;
+            if (\is_string($value) && ($length = \mb_strlen($value)) > $limit) {
+                $warnings[] = \sprintf('seo.%s has %d characters; search results usually show about %d.', $key, $length, $limit);
+            }
+        }
+
+        return [] === $warnings ? null : \implode(' ', $warnings);
     }
 }

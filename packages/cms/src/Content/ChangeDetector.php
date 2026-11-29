@@ -69,7 +69,13 @@ final class ChangeDetector
         foreach (Schema::pageFields() as $f) {
             $a = Json::get($page, $f->key());
             $b = Json::get($published, $f->key());
-            if (!$this->values->equal($f, $a, $b)) {
+            // plain text of a page: a missing key, null and '' are the same «nothing»; malformed old values fall back to the general comparison
+            $plain = \in_array($f->type(), ['text', 'textarea'], true)
+                && (null === $a || \is_scalar($a)) && (null === $b || \is_scalar($b));
+            $equal = $plain
+                ? (string) ($a ?? '') === (string) ($b ?? '')
+                : $this->values->equal($f, $a, $b);
+            if (!$equal) {
                 if (!$describe) {
                     $out[] = [];
                     continue;

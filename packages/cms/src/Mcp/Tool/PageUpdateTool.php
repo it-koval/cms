@@ -50,7 +50,7 @@ final class PageUpdateTool extends AbstractMcpTool
             'id' => self::string('Page id.', 64),
             'title' => PageInputRules::TITLE_SCHEMA + ['description' => 'New nonempty page name.'],
             'url' => PageInputRules::ADDRESS_SCHEMA + ['description' => 'New address starting with / (≤255). A live page keeps its old address until published, then a redirect is made.'],
-            'seo' => ['type' => 'object', 'description' => 'SEO: {"title": "≤70", "description": "≤160"}; keys you omit stay as they are.'],
+            'seo' => ['type' => 'object', 'description' => PageCreateTool::SEO_DESCRIPTION . ' Keys you omit stay as they are.'],
             'fields' => ['type' => 'object', 'description' => 'Template fields to change, by key; fields you omit stay as they are.'],
             'locale' => self::localeProperty(),
         ], ['id']);
@@ -100,11 +100,18 @@ final class PageUpdateTool extends AbstractMcpTool
             }
         }
         if (isset($args['seo'])) {
-            // the service replaces the whole SEO block: keep the half that was not sent
-            $patch['seo'] = (array) $args['seo'] + (array) $this->pages->get($id, $locale)['seo'];
+            // The service merges SEO too. Include the stored values here so hooks still receive the full map;
+            // an old empty robots, canonical or ogImage is left out, so this call does not remove a key the agent did not send.
+            $stored = \array_filter((array) $this->pages->get($id, $locale)['seo'], static fn (mixed $v, string|int $k): bool => \in_array($k, ['title', 'description'], true) || '' !== $v, \ARRAY_FILTER_USE_BOTH);
+            $patch['seo'] = (array) $args['seo'] + $stored;
         }
         $this->pages->update($id, $locale, $patch);
 
-        return ['updated' => true, 'page' => $this->shapes->pageView($this->pages->getDraft($id, $locale), false)];
+        $out = ['updated' => true, 'page' => $this->shapes->pageView($this->pages->getDraft($id, $locale), false)];
+        if (null !== ($warning = PageCreateTool::seoWarning($args['seo'] ?? null))) {
+            $out['warning'] = $warning;
+        }
+
+        return $out;
     }
 }

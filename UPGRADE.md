@@ -36,6 +36,35 @@ See the [ITK CMS public API](packages/cms/API.md) for the supported types, metho
 
 This section lists the manual steps a release needs, newest first.
 
+### Unreleased
+
+This version has no database migrations. It changes how the SEO of a page is saved.
+
+#### SEO of a page is merged
+
+`PageService::update()` and `saveDraft()` now merge the sent `seo` into the stored map of that language version:
+
+- A sent `title` or `description` replaces the old one. A key you do not send stays.
+- To remove `robots`, `canonical` or `ogImage`, send `''` or `null` for it. `title` and `description` are never removed.
+- A missing, `null` or empty `seo` changes nothing.
+- Arrays and objects are refused with 422. Scalar values are converted to strings.
+- A new `ogImage` must be a path of the site that starts with `/` or an `http(s)://` address, at most 512 characters. A value already stored is not checked again when it is sent back unchanged.
+
+Check the site code and the hooks:
+
+```php
+// This call previously cleared the description and every other key.
+$pages->update($id, 'ru', ['seo' => ['title' => 'New title']]);
+// The call now changes only the title. Clear the description explicitly.
+$pages->update($id, 'ru', ['seo' => ['description' => '']]);
+```
+
+For API and site updates, `beforeUpdating` receives the submitted SEO keys. The service merges them after the hook. MCP `page_update` still supplies the full SEO map to hooks. A hook that removed an optional key by omitting it now returns that key with `''` or `null`. For example, set `$data['seo']['ogImage'] = '';` to remove the image.
+
+Creating a translation by copying another version copies the image and `robots` and omits `canonical`.
+
+Sites with a custom social image field can switch to the field in page settings. That field supplies the page's value for `itk_seo().ogImage`.
+
 ### 0.5.0
 
 This version has no database migrations or incompatible changes.

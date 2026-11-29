@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Itk\Cms\Schema;
 
+use Itk\Cms\Content\SeoValues;
 use Itk\Cms\Field\FieldInterface;
 use Itk\Cms\I18n\I18n;
 use Itk\Cms\Security\Viewer;
@@ -313,6 +314,7 @@ final class Schema
 
     /**
      * Page-level fields outside sections (title, address, SEO); keys may be dotted.
+     * The max() values of seo.title and seo.description are recommendations for the counter. The server does not enforce them.
      *
      * @return list<FieldInterface>
      */
@@ -321,8 +323,9 @@ final class Schema
         return [
             Field::text('title', I18n::t('model.page_title'))->max(70)->required()->help(I18n::t('model.page_title_help')),
             Field::text('url', I18n::t('model.page_url'))->max(80)->required()->help(I18n::t('model.page_url_help')),
-            Field::text('seo.title', I18n::t('model.page_seo_title'))->max(70),
-            Field::textarea('seo.description', I18n::t('model.page_seo_description'))->max(160)->rows(3),
+            Field::text('seo.title', I18n::t('model.page_seo_title'))->max(SeoValues::TITLE_RECOMMENDED),
+            Field::textarea('seo.description', I18n::t('model.page_seo_description'))->max(SeoValues::DESCRIPTION_RECOMMENDED)->rows(3),
+            Field::text('seo.ogImage', I18n::t('model.page_seo_og_image'))->help(I18n::t('model.page_seo_og_image_help')),
         ];
     }
 

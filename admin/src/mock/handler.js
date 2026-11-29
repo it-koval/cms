@@ -45,6 +45,23 @@ const SEO_FILES_DEFAULT = {
   llms: '# Example\n\n> A demo site of ITK CMS.\n\n## Pages\n\n- [Home](https://example.com/): The main page\n',
 }
 
+const SEO_KEYS = ['title', 'description', 'robots', 'canonical', 'ogImage']
+const seoObject = (value) => !!value && typeof value === 'object' && !Array.isArray(value)
+const seoInvalid = (value) => seoObject(value) && SEO_KEYS.some((key) => value[key] !== null && typeof value[key] === 'object')
+function mergeSeo(stored, sent) {
+  const merged = Object.fromEntries(Object.entries(stored || {}).filter(([key]) => SEO_KEYS.includes(key)))
+  for (const key of ['title', 'description']) if (!(key in merged)) merged[key] = ''
+  if (!seoObject(sent)) return merged
+  for (const key of SEO_KEYS) {
+    if (!(key in sent)) continue
+    const raw = sent[key]
+    const value = (raw == null ? '' : typeof raw === 'boolean' ? raw ? '1' : '' : String(raw)).trim()
+    if (['title', 'description'].includes(key) || value) merged[key] = value
+    else delete merged[key]
+  }
+  return merged
+}
+
 const PAGE_KEYS = ['title', 'url', 'seo', 'sections', 'fields', 'parentId', 'template']
 const PAGE_EDIT = ['title', 'url', 'seo', 'fields', 'parentId', 'template']
 const RECORD_META = ['id', 'status', 'updatedAt', 'version', 'awaiting', 'returned', 'published', 'lastPublished', 'translations', 'pos']
@@ -67,7 +84,15 @@ export function createMock(db = makeDb()) {
   const cfgOf = (key) => db.schema.collections.find((c) => c.key === key)
   const findPage = (id) => db.pages.find((p) => p.id === id)
   const dataKeys = (r) => Object.keys(r).filter((k) => !RECORD_META.includes(k))
-  const pageDiff = (p) => p.published ? PAGE_KEYS.filter((k) => !eq(p[k], p.published[k])) : []
+  const pageDiff = (p) => {
+    if (!p.published) return []
+    const value = (data, key) => key.split('.').reduce((at, part) => at?.[part], data)
+    const meta = db.schema.pageFields.filter((f) => {
+      const a = value(p, f.k), b = value(p.published, f.k)
+      return ['text', 'textarea'].includes(f.t) ? String(a ?? '') !== String(b ?? '') : !eq(a, b)
+    }).map((f) => f.k)
+    return [...meta, ...PAGE_KEYS.filter((k) => !['title', 'url', 'seo'].includes(k) && !eq(p[k], p.published[k]))]
+  }
   const recDiff = (r) => r.published ? dataKeys(r).filter((k) => !eq(r[k], r.published[k])) : []
   const pageSummary = (p) => ({
     status: p.published ? 'published' : 'draft', changed: pageDiff(p).length > 0, changes: pageDiff(p).length, published: !!p.published, title: p.title, url: p.url,
@@ -158,7 +183,10 @@ export function createMock(db = makeDb()) {
       const prefix = from && from !== LOCALE ? `/${from}` : ''
       const sourcePath = source.url === prefix ? '/' : source.url.slice(prefix.length) || '/'
       v = { ...copy(strip(source)), seo: { title: '', description: '' }, fields: {}, sections: [] }
-      if (from != null) v = copy(strip(source))
+      if (from != null) {
+        v = copy(strip(source))
+        if (v.seo) delete v.seo.canonical
+      }
       v.url = `/${target}${sourcePath === '/' ? '' : sourcePath}`
     } else {
       const fields = (cfg.tabs || []).flatMap((tab) => tab.fields || [])
@@ -179,7 +207,11 @@ export function createMock(db = makeDb()) {
     if (!id) {
       if (method === 'GET') return ok(inOrder().filter((p) => (!query.template || p.template === query.template) && (query.parentId === undefined || (['null', 'root'].includes(query.parentId) ? p.parentId === null : !query.parentId || p.parentId === query.parentId))).map((p) => flatPage(p, locale)))
       if (method === 'POST') {
-        const made = { id: `p${++db.seq}`, parentId: body.parentId ?? null, template: body.template || 'default', title: body.title || 'Без названия', url: body.url || '/', seo: { title: '', description: '' },
+        if (seoInvalid(body.seo)) return fail(422, 'SEO: each value must be text')
+        const title = body.title || 'Без названия'
+        const seo = mergeSeo([], body.seo)
+        if (!seoObject(body.seo) || !('title' in body.seo)) seo.title = title
+        const made = { id: `p${++db.seq}`, parentId: body.parentId ?? null, template: body.template || 'default', title, url: body.url || '/', seo,
           fields: copy(body.fields) || {}, sections: copy(body.sections) || [], updatedAt: now(), version: `v${++db.seq}`, migrated: false, awaiting: null, returned: null, published: null, pos: db.pages.length * 10 + 5, translations: {} }
         db.pages.push(made)
         recordHistory('page', made, LOCALE, 'create', made.template)
@@ -214,7 +246,11 @@ export function createMock(db = makeDb()) {
     if (((action === 'draft' && method === 'PUT') || (action === 'publish' && method === 'POST')) && body.baseVersion && body.baseVersion !== t.version) return fail(409, 'Страницу изменили, пока она была открыта', { code: 'conflict', current: { version: t.version, ...by(), via: 'admin', viaName: '' } })
     if (!action && method === 'GET') return ok(flatPage(p, locale))
     if ((!action && method === 'PATCH') || (action === 'draft' && method === 'PUT')) {
-      ;(action ? PAGE_KEYS : PAGE_EDIT).forEach((k) => { if (body[k] !== undefined) { t[k] = copy(body[k]); if (['parentId', 'template'].includes(k)) p[k] = copy(body[k]) } })
+      if (seoInvalid(body.seo)) return fail(422, 'SEO: each value must be text')
+      ;(action ? PAGE_KEYS : PAGE_EDIT).forEach((k) => { if (body[k] !== undefined) {
+        if (k === 'seo') { if (seoObject(body.seo) && Object.keys(body.seo).length) t.seo = mergeSeo(t.seo, body.seo) }
+        else { t[k] = copy(body[k]); if (['parentId', 'template'].includes(k)) p[k] = copy(body[k]) }
+      } })
       bump(t)
       recordHistory('page', p, locale, 'edit', p.template)
       return ok(flatPage(p, locale))
@@ -712,7 +748,13 @@ export function createMock(db = makeDb()) {
       case 'notifications': return tail.length ? ok({ ok: true, unread: 0 }) : ok({ items: [], total: 0, unread: 0 })
       case 'seo-files': return seoFilesCall(m, data)
       case 'yandex-webmaster': return yandexWebmaster(m, tail, data)
-      case 'media': return ok(listPage([], query))
+      case 'media': {
+        if (tail.length) return m !== 'GET' && db.media.some((x) => x.id === tail[0]) ? fail(422, 'Changing files is not available in the demo') : NOT_HERE()
+        if (m === 'POST') return fail(422, 'Upload is not available in the demo')
+        if (m !== 'GET') return NOT_HERE()
+        const q = String(query.q ?? '').trim().toLowerCase()
+        return ok(listPage(db.media.filter((x) => (!query.type || x.type === query.type) && (!q || x.name.toLowerCase().includes(q))), query))
+      }
       case 'media-folders': return ok({ folders: [], total: 0, unfiled: 0, ratios: [] })
       case 'prefs': {
         const k = tail.join('/')

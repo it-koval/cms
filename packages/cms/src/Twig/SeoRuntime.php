@@ -16,9 +16,9 @@ use Twig\Extension\RuntimeExtensionInterface;
  * Returns { title, description, robots, canonical, ogImage, rule, alternates }:
  *   title        SEO rule of the address, else the page's SEO title, else the page title, else defaults.title
  *   description  rule, else the page's, else defaults.description
- *   robots       rule, else defaults.robots ('' = print nothing, or the site's own default)
- *   canonical    rule, else defaults.canonical; a full address or '' (then the layout keeps its own logic)
- *   ogImage      rule, else defaults.ogImage; a full address or ''
+ *   robots       rule, else the page version's, else defaults.robots ('' = print nothing, or the site's own default)
+ *   canonical    rule, else the page version's, else defaults.canonical, else the generated canonical of a live page when available
+ *   ogImage      rule, else the rendered page version's, else defaults.ogImage; site paths use the configured SEO origin when available
  *   rule         id of the SEO rule that took part, or null
  * A rule only overrides the fields it fills in. On an error page the rules are not applied.
  *

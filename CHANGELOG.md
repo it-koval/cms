@@ -4,6 +4,25 @@ English | [Русский](CHANGELOG.ru.md)
 
 All notable changes to ITK CMS are recorded in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The [public API reference](packages/cms/API.md) defines the supported integration points.
 
+## [Unreleased]
+
+### Added
+
+- The page settings window (in the page editor and in the list of pages) has an **Image for social networks** field with a choice from the media library, separate for each language version. `itk_seo().ogImage` takes it unless an address rule sets its own image.
+- `page_create` and `page_update` of MCP accept `seo.ogImage` (an empty value removes it).
+
+### Changed
+
+- Page SEO is merged on save. `update($id, $locale, ['seo' => ['title' => '...']])` and `saveDraft()` change only the keys that were sent. Sending only the title preserves the description. A key is removed by sending `''` or `null` for `robots`, `canonical` or `ogImage`. See [UPGRADE.md](UPGRADE.md#unreleased).
+- 70 characters for the title and 160 for the description in search are a recommendation everywhere. The page settings window in the list shows a warning and saves longer text. MCP saves longer text and returns a `warning`.
+- A translation made by copying a language version omits `canonical`. That address points to the source language version.
+
+### Fixed
+
+- Saving the page settings and editing sections preserve `seo.ogImage`, `seo.canonical` and `seo.robots` written through the API, MCP or site code.
+- A change to the social image alone can be published. It appears in the list row, the counter on the home screen and the history summary, and enables the **Publish** button.
+- A double press of **Save** in the page settings window of the list sends one request.
+
 ## [0.5.0] - 2026-11-29
 
 ITK CMS 0.5.0 adds built-in windows for admin plugins in the backward-compatible `window.ITK` 2.1.0 contract and requires no database migrations.

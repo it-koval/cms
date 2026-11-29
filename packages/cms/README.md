@@ -647,7 +647,7 @@ Each object lifecycle operation on a collection record or a page goes like this:
 - Any `before…` can throw `Itk\Cms\Content\ContentException`. The change is cancelled, and the editor sees the exception text. `after…` runs after the save, and an exception in it rolls nothing back.
 - A mass operation first calls the shared `before` once. Then each record goes through its own `before…` and the database write, all in one transaction. The `after…` of each record and the shared `afterMass…` run after the transaction, and only if it did not roll back.
 - The core removes `readonly()` fields and fields hidden by `canSee()` from the person's data before the events. Values added by a hook are saved.
-- Page data in `beforeCreating` and `beforeUpdating` is nested: `{title, url, seo, parentId, template, sections, fields: {...}}`. An update brings only the changing keys. An unknown top-level key is ignored.
+- Page data in `beforeCreating` and `beforeUpdating` has the nested shape `{title, url, seo, parentId, template, sections, fields: {...}}`. An update brings only the changing keys. An unknown top-level key is ignored. `seo` reaches the hook as sent. The service merges it into the draft after the hook. Omitting an SEO key keeps its stored value. Return `''` or `null` to remove `robots`, `canonical` or `ogImage`. For `title` and `description`, these values store `''`.
 - A move in the tree goes through `beforeUpdating` with the data `{parentId}`. A hook can cancel the move with an exception, but cannot change it. **Discard edits** does not call the update hooks.
 - The publish events of a page carry `data['previousUrl']`: the address of the language version's last saved publication before this one (live or unpublished), as stored, or `null` on the first publication. Records of collections do not have the key.
 - Returning an unpublished page to the site calls `RecordPublished` and `afterPublished` without `before…`.
@@ -979,6 +979,20 @@ In PHP, `Itk\Cms\I18n\I18n::t('area.key', ['name' => $x])` returns interface tex
 A site does not register new interface languages. A language is added to the bundle itself. The steps are in [CONTRIBUTING.md](https://github.com/it-koval/cms/blob/main/CONTRIBUTING.md#add-an-interface-language).
 
 ## SEO
+
+### Page SEO
+
+The page settings in the editor and in the pages list include the search title, description and **Image for social networks**. Each language version has its own image. Choose it from the media library or remove it in the settings. Creating a translation by copying another version copies its SEO, including `ogImage` and `robots`, and omits `canonical`, which points to the source version.
+
+The `seo` map contains `title` and `description`, plus optional `robots`, `canonical` and `ogImage`. Use the media library's `src` string or a full HTTP(S) address for the image. The `upload_url` setting supplies the prefix for a site path. A new or changed image must be a site path starting with `/` or a full HTTP(S) address without spaces, at most 512 characters.
+
+`PageService::update()` and `saveDraft()` merge the submitted SEO keys into that language's draft. For example, `update($id, $loc, ['seo' => ['title' => 'New search title']])` keeps the description and all optional keys. The service keeps the map when `seo` is omitted, is `null`, is not an array or is an empty array. Within the map, an explicit `''` or `null` removes `robots`, `canonical` or `ogImage`. For `title` and `description`, it stores `''`. Text values are trimmed. Unknown keys are ignored. Restoring a historical version replaces the entire SEO map with that snapshot.
+
+The recommended search lengths are 70 characters for the title and 160 for the description. Longer text is saved. Both settings windows show a counter and warning. MCP returns a `warning` for submitted text over these recommendations. `page_create` and `page_update` accept `title`, `description` and `ogImage` in `seo`. Do not send back `canonical` or `robots` from `page_get`. Send `ogImage: ''` to remove the image.
+
+An image-only change is shown as a draft change and can be published. Changing only `robots` or `canonical` through the API does not enable publication because those keys are not included in page change detection.
+
+`ogImage` uses the first nonempty value from the URL rule, the rendered page version's `seo.ogImage`, then the `itk_seo({ogImage: ...})` argument. Preview uses the draft. The live site uses the published version. A site path becomes a full URL when the site has a configured SEO origin.
 
 ### SEO rules for URLs
 

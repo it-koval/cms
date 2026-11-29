@@ -2,6 +2,9 @@
 // The API returns a flat page of one language:
 //   { id, parentId, template, locale, translated:true, title, url, status, updatedAt, version, migrated, seo, sections, fields, awaiting, returned }
 // `locale` goes in the query string (?locale=ru); omitted = the main language. Errors are ApiError with the server's message (404 / 409 / 422).
+// SEO (`seo`: title, description, ogImage; the map may also carry robots and canonical set through the API) is MERGED by the server on saveDraft and update: send only the keys
+// that change. A sent title or description replaces the old one, '' or null removes ogImage / robots / canonical, a missing key stays, a missing or empty `seo` changes nothing.
+// A new ogImage must be a path of the site (starts with /) or an http(s) address, at most 512 characters (422 otherwise). The lengths 70 and 160 are advice, never checked.
 //
 //   list({ locale, template, parentId })  GET    pages?locale=&template=&parentId=      all pages (without sections), see ROW below
 //   get(id, locale)                       GET    pages/:id/draft                        working copy of one language (404 when there is no such version)

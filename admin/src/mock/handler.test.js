@@ -512,7 +512,7 @@ describe('requests and their delivery to the messengers', () => {
     expect(first).toMatchObject({ total: 4, page: 1, perPage: 2 })
     expect(first.items.map((item) => item.id)).toEqual([5, 4])
     expect(second.items.map((item) => item.id)).toEqual([3, 2])
-    expect(get('media', { page: '2' }).body).toEqual({ items: [], total: 0, page: 2, perPage: 50, nextCursor: null, previousCursor: null })
+    expect(get('media', { page: '2' }).body).toEqual({ items: [], total: 3, page: 2, perPage: 50, nextCursor: null, previousCursor: null })
     db.requests.push({ ...row, id: 6, locale: 'kk' })
     expect(get('requests', { locale: 'kk', perPage: '2', page: '2', cursor: first.nextCursor }).body.items.map((item) => item.id)).toEqual([3, 2])
   })
@@ -585,4 +585,84 @@ describe('my tokens in the demo (me/tokens)', () => {
     expect(call('POST', 'me/tokens/nope/revoke').status).toBe(404)
     expect(get('me').body).toHaveProperty('perms')
   })
+})
+
+describe('page SEO in the demo', () => {
+  const write = (id, seo, method = 'PATCH') => call(method, `pages/${id}${method === 'PUT' ? '/draft' : ''}`, { body: { seo } })
+
+  it('merges only sent SEO keys and removes optional values with empty or null input', () => {
+    const id = get('pages').body.find((p) => p.template === 'default').id
+    write(id, { title: 'Search title', description: 'Description', ogImage: '/social.jpg', canonical: '/canonical', robots: 'noindex,follow' })
+    expect(write(id, { title: 'New title' }, 'PUT').body.seo).toEqual({ title: 'New title', description: 'Description', ogImage: '/social.jpg', canonical: '/canonical', robots: 'noindex,follow' })
+    expect(write(id, { ogImage: '', canonical: null }).body.seo).toEqual({ title: 'New title', description: 'Description', robots: 'noindex,follow' })
+    expect(write(id, null).body.seo).toEqual({ title: 'New title', description: 'Description', robots: 'noindex,follow' })
+    expect(write(id, []).body.seo).toEqual({ title: 'New title', description: 'Description', robots: 'noindex,follow' })
+    expect(write(id, {}).body.seo).toEqual({ title: 'New title', description: 'Description', robots: 'noindex,follow' })
+  })
+
+  it('uses supplied SEO on page creation and ignores unknown keys', () => {
+    const result = call('POST', 'pages', { body: { title: 'New page', url: '/new', seo: { description: ' Description ', ogImage: '/social.jpg', unknown: 'drop' } } })
+    expect(result.status).toBe(201)
+    expect(result.body.seo).toEqual({ title: 'New page', description: 'Description', ogImage: '/social.jpg' })
+  })
+
+  it('shows a picture-only edit as changed, while empty and missing optional SEO values compare equal', () => {
+    const db = makeDb()
+    const page = db.pages.find((p) => p.template === 'default' && p.published)
+    page.seo = { title: '', description: '' }
+    page.published.seo = { title: '', description: '', ogImage: '' }
+    mock = createMock(db)
+    expect(get('pages').body.find((p) => p.id === page.id).changed).toBe(false)
+    write(page.id, { ogImage: '/social.jpg' }, 'PUT')
+    expect(get('pages').body.find((p) => p.id === page.id).changed).toBe(true)
+    call('POST', `pages/${page.id}/publish`, { body: {} })
+    expect(get('pages').body.find((p) => p.id === page.id).changed).toBe(false)
+    write(page.id, { ogImage: '' })
+    expect(get('pages').body.find((p) => p.id === page.id).changed).toBe(true)
+  })
+
+  it('offers three built-in social images and refuses demo uploads', () => {
+    const items = get('media').body.items
+    expect(items).toHaveLength(3)
+    items.forEach((m, i) => {
+      expect(m).toMatchObject({ id: expect.any(String), src: expect.stringMatching(/^data:image\/svg\+xml,/), name: expect.any(String), alt: expect.any(String), width: 1200, height: 630, w: 1200, h: 630, type: 'img', folderId: null, originalName: expect.any(String), thumb: m.src, mime: 'image/svg+xml', focal: null, crops: {}, used: [], createdAt: expect.any(String) })
+      expect(decodeURIComponent(m.src.split(',').slice(1).join(','))).toContain(`og-${i + 1}`)
+    })
+    expect(call('POST', 'media', { body: {} })).toMatchObject({ status: 422, body: { error: 'Upload is not available in the demo' } })
+    expect(get('media/not-a-file').status).toBe(404)
+    expect(call('PATCH', `media/${get('media').body.items[0].id}`, { body: { alt: 'x' } })).toMatchObject({ status: 422, body: { error: 'Changing files is not available in the demo' } })
+    expect(call('DELETE', `media/${get('media').body.items[0].id}`)).toMatchObject({ status: 422 })
+    expect(call('POST', 'media/not-a-file/move', { body: {} }).status).toBe(404)
+    expect(get('pages').body.some((p) => p.seo.ogImage)).toBe(true)
+  })
+
+  it('filters media by type and matches names without regard to case', () => {
+    expect(get('media', { q: ' OG-2 ', type: 'img' }).body.items.map((m) => m.name)).toEqual(['og-2'])
+    expect(get('media', { type: 'pdf' }).body).toMatchObject({ items: [], total: 0 })
+  })
+
+  it('copies a page translation image and robots while leaving its source canonical behind', () => {
+    const db = makeDb()
+    const page = db.pages.find((p) => p.template === 'default')
+    page.seo = { title: 'Source title', description: 'Source description', ogImage: '/social.jpg', robots: 'noindex,follow', canonical: '/source' }
+    delete page.translations.en
+    mock = createMock(db)
+    const copied = call('POST', `pages/${page.id}/translations`, { query: { locale: 'en' }, body: { from: 'ru' } })
+    expect(copied.status).toBe(201)
+    expect(copied.body.seo).toEqual({ title: 'Source title', description: 'Source description', ogImage: '/social.jpg', robots: 'noindex,follow' })
+    expect(get(`pages/${page.id}`).body.seo.canonical).toBe('/source')
+  })
+
+  it('an autosave without seo, or with an empty one, keeps the stored map', () => {
+    const before = get('pages/p2').body.seo
+    call('PUT', 'pages/p2/draft', { body: { title: 'О нас' } })
+    expect(get('pages/p2').body.seo).toEqual(before)
+    call('PUT', 'pages/p2/draft', { body: { seo: {} } })
+    expect(get('pages/p2').body.seo).toEqual(before)
+  })
+
+  it('the schema carries the image field', () => {
+    expect(get('schema').body.pageFields.map((f) => f.k)).toContain('seo.ogImage')
+  })
+
 })
