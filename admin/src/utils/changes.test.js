@@ -38,3 +38,34 @@ describe('recordChanges of a matrix record', () => {
     expect(recordChanges({ view: 'matrix', matrix: {}, tabs: [] }, pub, pub)).toEqual([])
   })
 })
+
+describe('page text metadata changes', () => {
+  it('equates empty, null and missing values, and detects an image change', async () => {
+    const { loadSchema } = await import('@/schema/registry.js')
+    const { pageChanges } = await import('./changes.js')
+    loadSchema({ pageFields: [
+      { k: 'title', t: 'text', label: 'Title' },
+      { k: 'seo.title', t: 'text', label: 'Search title' },
+      { k: 'seo.description', t: 'textarea', label: 'Description' },
+      { k: 'seo.ogImage', t: 'text', label: 'Social image' },
+    ] })
+    const empty = { title: '', seo: { title: '', description: '', ogImage: '' }, sections: [] }
+    const missing = { seo: { title: null, description: null }, sections: [] }
+    expect(pageChanges(empty, missing)).toEqual([])
+    expect(pageChanges(missing, empty)).toEqual([])
+    expect(pageChanges({ ...empty, seo: { ...empty.seo, ogImage: '/social.jpg' } }, missing)).toEqual([
+      expect.objectContaining({ kind: 'meta', key: 'seo.ogImage', val: '/social.jpg' }),
+    ])
+  })
+
+  it('reports a new or removed social image as a change in either direction', async () => {
+    const { loadSchema } = await import('@/schema/registry.js')
+    const { pageChanges } = await import('./changes.js')
+    loadSchema({ pageFields: [{ k: 'seo.ogImage', t: 'text', label: 'Social image' }] })
+    const base = { seo: {}, sections: [] }
+    const withImage = { ...base, seo: { ogImage: '/uploads/a.jpg' } }
+    expect(pageChanges(withImage, base).map((c) => c.key)).toEqual(['seo.ogImage'])
+    expect(pageChanges(base, withImage).map((c) => c.key)).toEqual(['seo.ogImage'])
+  })
+
+})

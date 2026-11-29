@@ -12,7 +12,7 @@ use Symfony\Component\Uid\Uuid;
 /**
  * The version of a page in one language.
  *
- * draft / published: { title, url, seo: { title, description }, sections: [{ id, type, hidden, data }], fields: {} }
+ * draft / published: { title, url, seo: { title, description, robots?, canonical?, ogImage? }, sections: [{ id, type, hidden, data }], fields: {} }
  * published is the snapshot of draft taken at publication; status 'published' means the snapshot is live on the site.
  *
  * @internal

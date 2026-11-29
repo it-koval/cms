@@ -408,9 +408,10 @@ final class McpToolsTest extends KernelTestCase
         $r = $this->mcpCall($ctx, 'page_create', ['title' => 'TestMcp Bad', 'url' => 'no-slash', 'template' => 'test_flat', 'fields' => ['caption' => \str_repeat('x', 50), 'nope' => 1], 'seo' => ['title' => \str_repeat('t', 80), 'x' => 'y'], 'sections' => [['type' => 'text']]]);
         self::assertFalse($r['ok']);
         // Address errors now use the same translated shape rule as normal content writes; aggregation stays intact.
-        foreach (['url: ' . I18n::t('content.page_url_invalid'), 'fields.caption: at most 20', 'fields.nope: unknown field', 'seo.title: at most 70', 'seo.x: unknown key', 'the template "test_flat" has no sections'] as $part) {
+        foreach (['url: ' . I18n::t('content.page_url_invalid'), 'fields.caption: at most 20', 'fields.nope: unknown field', 'seo.x: unknown key (title, description, ogImage)', 'the template "test_flat" has no sections'] as $part) {
             self::assertStringContainsString($part, $r['text']);
         }
+        self::assertStringNotContainsString('seo.title: at most', $r['text'], 'recommended search lengths do not make an otherwise valid title an error');
         self::assertSame(0, self::getContainer()->get('doctrine.dbal.default_connection')->fetchOne("SELECT COUNT(*) FROM itk_page_translation WHERE draft ->> 'title' = 'TestMcp Bad'"));
 
         $unknown = $this->mcpCall($ctx, 'page_create', ['title' => 'TestMcp T', 'url' => '/test-mcp-t', 'template' => 'nothing']);
@@ -444,6 +445,100 @@ final class McpToolsTest extends KernelTestCase
         $page = $this->mcpCall($ctx, 'page_get', ['id' => $ok['data']['page']['id']])['data'];
         self::assertSame(['hero', 'faq'], \array_column($page['sections'], 'type'));
         self::assertNotEmpty($page['sections'][1]['data']['items'][0]['_id'], 'the repeater item got its id');
+    }
+
+    #[Test]
+    public function pageCreateWarnsAboutLongSearchTextWithoutRejectingIt(): void
+    {
+        [$ctx] = $this->as('admin', self::WRITE);
+        $cases = [
+            [70, 160, null],
+            [71, 0, 'seo.title has 71 characters; search results usually show about 70.'],
+            [71, 161, 'seo.title has 71 characters; search results usually show about 70. seo.description has 161 characters; search results usually show about 160.'],
+        ];
+        foreach ($cases as [$titleLength, $descriptionLength, $warning]) {
+            $seo = ['title' => \str_repeat('я', $titleLength), 'description' => \str_repeat('🙂', $descriptionLength), 'ogImage' => '/uploads/mcp-create.jpg'];
+            $reply = $this->mcpCall($ctx, 'page_create', ['title' => 'TestMcp SEO lengths', 'url' => '/test-mcp-seo-length-' . \bin2hex(\random_bytes(6)), 'seo' => $seo]);
+            self::assertTrue($reply['ok'], $reply['text']);
+            $this->mcpPageIds[] = $reply['data']['page']['id'];
+            if (null === $warning) {
+                self::assertArrayNotHasKey('warning', $reply['data']);
+            } else {
+                self::assertSame($warning, $reply['data']['warning']);
+            }
+            self::assertEquals($seo, $reply['data']['page']['seo']);
+            $stored = $this->mcpCall($ctx, 'page_get', ['id' => $reply['data']['page']['id']]);
+            self::assertEquals($seo, $stored['data']['seo']);
+        }
+    }
+
+    #[Test]
+    public function pageUpdateSetsAndRemovesSocialImagesAndExplainsInvalidValues(): void
+    {
+        [$ctx] = $this->as('admin', self::WRITE);
+        $page = $this->mcpPage($ctx, 'TestMcp SEO image', null, ['seo' => ['title' => 'Original title', 'description' => 'Original description']]);
+        foreach (['/uploads/mcp-image.jpg', 'https://cdn.example.com/image.jpg', '/' . \str_repeat('a', 511)] as $image) {
+            $reply = $this->mcpCall($ctx, 'page_update', ['id' => $page['id'], 'seo' => ['ogImage' => $image]]);
+            self::assertTrue($reply['ok'], $reply['text']);
+            self::assertSame($image, $reply['data']['page']['seo']['ogImage']);
+            self::assertSame('Original title', $reply['data']['page']['seo']['title']);
+            self::assertSame('Original description', $reply['data']['page']['seo']['description']);
+            self::assertArrayNotHasKey('warning', $reply['data']);
+        }
+        foreach (['javascript:alert(1)', '//evil.example/x.png', '/ a.png', '/' . \str_repeat('a', 512)] as $invalid) {
+            $reply = $this->mcpCall($ctx, 'page_update', ['id' => $page['id'], 'seo' => ['ogImage' => $invalid]]);
+            self::assertFalse($reply['ok'], $invalid);
+            self::assertStringContainsString('seo.ogImage: a site path starting with / or a full http(s):// address, at most 512 characters', $reply['text']);
+            self::assertSame('/' . \str_repeat('a', 511), $this->mcpCall($ctx, 'page_get', ['id' => $page['id']])['data']['seo']['ogImage']);
+        }
+        foreach (['canonical', 'robots'] as $unknown) {
+            $reply = $this->mcpCall($ctx, 'page_update', ['id' => $page['id'], 'seo' => [$unknown => '/ignored']]);
+            self::assertFalse($reply['ok']);
+            self::assertStringContainsString('seo.' . $unknown . ': unknown key (title, description, ogImage)', $reply['text']);
+        }
+        $reply = $this->mcpCall($ctx, 'page_update', ['id' => $page['id'], 'seo' => ['ogImage' => '']]);
+        self::assertTrue($reply['ok'], $reply['text']);
+        self::assertArrayNotHasKey('ogImage', $reply['data']['page']['seo']);
+        self::assertArrayNotHasKey('ogImage', $this->mcpCall($ctx, 'page_get', ['id' => $page['id']])['data']['seo']);
+    }
+
+    #[Test]
+    public function pageUpdateLeavesOldEmptySeoKeysThatWereNotSent(): void
+    {
+        [$ctx] = $this->as('admin', self::WRITE);
+        $page = $this->mcpPage($ctx, 'TestMcp SEO legacy', null, ['seo' => ['title' => 'Old title']]);
+        $t = self::getContainer()->get(PageService::class)->find($page['id'])->translations->first();
+        self::assertNotFalse($t);
+        $t->draft['seo'] += ['robots' => '', 'canonical' => ''];
+        self::getContainer()->get(EntityManagerInterface::class)->flush();
+
+        $reply = $this->mcpCall($ctx, 'page_update', ['id' => $page['id'], 'seo' => ['title' => 'New title']]);
+        self::assertTrue($reply['ok'], $reply['text']);
+        self::getContainer()->get(EntityManagerInterface::class)->refresh($t);
+        self::assertSame(['title' => 'New title', 'robots' => '', 'canonical' => ''], \array_intersect_key($t->draft['seo'], ['title' => 1, 'robots' => 1, 'canonical' => 1]));
+    }
+
+    #[Test]
+    public function pageUpdateWarnsOnlyForSearchTextSentInThatCall(): void
+    {
+        [$ctx] = $this->as('admin', self::WRITE);
+        $page = $this->mcpPage($ctx, 'TestMcp SEO warnings', null, ['seo' => ['title' => \str_repeat('t', 100), 'description' => \str_repeat('d', 300)]]);
+        $reply = $this->mcpCall($ctx, 'page_update', ['id' => $page['id'], 'seo' => ['ogImage' => '/uploads/only-image.jpg']]);
+        self::assertTrue($reply['ok'], $reply['text']);
+        self::assertArrayNotHasKey('warning', $reply['data']);
+        $reply = $this->mcpCall($ctx, 'page_update', ['id' => $page['id'], 'title' => 'TestMcp New page name']);
+        self::assertTrue($reply['ok'], $reply['text']);
+        self::assertArrayNotHasKey('warning', $reply['data']);
+        $reply = $this->mcpCall($ctx, 'page_update', ['id' => $page['id'], 'seo' => ['description' => \str_repeat('d', 161)]]);
+        self::assertTrue($reply['ok'], $reply['text']);
+        self::assertSame('seo.description has 161 characters; search results usually show about 160.', $reply['data']['warning']);
+        self::assertSame(\str_repeat('t', 100), $reply['data']['page']['seo']['title']);
+        $reply = $this->mcpCall($ctx, 'page_update', ['id' => $page['id'], 'seo' => ['title' => \str_repeat('t', 71), 'description' => \str_repeat('d', 161)]]);
+        self::assertTrue($reply['ok'], $reply['text']);
+        self::assertSame('seo.title has 71 characters; search results usually show about 70. seo.description has 161 characters; search results usually show about 160.', $reply['data']['warning']);
+        $reply = $this->mcpCall($ctx, 'page_update', ['id' => $page['id'], 'seo' => ['title' => \str_repeat('t', 70)]]);
+        self::assertTrue($reply['ok'], $reply['text']);
+        self::assertArrayNotHasKey('warning', $reply['data']);
     }
 
     #[Test]

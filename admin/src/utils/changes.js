@@ -23,7 +23,8 @@ export function pageChanges(page, published) {
   PAGE_FIELDS.forEach((f) => {
     const a = getPath(page, f.k)
     const b = getPath(published, f.k)
-    if (!valuesEqual(f, a, b)) { const d = describeChange(f, a, b); out.push({ kind: 'meta', sec: null, key: f.k, name: t('core.change_page'), label: f.label, val: d.val, old: d.old }) }
+    const equal = ['text', 'textarea'].includes(f.t) ? String(a ?? '') === String(b ?? '') : valuesEqual(f, a, b)
+    if (!equal) { const d = describeChange(f, a, b); out.push({ kind: 'meta', sec: null, key: f.k, name: t('core.change_page'), label: f.label, val: d.val, old: d.old }) }
   })
 
   const tpl = getTemplate(page.template)

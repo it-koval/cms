@@ -24,7 +24,7 @@ final class SeoRuleService
     /** What «Индексация» may say. Empty = the page decides (the site's default is «index,follow»). */
     public const ROBOTS = ['index,follow', 'index,nofollow', 'noindex,follow', 'noindex,nofollow'];
 
-    private const FIELDS = ['title' => 255, 'description' => 500, 'canonical' => 512, 'ogImage' => 512];
+    private const FIELDS = ['title' => 255, 'description' => 500, 'canonical' => SeoValues::LINK_MAX, 'ogImage' => SeoValues::LINK_MAX];
 
     public function __construct(
         private readonly EntityManagerInterface $em,
@@ -212,7 +212,7 @@ final class SeoRuleService
             }
         }
         foreach (['canonical' => 'content.seo_canonical_invalid', 'ogImage' => 'content.seo_image_invalid'] as $key => $message) {
-            if ('' !== $values[$key] && !\preg_match('~^(/(?![/\\\\])|https?://)\S*$~i', $values[$key])) {
+            if ('' !== $values[$key] && !SeoValues::isLink($values[$key])) {
                 $errors[$key] = I18n::t($message);
             }
         }

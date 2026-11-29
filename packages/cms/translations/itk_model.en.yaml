@@ -45,6 +45,8 @@
 'model.page_url_help': 'Starts with a slash, for example /about-us. After publishing, visitors to the old address are redirected to the new one automatically.'
 'model.page_seo_title': 'Title in search'
 'model.page_seo_description': 'Description in search'
+'model.page_seo_og_image': 'Image for social networks'
+'model.page_seo_og_image_help': 'May be shown by social networks and messengers when someone shares a link to this page. Use JPG or PNG; recommended size: 1200 × 630 pixels.'
 'model.site_group': 'Site'
 'model.site_name': 'Site name'
 'model.site_domain': 'Site address'

@@ -21,7 +21,7 @@ use Symfony\Contracts\Service\ResetInterface;
  * request with the same value (other parameters, such as utm_source, are ignored). Of several rules the most specific wins:
  * more query parameters, then 'exact' before 'prefix', then the longer path, then the rule of the language itself, then the newer one.
  *
- * A rule only overrides the fields it fills in: title and description lay over the page's own SEO, robots / canonical / ogImage are new.
+ * A rule overrides each SEO field it fills in: title, description, robots, canonical or ogImage.
  * Used by PageRenderer (the page's `seo` already carries the rule) and by the Twig function itk_seo() (any address).
  *
  * @internal
@@ -120,10 +120,10 @@ final class SeoResolver implements ResetInterface
     }
 
     /**
-     * The SEO of a page with the rule laid over it. The result always has `robots`, `canonical`, `ogImage` ('' when no rule sets them)
+     * The SEO of a page with the rule laid over it. The result always has `robots`, `canonical`, `ogImage` ('' when absent from both sources)
      * and `rule` (the id of the rule or null): templates can tell that the rule has been applied already.
      *
-     * @param array<string, mixed> $pageSeo { title, description } of the page
+     * @param array<string, mixed> $pageSeo { title, description, robots?, canonical?, ogImage? } of the page version
      *
      * @return array<string, mixed>
      */
@@ -146,7 +146,8 @@ final class SeoResolver implements ResetInterface
 
     /**
      * What a template prints: the SEO of apply() with the fallbacks. title: SEO, then the page title, then defaults.title;
-     * description, robots, canonical, ogImage: SEO, then the same key of $defaults. Relative canonical and ogImage use the configured SEO origin when available.
+     * description, robots, canonical, ogImage: the rule's value, then the page version's, then the same key of $defaults.
+     * Relative canonical and ogImage use the configured SEO origin when available.
      *
      * @param array<string, mixed> $seo result of apply()
      * @param array<string, mixed> $defaults what the site says when nothing else does

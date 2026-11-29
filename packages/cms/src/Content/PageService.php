@@ -299,6 +299,8 @@ final class PageService
                 }
                 if (null !== $from) {
                     $draft = $this->snapshot($source->draft);
+                    // The canonical address of the source points at a page of another language.
+                    unset($draft['seo']['canonical']);
                     $draft['fields'] = $this->access->input($tpl->fieldList(), (array) $draft['fields']) + $fields;
                     $draft['sections'] = $this->guardSections((array) $draft['sections'], []);
                 } else {
@@ -367,6 +369,7 @@ final class PageService
 
     /**
      * New page, born in the main language as a draft.
+     * `seo` holds title, description, robots, canonical, ogImage (the last three only when not empty); a missing title becomes the page title. See saveDraft() for the rules of ogImage.
      *
      * @param array<string, mixed> $input
      *
@@ -399,6 +402,9 @@ final class PageService
         $this->assertPageTitle($title);
         $this->assertPageAddress($locale, $url);
         $tpl = $this->schema->template($templateKey) ?? throw ContentException::invalid(I18n::t('content.page_template_unknown'));
+        $sentSeo = \is_array($input['seo'] ?? null) ? $input['seo'] : [];
+        $seo = $this->mergeSeo([], $sentSeo + ['title' => $title]);
+        $this->assertPageOgImage($sentSeo['ogImage'] ?? null);
         self::assertNotReserved($url);
         $this->assertLocaleAddress($locale, $url);
         $this->lockAddress($locale, $url);
@@ -434,7 +440,7 @@ final class PageService
         $t->draft = [
             'title' => $title,
             'url' => $url,
-            'seo' => $this->normalizeSeo((array) ($input['seo'] ?? []) + ['title' => $title, 'description' => '']),
+            'seo' => $seo,
             'sections' => $sections,
             'fields' => $fields,
         ];
@@ -451,6 +457,8 @@ final class PageService
      * Autosave of the editor: title, url, seo, sections, fields, parentId, template (the last two are shared by all languages).
      * With `$baseVersion` (the `version` of the page the editor loaded or saved last) the draft must still be that one, else 409 `conflict` and nothing is written.
      * The check and the write are one step under the lock of the page, on the copy read after the lock was taken. Without a version the save is not checked.
+     * `seo` is merged into the stored map of that language: a sent title or description replaces the old one, an empty robots, canonical or ogImage removes the key, keys not sent stay. A missing, null or empty `seo` changes nothing.
+     * A new ogImage must be a path of the site or an http(s) address of at most 512 characters; the length of title and description is not checked.
      *
      * @param array<string, mixed> $data
      * @param (callable(Page, string): void)|null $guard Internal bundle authorization callback for the refreshed page and effective target template under the write lock. Site code must omit it or pass null.
@@ -468,6 +476,7 @@ final class PageService
 
     /**
      * List-level edit: title, url, seo, fields of that language + parentId, template (shared). No sections.
+     * `seo` is merged into the stored map as in saveDraft(): send only the keys that change; an empty robots, canonical or ogImage removes the key.
      *
      * @param array<string, mixed> $patch
      * @param (callable(Page, string): void)|null $guard Internal bundle authorization callback. Site code must omit it or pass null.
@@ -1418,20 +1427,58 @@ final class PageService
     }
 
     /**
-     * @param array<string, mixed> $seo
+     * Merges the sent SEO keys into the stored map: title and description are replaced (never removed),
+     * robots, canonical and ogImage are removed by an empty value. Other keys are dropped.
+     *
+     * @param array<string, mixed> $stored
+     * @param array<string, mixed> $sent
      *
      * @return array<string, string>
      */
-    private function normalizeSeo(array $seo): array
+    private function mergeSeo(array $stored, array $sent): array
     {
-        $out = ['title' => \trim((string) ($seo['title'] ?? '')), 'description' => \trim((string) ($seo['description'] ?? ''))];
-        foreach (['robots', 'canonical', 'ogImage'] as $key) {
-            if (\array_key_exists($key, $seo)) {
-                $out[$key] = \trim((string) $seo[$key]);
+        $required = ['title' => '', 'description' => ''];
+        $keys = $required + ['robots' => '', 'canonical' => '', 'ogImage' => ''];
+        $seo = [];
+        foreach (\array_keys($keys) as $key) {
+            if (\array_key_exists($key, $stored) && \is_scalar($stored[$key])) {
+                $seo[$key] = (string) $stored[$key];
+            }
+        }
+        $seo += $required;
+        foreach (\array_keys($keys) as $key) {
+            if (!\array_key_exists($key, $sent)) {
+                continue;
+            }
+            $value = $sent[$key];
+            if (null !== $value && !\is_scalar($value)) {
+                throw ContentException::invalid(I18n::t('content.seo_value_invalid'));
+            }
+            $text = \trim((string) $value);
+            if ('' === $text && !isset($required[$key])) {
+                unset($seo[$key]);
+            } else {
+                $seo[$key] = $text;
             }
         }
 
-        return $out;
+        return $seo;
+    }
+
+    /** Validate a submitted image after mergeSeo has checked its type. */
+    private function assertPageOgImage(mixed $sent, mixed $stored = null): void
+    {
+        $value = \trim((string) $sent);
+        $stored = \is_scalar($stored) ? \trim((string) $stored) : null;
+        if ('' === $value || $value === $stored) {
+            return;
+        }
+        if (\mb_strlen($value) > SeoValues::LINK_MAX) {
+            throw ContentException::invalid(I18n::t('content.page_og_image_too_long', ['max' => SeoValues::LINK_MAX]));
+        }
+        if (!SeoValues::isLink($value)) {
+            throw ContentException::invalid(I18n::t('content.page_og_image_invalid'));
+        }
     }
 
     private function assertPageAddress(string $locale, string $url): void
@@ -1538,6 +1585,16 @@ final class PageService
             $data['sections'] = $this->guardSections($data['sections'], (array) ($cur['sections'] ?? []));
         }
         $data = $this->hooks->updating($this->record($p, $t), $data);
+        $seo = null;
+        $sentSeo = $data['seo'] ?? null;
+        $restoring = Revision::RESTORE === $action;
+        if (\is_array($sentSeo) && ($restoring || [] !== $sentSeo)) {
+            $storedSeo = $restoring ? [] : (array) ($cur['seo'] ?? []);
+            $seo = $this->mergeSeo($storedSeo, $sentSeo);
+            if (!$restoring) {
+                $this->assertPageOgImage($sentSeo['ogImage'] ?? null, $storedSeo['ogImage'] ?? null);
+            }
+        }
         $nextTemplate = $this->templateForChange($p, $data);
         if (null !== $guard) {
             $guard($p, $nextTemplate);
@@ -1581,8 +1638,8 @@ final class PageService
         if (\array_key_exists('url', $data)) {
             $next['url'] = $nextAddress;
         }
-        if (\array_key_exists('seo', $data) && \is_array($data['seo'])) {
-            $next['seo'] = $this->normalizeSeo($data['seo']);
+        if (null !== $seo) {
+            $next['seo'] = $seo;
         }
         if ($withSections && !$tplChanged && \array_key_exists('sections', $data) && \is_array($data['sections'])) {
             $next['sections'] = false === $tpl?->hasSections() ? [] : $this->normalizeSections($data['sections']);

@@ -289,3 +289,74 @@ describe('page language drafts and asynchronous loads', () => {
     expect(saveDraft.mock.lastCall[3]).toBe('v9')
   })
 })
+
+describe('page SEO patches and section autosave', () => {
+  async function openPublished() {
+    const { loadSchema } = await import('@/schema/registry.js')
+    loadSchema({ pageFields: [
+      { k: 'title', t: 'text', label: 'Title', max: 70 },
+      { k: 'seo.title', t: 'text', label: 'Search title', max: 70 },
+      { k: 'seo.description', t: 'textarea', label: 'Description', max: 160 },
+      { k: 'seo.ogImage', t: 'text', label: 'Social image' },
+    ] })
+    const page = { ...draft(), url: '/about', seo: { title: 'Search title', description: 'Description', canonical: '/canonical', robots: 'index,follow' } }
+    getDraft.mockResolvedValue({ translated: true, locales: {}, shell: { id: 'p1', template: '' }, page: structuredClone(page), published: structuredClone(page) })
+    const ed = useEditorState('p1', 'ru')
+    await ed.load()
+    return ed
+  }
+
+  it('sends only the changed image and uses the complete returned SEO map for page state and publication changes', async () => {
+    const ed = await openPublished()
+    try {
+      const seo = { ...ed.page.seo, ogImage: '/social.jpg', title: 'Hook title' }
+      saveDraft.mockResolvedValue({ ...ed.page, seo, version: 'v2', updatedAt: 'now' })
+      await ed.saveMeta({ title: ed.page.title, url: ed.page.url, parentId: null, template: '', seo: { ogImage: '/social.jpg' } })
+      expect(saveDraft.mock.calls[0][2].seo).toEqual({ ogImage: '/social.jpg' })
+      expect(ed.page.seo).toEqual(seo)
+      expect(ed.changes).toContainEqual(expect.objectContaining({ key: 'seo.ogImage' }))
+      expect(ed.status).toBe('changed')
+    } finally { ed.discardPending(); ed.dispose() }
+  })
+
+  it('omits SEO when settings contain no changed SEO keys', async () => {
+    const ed = await openPublished()
+    try {
+      saveDraft.mockResolvedValue({ ...ed.page, title: 'New title', version: 'v2' })
+      await ed.saveMeta({ title: 'New title', url: ed.page.url, parentId: null, template: '', seo: {} })
+      expect(saveDraft.mock.calls[0][2]).not.toHaveProperty('seo')
+    } finally { ed.discardPending(); ed.dispose() }
+  })
+
+  it('saves a section successfully without sending seo and keeps the current SEO map', async () => {
+    const ed = await openPublished()
+    try {
+      const seo = { ...ed.page.seo }
+      ed.updateData('s1', { body: 'section autosave' })
+      expect(await ed.flush()).toBe(true)
+      expect(saveDraft).toHaveBeenCalledTimes(1)
+      expect(saveDraft.mock.calls[0][2]).not.toHaveProperty('seo')
+      expect(saveDraft.mock.calls[0][2].sections[0].data.body).toBe('section autosave')
+      expect(ed.page.seo).toEqual(seo)
+      expect(ed.save).toBe('saved')
+    } finally { ed.discardPending(); ed.dispose() }
+  })
+
+  it('does not send stale SEO during section autosave or Keep mine after a conflict', async () => {
+    const ed = await openPublished()
+    try {
+      saveDraft.mockRejectedValueOnce(new ApiError('Changed', 409, { code: 'conflict', current: { version: 'v9' } }))
+      ed.updateData('s1', { body: 'section edit' })
+      expect(await ed.flush()).toBe(false)
+      expect(saveDraft.mock.calls[0][2]).not.toHaveProperty('seo')
+      const serverSeo = { ...ed.page.seo, ogImage: '/server-social.jpg' }
+      saveDraft.mockResolvedValueOnce({ ...ed.page, seo: serverSeo, version: 'v10', updatedAt: 'now' })
+      await ed.keepMine()
+      expect(saveDraft).toHaveBeenCalledTimes(2)
+      expect(saveDraft.mock.calls[1][2]).not.toHaveProperty('seo')
+      expect(saveDraft.mock.calls[1][3]).toBe('v9')
+      expect(ed.page.seo).toEqual(serverSeo)
+      expect(ed.changes).toContainEqual(expect.objectContaining({ key: 'seo.ogImage' }))
+    } finally { ed.discardPending(); ed.dispose() }
+  })
+})

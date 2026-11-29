@@ -234,6 +234,7 @@ export function useEditorState(pageId, locale = app.locale) {
     if (!dirty || !page.value || conflict.value) return saveChain
     dirty = false
     const payload = clone(page.value)
+    delete payload.seo // Only saveMeta writes SEO; section saves must not resend a stale map.
     const queued = flying > 0
     flying++
     const send = async () => {
@@ -244,7 +245,10 @@ export function useEditorState(pageId, locale = app.locale) {
         const r = await (closing ? whileClosing(put) : put())
         failure = null
         takeVersion(r)
-        if (page.value && r) page.value.updatedAt = r.updatedAt
+        if (page.value && r) {
+          page.value.updatedAt = r.updatedAt
+          if (r.seo !== undefined) page.value.seo = r.seo
+        }
         if (!dirty) save.value = 'saved'
         rev.value++
       } catch (e) {
@@ -604,12 +608,14 @@ export function useEditorState(pageId, locale = app.locale) {
     }
   }
 
-  /** Title, address, parent, SEO from «Настройки страницы». Throws ApiError (for example «Страница с таким адресом уже есть»). */
+  /** Title, address, parent, SEO from «Настройки страницы». `meta.seo` holds only the SEO keys that changed ({ title, description, ogImage }, '' removes the image); the server merges them into the rest. Throws ApiError (for example «Страница с таким адресом уже есть»). */
   async function saveMeta(meta) {
     if (readOnly.value) return
     await flush()
     if (conflict.value) throw new Error(STOPPED)
-    const next = { ...clone(page.value), title: meta.title.trim(), url: meta.url.trim(), parentId: meta.parentId || null, template: meta.template || page.value.template, seo: { title: meta.seo.title || '', description: meta.seo.description || '' } }
+    const next = { ...clone(page.value), title: meta.title.trim(), url: meta.url.trim(), parentId: meta.parentId || null, template: meta.template || page.value.template }
+    delete next.seo
+    if (Object.keys(meta.seo || {}).length) next.seo = clone(meta.seo)
     let r
     try {
       r = await api.pages.saveDraft(pageId, locale, next, baseVersion)

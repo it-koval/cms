@@ -41,6 +41,7 @@ const SCHEMA = {
     field('url', 'text', 'Адрес страницы', { max: 80, req: true, help: 'Начинается со слэша, например /about-us.' }),
     field('seo.title', 'text', 'Заголовок в поисковике', { max: 70 }),
     field('seo.description', 'textarea', 'Описание в поисковике', { max: 160, rows: 3 }),
+    field('seo.ogImage', 'text', 'Image for social networks', { help: 'May be shown by social networks and messengers when someone shares a link to this page. Use JPG or PNG; recommended size: 1200 × 630 pixels.' }),
   ],
   templates: [
     { key: 'home', name: 'Главная', about: 'Первая страница сайта, адрес «/».', core: true, parents: null, fields: [], sections: 'all', areas: 'layout', single: true, root: true },
@@ -145,6 +146,13 @@ const USER = {
 }
 
 const T0 = '2026-10-20T09:00:00+00:00'
+
+// Three pictures of the media library, drawn inline (a data: address) so that no file is built into the demo.
+const ogPicture = (n, fill) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630"><rect width="1200" height="630" fill="${fill}"/><text x="600" y="340" font-size="96" text-anchor="middle" fill="#ffffff" font-family="sans-serif">og-${n}</text></svg>`)}`
+const MEDIA = [['#2f6f8f', 1], ['#8f4f2f', 2], ['#4f7f3f', 3]].map(([fill, n]) => {
+  const src = ogPicture(n, fill)
+  return { id: `m${n}`, name: `og-${n}`, originalName: `og-${n}.svg`, src, thumb: src, w: 1200, h: 630, width: 1200, height: 630, kb: 1, alt: '', mime: 'image/svg+xml', type: 'img', folderId: null, focal: null, crops: {}, used: [], createdAt: T0 }
+})
 const section = (id, type, data, hidden = false) => ({ id, type, data, hidden })
 const page = (id, parentId, template, title, url, extra = {}) => ({
   id, parentId, template, title, url, seo: { title: '', description: '' }, fields: {}, sections: [], updatedAt: T0, version: 'v1', migrated: false, awaiting: null, returned: null, ...extra,
@@ -158,7 +166,7 @@ const PAGES = [
       section('s2', 'cards', { headline: 'Что внутри', items: [{ _id: 'i1', title: 'Страницы из секций', text: 'Собирайте страницу из готовых блоков.' }, { _id: 'i2', title: 'Коллекции', text: 'Списки записей: новости, товары.' }] }),
     ],
   }),
-  page('p2', 'p1', 'default', 'О компании', '/about', { sections: [section('s3', 'text', { headline: 'О компании', body: '<p>Мы делаем сайты, которыми удобно управлять.</p>' })] }),
+  page('p2', 'p1', 'default', 'О компании', '/about', { seo: { title: '', description: '', ogImage: MEDIA[0].src }, sections: [section('s3', 'text', { headline: 'О компании', body: '<p>Мы делаем сайты, которыми удобно управлять.</p>' })] }),
   page('p3', 'p1', 'default', 'Контакты', '/contacts', { sections: [section('s4', 'text', { headline: 'Контакты', body: '<p>Напишите нам: hello@example.test</p>' })] }),
   page('p4', null, 'catalog', 'Каталог', '/catalog', { sections: [section('s5', 'hero', { headline: 'Каталог', text: '', btn: '' })] }),
   page('p5', 'p4', 'product', 'Кольцо «Дымка»', '/catalog/dymka', { fields: { name: 'Кольцо «Дымка»', photo: { src: '', alt: '' }, info: 'Серебро, ручная работа', show: true } }),
@@ -213,6 +221,7 @@ export function makeDb() {
     user: copy(USER),
     prefs: {},
     seq: 100,
+    media: copy(MEDIA),
     requests: copy(REQUESTS),
     settings: copy(SETTINGS),
     bots: { telegram: { token: '', serverToken: '123456789:Demo_Telegram_Server_Token_0123456789' }, max: { token: '', serverToken: 'demo-max-server' } },

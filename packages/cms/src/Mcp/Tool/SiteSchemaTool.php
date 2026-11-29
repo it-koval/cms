@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Itk\Cms\Mcp\Tool;
 
 use Itk\Cms\Content\MenuService;
+use Itk\Cms\Content\SeoValues;
 use Itk\Cms\Mcp\AbstractMcpTool;
 use Itk\Cms\Mcp\McpContext;
 use Itk\Cms\Mcp\McpScopes;
@@ -146,7 +147,12 @@ final class SiteSchemaTool extends AbstractMcpTool
         if ($t->isLeaf()) {
             $out['leaf'] = true;
         }
-        $out['pageFields'] = 'Every page also has: title (string), url (string starting with /), seo.title (≤70), seo.description (≤160).';
+        $out['pageFields'] = \sprintf(
+            'Every page also has: title (string), url (string starting with /), seo.title (recommended %d characters), seo.description (recommended %d characters), and seo.ogImage (site path or full http(s):// address, max %d characters, empty to remove). Longer SEO text is saved with a warning.',
+            SeoValues::TITLE_RECOMMENDED,
+            SeoValues::DESCRIPTION_RECOMMENDED,
+            SeoValues::LINK_MAX,
+        );
 
         return $out;
     }

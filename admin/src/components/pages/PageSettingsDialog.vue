@@ -1,5 +1,5 @@
 <script setup>
-// «Настройки страницы»: title, address, template, parent page and the search-engine card (title + description with length budgets).
+// «Настройки страницы»: title, address, template, parent page and the search card (title, description, image for social networks; the lengths 70 and 160 are advice only).
 // The home page keeps its address, template and place. The template list holds only the templates the page may get; changing it asks first when fields would be lost.
 // LANGUAGE: the dialog edits ONE language version (page.locale = the row's language). A non-main version shows its address prefix fixed in front of the input
 // (/en + /about-us) and the dialog says whose version it is; the parent page is shared by all languages (the help text says so).
@@ -8,11 +8,11 @@ import { t } from '@/i18n/index.js'
 import Dialog from 'primevue/dialog'
 import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
-import Textarea from 'primevue/textarea'
 import Message from 'primevue/message'
 import FieldShell from '@/components/form/FieldShell.vue'
 import Icon from '@/components/ui/Icon.vue'
 import PageSelect from './PageSelect.vue'
+import PageSeoFields from './PageSeoFields.vue'
 import { useLayer } from '@/components/ui/overlayStack.js'
 import { api } from '@/api/index.js'
 import { app } from '@/stores/app.js'
@@ -37,8 +37,7 @@ const title = ref('')
 const url = ref('')
 const parent = ref('')
 const template = ref('')
-const seoTitle = ref('')
-const seoDesc = ref('')
+const seo = ref({ title: '', description: '', ogImage: '' })
 const submitted = ref(false)
 const busy = ref(false)
 const serverError = ref('')
@@ -55,13 +54,13 @@ const rules = computed(() => pageRules(props.page))
 const isHome = computed(() => rules.value.isHome)
 const lockTitleUrl = computed(() => rules.value.lockTitle)
 
-const snapshot = () => ({ title: title.value.trim(), url: fullUrl.value, parent: parent.value, tpl: template.value, st: seoTitle.value, sd: seoDesc.value })
+const snapshot = () => ({ title: title.value.trim(), url: fullUrl.value, parent: parent.value, tpl: template.value, st: seo.value.title, sd: seo.value.description, og: seo.value.ogImage })
 
 watch(() => [props.open, props.page && props.page.id], ([o]) => {
   if (!o || !props.page) return
   const p = props.page
   title.value = p.title; url.value = pre.value ? unprefix(p.url, loc.value) : p.url; parent.value = p.parentId || ''; template.value = p.template
-  seoTitle.value = (p.seo && p.seo.title) || ''; seoDesc.value = (p.seo && p.seo.description) || ''
+  seo.value = { title: (p.seo && p.seo.title) || '', description: (p.seo && p.seo.description) || '', ogImage: (p.seo && p.seo.ogImage) || '' }
   submitted.value = false; busy.value = false; serverError.value = ''
   initial.value = snapshot()
 }, { immediate: true })
@@ -86,14 +85,12 @@ const urlErr = computed(() => {
 const show = (e) => (submitted.value ? e : '')
 const titleBudget = computed(() => ({ n: [...title.value].length, max: F.title.max }))
 const urlBudget = computed(() => ({ n: [...fullUrl.value].length, max: F.url.max }))
-const stBudget = computed(() => ({ n: [...seoTitle.value].length, max: F['seo.title'].max }))
-const sdBudget = computed(() => ({ n: [...seoDesc.value].length, max: F['seo.description'].max }))
-const over = computed(() => (!lockTitleUrl.value && (titleBudget.value.n > titleBudget.value.max || urlBudget.value.n > urlBudget.value.max)) || stBudget.value.n > stBudget.value.max || sdBudget.value.n > sdBudget.value.max)
+const over = computed(() => !lockTitleUrl.value && (titleBudget.value.n > titleBudget.value.max || urlBudget.value.n > urlBudget.value.max))
 
 // the snippet as a search engine would show it
-const sTitle = computed(() => seoTitle.value.trim() || title.value.trim() || t('pages.untitled'))
+const sTitle = computed(() => seo.value.title.trim() || title.value.trim() || t('pages.untitled'))
 const sUrl = computed(() => `${app.siteInfo.domain}${fullUrl.value || '/'}`)
-const sDesc = computed(() => seoDesc.value.trim())
+const sDesc = computed(() => seo.value.description.trim())
 
 const close = () => emit('update:open', false)
 // Escape closes the dialog through the coordinator (SPEC 7.1): not while a save is on its way. The Dialog itself returns the focus to the button that opened it.
@@ -125,7 +122,18 @@ const templateHelp = computed(() => {
   return templateHelpText(templateOptions.value.length, multi.value)
 })
 
+// only what the person changed goes to the server: the other SEO keys of the page (canonical, robots) are not in this window and stay as they are
+function seoPatch() {
+  const was = initial.value
+  const out = {}
+  if (seo.value.title !== was.st) out.title = seo.value.title.trim()
+  if (seo.value.description !== was.sd) out.description = seo.value.description.trim()
+  if (seo.value.ogImage !== was.og) out.ogImage = seo.value.ogImage
+  return out
+}
+
 async function save() {
+  if (busy.value) return
   submitted.value = true
   serverError.value = ''
   if (titleError.value || urlErr.value || over.value) {
@@ -134,19 +142,19 @@ async function save() {
     if (bad) bad.focus()
     return
   }
-  if (template.value !== props.page.template) {
-    const lost = lostFieldsText(props.page, template.value, props.pages)
-    if (lost) {
-      const ok = await confirm({ title: t('pages.template_change_title'), message: t('pages.template_change_message', { fields: lost }), confirmLabel: t('pages.template_change_confirm'), danger: true })
-      if (!ok) return
-    }
-  }
-  busy.value = true
+  busy.value = true // before the question: a second press of «Save» meanwhile must not send a second request
   try {
-    const page = await api.pages.update(props.page.id, loc.value, {
-      title: title.value.trim(), url: fullUrl.value, parentId: parent.value || null, template: template.value,
-      seo: { title: seoTitle.value.trim(), description: seoDesc.value.trim() },
-    })
+    if (template.value !== props.page.template) {
+      const lost = lostFieldsText(props.page, template.value, props.pages)
+      if (lost) {
+        const ok = await confirm({ title: t('pages.template_change_title'), message: t('pages.template_change_message', { fields: lost }), confirmLabel: t('pages.template_change_confirm'), danger: true })
+        if (!ok) return
+      }
+    }
+    const patch = { title: title.value.trim(), url: fullUrl.value, parentId: parent.value || null, template: template.value }
+    const changedSeo = seoPatch()
+    if (Object.keys(changedSeo).length) patch.seo = changedSeo
+    const page = await api.pages.update(props.page.id, loc.value, patch)
     emit('saved', page)
     close()
   } catch (e) {
@@ -188,12 +196,7 @@ async function save() {
         <div :class="['s-d', { empty: !sDesc }]">{{ sDesc || t('pages.seo_desc_empty') }}</div>
       </div>
 
-      <FieldShell :label="F['seo.title'].label" for-id="ps-st" :budget="stBudget" :help="t('pages.seo_title_help')">
-        <InputText id="ps-st" v-model="seoTitle" fluid autocomplete="off" :placeholder="title" :invalid="stBudget.n > stBudget.max" />
-      </FieldShell>
-      <FieldShell :label="F['seo.description'].label" for-id="ps-sd" :budget="sdBudget" :help="t('pages.seo_desc_help')">
-        <Textarea id="ps-sd" v-model="seoDesc" rows="3" auto-resize fluid :invalid="sdBudget.n > sdBudget.max" />
-      </FieldShell>
+      <PageSeoFields id-prefix="ps" :title-placeholder="title" :model-value="seo" @update:model-value="seo = $event" />
 
       <p v-if="page.published && dirty" class="note"><Icon name="info" size="s16" />{{ multi ? t('pages.saved_note_multi', { version: ver.gen }) : t('pages.saved_note') }}</p>
     </form>
