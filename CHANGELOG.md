@@ -4,6 +4,65 @@ English | [Русский](CHANGELOG.ru.md)
 
 All notable changes to ITK CMS are recorded in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The [public API reference](packages/cms/API.md) defines the supported integration points.
 
+## [Unreleased]
+
+This release makes form intake safer and easier to run, lets a site delete personal data, hardens the page cache, critical CSS and the Docker kit, and sets `en` as the default content language. It adds two database migrations. See [UPGRADE.md](UPGRADE.md#unreleased).
+
+### Breaking changes
+
+- `itk_cms.main_locale` defaults to `en` (it was `ru`). A site that never set it must set `main_locale: ru` before the update, or its pages are not found. `new SchemaBuilder()` defaults to `en` too.
+
+### Added
+
+- `FormDef::closed()` closes a form: `POST /request/{form}` answers HTTP 410, while the form stays in the schema, the request list, the export and MCP.
+- A form submission can carry a repeat key in the `Idempotency-Key` header or the `itk_key` field. A repeat of the same form, key, address and fields within 24 hours is not saved again and gets the same answer. Migration `Version20261214100000` adds `itk_request.submit_hash`.
+- The `RequestSubmitting` event runs before a request is saved, and a listener can refuse the request with `reject()` (HTTP 422), for example for a captcha. The `RequestSubmitted` event runs after the request is saved, for a CRM.
+- `itk:schema:lint` warns about a form field named `itk_hp` or `itk_key`. Both names are reserved.
+- A request can be deleted for good: **Delete request** in the request card and `DELETE /admin/api/requests/{id}`. It needs the new **Delete** right in the **Requests** area, which only the Administrator role has by default.
+- `itk:requests:prune --days=N [--dry-run]` deletes requests older than N days with their bell notifications. It keeps requests whose delivery failed or is unfinished.
+- [docs/PRIVACY.md](docs/PRIVACY.md): which personal data the core stores, where, how to delete it, and what leaves the server.
+- `itk:knowledge-base:install` creates the knowledge base tables and the PostgreSQL extension `vector` (pgvector 0.8 or newer).
+- `itk:doctor` and `itk:schema:lint` warn when the schema has no section types, with the command that creates one.
+- `itk_cms.analytics.enabled` (default `true`, accepts `%env(bool:...)%`) turns off counters, verification tags, IndexNow pings and Yandex Webmaster calls, for example on a stand with a copy of the production database. `itk_cms.analytics.exclude_routes` lists route name prefixes whose pages get no counters. **Site status** and the field hints say that counters start without the visitor's consent in the default `auto` mode.
+- `itk:doctor` and **Site status** check the proxy setup, the PHP upload limits against `itk_cms.max_upload_mb`, that the routes of the bundle are imported, pending migrations and tasks that a worker took and did not finish.
+- The production Docker kit has a `scheduler` service that runs `itk:history:prune`, `itk:notifications:prune` and `cache:pool:prune` once a day.
+- [docs/DEPLOY.md](docs/DEPLOY.md): sections "Reverse proxy" (nginx and Caddy examples, HSTS, request limit for image variants) and "Operations" (backup script, monitoring, queue, updates, a symptom and action table).
+- The admin shows the file size limit in the media upload area and refuses a larger file before sending it. A failed load of an admin screen, or a failure while the admin starts, shows a message with a **Reload the page** button. The page is never reloaded by itself.
+- The fallback layout `@ItkCms/layout.html.twig` prints `og:title`, `og:description`, `og:url`, `og:type`, a skip link and the page inside `<main id="main">`.
+
+### Changed
+
+- pgvector is needed only for the knowledge base. A site on PostgreSQL 16 or newer without pgvector passes all migrations. The knowledge base tables are now created by `Version20261214120000`, and only where pgvector 0.8 or newer is available. A site that already has the tables keeps them.
+- The page cache serves and fills a request whose query string has only advertising tags (`utm_*`, `yclid`, `ysclid`, `_openstat`, `gclid`, `gbraid`, `wbraid`, `dclid`, `fbclid`, `msclkid`). The tags are not part of the cache key or of the ETag. The ETag of every public page changes once after the update.
+- Images in article and description text get `width` and `height` on output, so the site CSS needs `max-width: 100%; height: auto`.
+- A copy of an image is made under a lock. A visitor's request waits for it at most 1.5 seconds and then gets a redirect to the original with a 30-second cache.
+- Docker kit nginx: the request body limit is 8 MB for every address, `POST /mcp` accepts up to 64 MB and the media upload route up to 256 MB (forms keep 256 KB). `server_tokens` is off, dotfiles answer 404 (except under `/.well-known/` and `/uploads/media/_v/`), and header and body timeouts are set. Frame variants of images are cached for one day, not a year.
+- Docker kit: `SYMFONY_TRUSTED_PROXIES=private_ranges` is the default for `php`, `worker` and `scheduler`, so visitors keep their own address behind the HTTPS proxy of the host. The `php` service of the development kit allows 300 seconds for the first start before its health check fails (it was 60).
+- Letters, IndexNow pings and image variants are retried 5 times (after 1, 3, 9, 27 and 81 minutes) instead of 3 times within seconds. A job taken by a worker that died returns to the queue after 15 minutes, not an hour (default `async` transport).
+- `itk:make:section` writes the default group as `Text and images`. Descriptions of `make` targets and of `admin/package.json` are in English.
+- CI runs the Node tests (`make test-node`) and the admin size budget (`make admin-size`). For pull requests from forks it checks that the admin builds and no longer compares the build with Git. A pull request may change the English documents only and does not carry the admin build.
+- `SECURITY.md` names a fallback way to ask for a private channel when the **Report a vulnerability** button is not available, and describes the security log.
+- Admin: a site whose schema has no section types now says so on the Pages screen, in the page editor and in the section library, with the `itk:make:section` command and a pointer to the Quick start.
+- Admin: the settings group “Analytics and webmaster tools” shows a notice when `itk_cms.analytics.enabled` is `false`. Saved values are kept but have no effect. The shell passes the flag in `window.ITK_ADMIN.analytics.enabled`.
+- Admin: before the server answers, the admin starts in the main language of the site (`window.ITK_ADMIN.mainLocale`, `en` when there is none) instead of Russian.
+
+### Fixed
+
+- Critical CSS. `keep_selectors` and `remove_selectors` are written as in the CSS (`[hidden]`, `.btn:not(.on)`). Entries escaped by hand keep working. An entry that crittr cannot read stops the generation with a reason instead of leaving a page ready with no styles.
+- Critical CSS. A result with no style rules (only `@charset`, `@font-face`, `:root`) is a failure with the reason `no style rules: …`, not a ready page.
+- Critical CSS. `:where(a, b)` is unfolded into one selector per alternative. Rules with a comma inside `:is()`, `:not()`, `:has()` or quotes are left out of the critical CSS with a warning, because crittr loses them together with the neighbouring rules.
+- Critical CSS. The `@keyframes` named in `animation` and `animation-name` of the kept rules are appended to the critical CSS. A root `@import` such as `@import "/css/base.css"` is expanded. `!important` is still lost in crittr: the core does not restore it.
+- A failure of the page cache pool (for example an unreachable Redis) is a cache miss and no longer an error 500 on every public page. The failure goes to the log as a warning.
+- Three migrations (`Version20261124110000`, `Version20261124110100`, `Version20261124090100`) did nothing when `doctrine.dbal.schema_filter` hid the `itk_` tables. `doctrine:schema:validate` and `doctrine:migrations:diff` no longer ask for the knowledge base tables on a database that does not have them.
+- A file larger than PHP `upload_max_filesize`, or an upload larger than `post_max_size`, answers 413 with the limit in the text instead of "No file was chosen or it failed to upload".
+
+### Security
+
+- A setting marked `raw()` can be added or changed only by a person who may manage users, both when it is saved and when it is restored from the history. Everybody else may keep, clear or move what is already there.
+- A redirect target is accepted only as a path of the site (`/new-page`) or a full `http://` or `https://` address with a host and no login. `javascript:`, `//host`, `/\host`, relative addresses and addresses with spaces are refused with 422 when the redirect is saved. Redirects already saved keep working.
+- Logs no longer show the `DETAIL:` block of PostgreSQL errors (the values of the row, such as e-mail addresses and hashes). The message of the error and its code stay.
+- New security log: the `itk_security` Monolog channel gets sign-ins, failed sign-ins, password changes and resets, two-step sign-in events, user and role changes, and AI assistant keys created and revoked. A line holds the event, the ids of the person who acted and of the person concerned, and the request address as an HMAC. Passwords, keys, e-mail addresses and names are never written.
+
 ## [0.6.0] - 2026-11-30
 
 ITK CMS 0.6.0 adds a social image field to page settings, merges page SEO on save instead of replacing it, and makes the 70/160 search lengths a recommendation everywhere. It requires no database migrations.

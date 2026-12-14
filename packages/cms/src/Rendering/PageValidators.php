@@ -15,6 +15,7 @@ use Itk\Cms\I18n\ContentLocales;
 use Itk\Cms\Mail\PublicUrl;
 use Itk\Cms\Security\CspNonce;
 use Itk\Cms\Support\Json;
+use Itk\Cms\Support\TrackingQuery;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\Request;
@@ -23,8 +24,8 @@ use Symfony\Component\HttpFoundation\Request;
  * ETag and Last-Modified of a live page, worked out by the database without drawing the page (the 304 of PageController), and the fingerprint they are made of, which is also the key of PageCache.
  * The fingerprint is a hash of everything a page can show: the page itself (its publication date and the snapshot), the live pages of the language (menus show only live links, lists show pages),
  * the place of those pages in the tree (a list shows pages in that order), the settings, the menus, the live records of the collections, the frames saved for pictures (they decide the address of a picture),
- * the SEO rules, the live language versions of that same page, the critical CSS of the page and the stamp of the stylesheets (both are what itk_stylesheets() prints), the query of the request,
- * the analytics start mode and loader version, the build of the container (a deploy that clears the cache changes it) and the day (UTC): a page that shows what is on right now
+ * the SEO rules, the live language versions of that same page, the critical CSS of the page and the stamp of the stylesheets (both are what itk_stylesheets() prints), the query of the request without the advertising tags (TrackingQuery),
+ * the analytics switch, the analytics start mode and loader version, the build of the container (a deploy that clears the cache changes it) and the day (UTC): a page that shows what is on right now
  * (the tours that have not started yet) is out of date by the evening, so no tag lives longer than a day. The tag is the start of the fingerprint.
  * Drafts stay out of it: the tag is public, so it must not tell when somebody edits a page or a record that is not on the site, and an autosave must not cost the visitors their 304.
  * A live record counts by the time of its publication and not by its snapshot: reading the snapshots of a big collection on every request is ten times the work. Records published before that time was kept count by updatedAt.
@@ -52,6 +53,8 @@ final class PageValidators
         #[Autowire(param: 'itk_cms.analytics.start')]
         private readonly string $analyticsStart = AnalyticsConfig::AUTO,
         private readonly AnalyticsAsset $analyticsAsset = new AnalyticsAsset(),
+        #[Autowire(param: 'itk_cms.analytics.enabled')]
+        private readonly bool $analyticsEnabled = true,
     ) {
     }
 
@@ -105,7 +108,7 @@ final class PageValidators
         $published = $t->publishedAt;
         $newest = \is_string($row['newest']) ? new \DateTimeImmutable($row['newest']) : $published;
 
-        $parts = [$this->build(), $t->page->id, $locale, $published->format('Y-m-d H:i:s'), \sha1(Json::encode(Json::canonical($t->published))), $request->getQueryString() ?? '', $this->clock->now()->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d'), $this->stylesheets->stamp(), $this->analyticsStart, $this->analyticsAsset->version(), ...\array_values($row)];
+        $parts = [$this->build(), $t->page->id, $locale, $published->format('Y-m-d H:i:s'), \sha1(Json::encode(Json::canonical($t->published))), TrackingQuery::rest($request->getQueryString()), $this->clock->now()->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d'), $this->stylesheets->stamp(), $this->analyticsStart, $this->analyticsEnabled ? '1' : '0', $this->analyticsAsset->version(), ...\array_values($row)];
         $parts[] = $this->publicUrl?->seoBase() ?? '';
         if ($this->locales?->isMultilingual()) {
             $parts[] = Json::encode(\array_map(fn (string $code): array => [

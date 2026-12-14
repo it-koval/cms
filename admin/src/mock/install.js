@@ -15,6 +15,7 @@ export function installMock() {
   window.ITK_ADMIN = {
     adminBase: BASE, apiBase: `${BASE}/api`, csrf: me.csrf, user: me, site: { name: 'Демо-сайт', domain: 'demo.example.test' }, mainLocale: 'ru', locale, locales: locales(), previewBase: `${BASE}/preview`,
     loginUrl: `${BASE}/login`, logoutUrl: `${BASE}/logout`, assetsBase: '/bundles/itkcms',
+    upload: { maxBytes: 20 * 1048576 },
   }
   const real = window.fetch.bind(window)
   window.fetch = async (input, init = {}) => {

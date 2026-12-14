@@ -2,6 +2,10 @@
 
 # ITK CMS
 
+[![CI](https://github.com/it-koval/cms/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/it-koval/cms/actions/workflows/ci.yml) [![Packagist version](https://img.shields.io/packagist/v/itk/cms)](https://packagist.org/packages/itk/cms) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![PHP 8.3 or newer](https://img.shields.io/badge/php-%E2%89%A5%208.3-777bb4)](https://packagist.org/packages/itk/cms)
+
+Пакет: [packagist.org/packages/itk/cms](https://packagist.org/packages/itk/cms)
+
 ITK CMS это бандл для Symfony, который добавляет сайту на PHP систему управления содержимым и админку для редакторов. Вы описываете структуру сайта в PHP и пишете Twig-шаблоны. Редакторы собирают страницы из секций, смотрят черновик и публикуют его в админке. Содержимое хранится в PostgreSQL, админка поставляется собранной, поэтому сайту не нужен Node.
 
 Текущая версия 0.6.0. До версии 1.0.0 минорный релиз может менять публичный API. Его границы описаны в [API.ru.md](packages/cms/API.ru.md), правила совместимости и шаги перехода описаны в [UPGRADE.ru.md](UPGRADE.ru.md).
@@ -26,7 +30,7 @@ ITK CMS это бандл для Symfony, который добавляет са
 
 - PHP 8.3 или новее с расширениями `ctype`, `dom`, `gd`, `json`, `mbstring`, `pdo_pgsql` и `sodium`. Расширения `exif` и `intl` необязательны. Ставьте свежий патч-релиз: экран «Состояние сайта» предупреждает, если в версии PHP нет известных исправлений безопасности.
 - Symfony 7.4 (7.4.23 или новее) или 8.1.11 и новее. Symfony 8 требует PHP 8.4 или новее. Symfony 8.0 не поддерживается: срок его поддержки закончился.
-- PostgreSQL 16 или новее с расширением [pgvector](https://github.com/pgvector/pgvector) версии 0.8 или новее. Миграция ядра выполняет `CREATE EXTENSION vector`, поэтому расширение нужно, даже если база знаний не используется. В образе Docker `pgvector/pgvector:pg17` оно уже есть.
+- PostgreSQL 16 или новее. Для базы знаний нужно ещё расширение [pgvector](https://github.com/pgvector/pgvector) версии 0.8 или новее; без базы знаний сайт его не использует. В образе Docker `pgvector/pgvector:pg17` оно уже есть.
 - Composer.
 - Node нужен только для сборки админки из исходников и для критического CSS.
 
@@ -63,7 +67,7 @@ ITK CMS это бандл для Symfony, который добавляет са
 
 4. Замените `config/packages/security.yaml` файлом из раздела [Безопасность](packages/cms/README.ru.md#безопасность-securityyaml) справочника бандла.
 
-5. Задайте язык содержимого в `config/packages/itk_cms.yaml`. По умолчанию `ru`:
+5. Задайте язык содержимого в `config/packages/itk_cms.yaml`. По умолчанию `en`; для русского сайта укажите `ru`:
 
    ```yaml
    itk_cms:
@@ -81,7 +85,16 @@ ITK CMS это бандл для Symfony, который добавляет са
    php bin/console assets:install
    ```
 
-7. Запустите веб-сервер и воркер очереди, как показано в [быстром старте бандла](packages/cms/README.ru.md#быстрый-старт). Затем войдите на `/admin/login` и выполните `php bin/console itk:doctor`. `itk:install` создаёт главную страницу черновиком, поэтому `/` отвечает 404, пока вы её не опубликуете.
+7. Запустите веб-сервер и воркер очереди, как показано в [быстром старте бандла](packages/cms/README.ru.md#быстрый-старт). Затем войдите на `/admin/login` и выполните `php bin/console itk:doctor`.
+
+8. Покажите первую страницу. В ядре нет секций, поэтому опубликованная страница пуста, пока сайт не опишет секцию:
+
+   ```bash
+   php bin/console itk:make:section hero "Hero"
+   php bin/console cache:clear
+   ```
+
+   В админке откройте «Страницы» → «Главная», добавьте секцию «Hero», введите заголовок и нажмите «Опубликовать». `itk:install` создаёт главную страницу черновиком, поэтому `/` отвечает 404, пока её не опубликуют. Откройте `/`: заголовок на странице.
 
 Дальше опишите сайт в `config/itk/schema.php` (шаблоны страниц, секции, коллекции, меню, настройки и формы) и добавьте Twig-шаблоны.
 
@@ -104,6 +117,7 @@ ITK CMS это бандл для Symfony, который добавляет са
 - [Участие в разработке](CONTRIBUTING.ru.md)
 - [Кодекс поведения](CODE_OF_CONDUCT.ru.md)
 - [Политика безопасности](SECURITY.ru.md)
+- [Персональные данные](docs/PRIVACY.ru.md)
 - [Выкладка и откат](docs/DEPLOY.ru.md)
 - [Обновление](UPGRADE.ru.md)
 - [Журнал изменений](CHANGELOG.ru.md)

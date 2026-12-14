@@ -292,6 +292,8 @@
   "forms.media_pick_touch_sub": "Телефоннан: галереядан немесе камерадан.",
   "forms.media_drop": "Файлдарды осында сүйреңіз",
   "forms.media_drop_sub": "немесе таңдау үшін басыңыз. Фото және PDF.",
+  "forms.media_limit": "Файл көлемінің шегі: {size}.",
+  "forms.media_over_limit": "Файл {size}-тан үлкен: бұл сайттың шегі.",
   "forms.media_selected_region": "Таңдалған файлдар",
   "forms.media_selected": "Таңдалды: {count}",
   "forms.media_move_label": "Қайда жылжыту",

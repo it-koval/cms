@@ -36,6 +36,7 @@ import ActionMenu from '@/components/ui/ActionMenu.vue'
 import AdaptiveTable from '@/components/ui/AdaptiveTable.vue'
 import { tip } from '@/primevue/tip.js'
 import EmptyState from '@/components/ui/EmptyState.vue'
+import SchemaEmptyNote from '@/components/ui/SchemaEmptyNote.vue'
 import Skeleton from 'primevue/skeleton'
 import { skeletonRows } from '@/components/ui/skeletonRows.js'
 import { useToast } from '@/components/ui/useToast.js'
@@ -53,6 +54,7 @@ import { pageHref, parentIds, treeRows } from '@/components/pages/tree.js'
 import SortableTree from '@/components/ui/SortableTree.vue'
 import * as T from '@/components/ui/treeOps.js'
 import { canPlace, getTemplate, listingSwitch, templateName, templatesFor } from '@/schema/templates.js'
+import { schema } from '@/schema/registry.js'
 import { toggleNote } from '@/components/collections/labels.js'
 
 const router = useRouter()
@@ -65,6 +67,7 @@ const allPages = ref([]) // every page (the rules of «Новая страниц
 const pages = computed(() => allPages.value.filter((p) => can('pages', 'view', { template: p.template })))
 const scoped = computed(() => !!app.user && Array.isArray(app.user.templates))
 const canNew = computed(() => templatesFor().some((x) => can('pages', 'edit', { template: x.key })))
+const noSections = computed(() => schema.sections.length === 0)
 const loaded = ref(false)
 const loadError = ref('')
 
@@ -471,6 +474,7 @@ async function toggleListed(p, val) {
       </div>
     </div>
 
+    <SchemaEmptyNote v-if="noSections && loaded && !loadError" class="pg-schema-note" />
     <Card v-if="loadError" class="pg-card">
       <template #content>
         <Message severity="error" role="alert"><template #icon><Icon name="alert" size="s16" /></template>{{ loadError }}</Message>
@@ -667,6 +671,7 @@ async function toggleListed(p, val) {
 }
 .act-w { display: inline-flex; }
 .page-h .sub{max-width:74ch}
+.pg-schema-note { margin: 0 0 12px; }
 /* the card of the screen: the table runs to its edges (the old .sheet had no padding), an error and the placeholder have their own */
 .pg-card :deep(.p-card-body) { padding: 18px 22px; gap: 0; }
 .pg-card :deep(.p-card-content) { padding: 0; }
@@ -721,6 +726,7 @@ async function toggleListed(p, val) {
 .pc .ft a { display: inline-flex; align-items: center; min-height: 44px; }
 .pc.mis .tr-ttl a, .pc.mis .ft a { color: var(--ink-2); font-weight: 500; }
 @media (max-width:767px){
+  .pg-schema-note { margin: 0 12px 8px; }
   .pg-card :deep(.p-card-body) { padding: 14px 12px; }
   .pg-list :deep(.p-card-body) { padding: 0; }
   .pg-list :deep(.p-dataview-content), .pg-list :deep(.p-dataview) { border: 0; background: none; padding: 0; }

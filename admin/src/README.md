@@ -27,7 +27,7 @@ window.ITK_ADMIN = {
   adminBase, apiBase, csrf, user, site: { name, domain }, mainLocale,
   siteTexts: { item, section }, locale, locales: [{ code, name }],
   previewBase, loginUrl, logoutUrl, assetsBase,
-  images: { uploadUrl, variantDir, widths }, theme,
+  images: { uploadUrl, variantDir, widths }, theme, upload: { maxBytes },
 }
 ```
 
@@ -35,6 +35,8 @@ window.ITK_ADMIN = {
 - `mainLocale` is the language of the site content, not of the interface.
 - `siteTexts` holds default names for a new item and a new section, in the content language.
 - `theme` holds the colors and radii. See [Theme](#theme).
+- `upload.maxBytes` is the effective file size limit in bytes: the smallest of `itk_cms.max_upload_mb`, PHP `upload_max_filesize` and `post_max_size`. `uploadLimit()` in `utils/media.js` reads it, and `0` means unknown. The media library shows it in the upload area and refuses a larger file before sending it.
+- A screen that fails to load (for example after an update, while the page stayed open) and a failed start show a message with a reload button (`utils/loadFailure.js`, `bootFailure.js`). The page is never reloaded by itself.
 
 ## Source layout
 

@@ -10,6 +10,8 @@ import './styles/editor.css'
 import './styles/responsive.css'
 import './styles/prime.css'
 import { initI18n } from './i18n/index.js'
+import { showBootFailure } from './bootFailure.js'
 
 // a catalogue that did not arrive must not leave a white page: the screen then shows keys, and the reason is in the console
-initI18n().catch((e) => console.error(e)).then(() => import('./start.js')).then(({ start }) => start())
+// a failed start shows a message with a reload button
+initI18n().catch((e) => console.error(e)).then(() => import('./start.js')).then(({ start }) => start()).catch(showBootFailure)

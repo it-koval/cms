@@ -11,6 +11,7 @@ use Itk\Cms\I18n\I18n;
 use Itk\Cms\KnowledgeBase\Embedding\EmbeddingFailed;
 use Itk\Cms\KnowledgeBase\Indexer;
 use Itk\Cms\KnowledgeBase\KnowledgeBaseOptions;
+use Itk\Cms\KnowledgeBase\KnowledgeBaseSchema;
 use Itk\Cms\KnowledgeBase\Model\Freshness;
 use Itk\Cms\KnowledgeBase\Model\Outcome;
 use Itk\Cms\KnowledgeBase\Model\Planned;
@@ -70,6 +71,11 @@ final class KnowledgeBaseSyncCommand extends Command
             $io->error(I18n::t('ops.knowledge_base_off'));
 
             return Command::INVALID;
+        }
+        if (!KnowledgeBaseSchema::tablesExist($this->em->getConnection())) {
+            $io->error(I18n::t('ops.knowledge_base_no_tables'));
+
+            return Command::FAILURE;
         }
         $source = $input->getOption('source');
         if (\is_string($source)) {

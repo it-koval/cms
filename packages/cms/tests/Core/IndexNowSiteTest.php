@@ -89,6 +89,21 @@ final class IndexNowSiteTest extends KernelTestCase
     }
 
     #[Test]
+    public function withTheConfigurationSwitchOffTheStateIsOff(): void
+    {
+        $this->setting('indexNow', true);
+        $this->setting('domain', 'example.org');
+        $c = self::getContainer();
+        $settings = $c->get(SettingsService::class);
+        $sitemap = $c->get(SitemapBuilder::class);
+        $cache = $c->get(CacheItemPoolInterface::class);
+        $http = new MockHttpClient();
+
+        self::assertSame(IndexNowState::Off, (new IndexNowSite($settings, $sitemap, $cache, $this->clock, 'secret-one', $http, false))->state());
+        self::assertSame(IndexNowState::Ready, (new IndexNowSite($settings, $sitemap, $cache, $this->clock, 'secret-one', $http, true))->state());
+    }
+
+    #[Test]
     public function withTheToggleOffNothingElseMatters(): void
     {
         $site = $this->site();

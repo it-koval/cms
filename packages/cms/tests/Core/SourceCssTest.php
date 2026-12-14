@@ -88,6 +88,45 @@ CSS;
     }
 
     #[Test]
+    public function prepareUnfoldsWhereInFilesImportsAndMedia(): void
+    {
+        $read = self::reader([
+            '/css/site.css' => '@import "//cdn.example/f.css";@import "/css/b.css";' . ".a :where(.b, .c){x:1}\n@media (min-width:1px){:where(.d,.e){y:2}}",
+            '/css/b.css' => '.a :where(.b, .c){x:1}',
+        ]);
+
+        self::assertSame(
+            '@import "//cdn.example/f.css";.a :where(.b), .a :where(.c){x:1}' . ".a :where(.b), .a :where(.c){x:1}\n@media (min-width:1px){:where(.d), :where(.e){y:2}}",
+            SourceCss::prepare(['/css/site.css'], $read),
+        );
+    }
+
+    #[Test]
+    public function prepareLeavesOtherCommasAlone(): void
+    {
+        $css = '.d:is(.e, .f){y:2}';
+
+        self::assertSame($css, SourceCss::prepare(['/css/site.css'], self::reader(['/css/site.css' => $css])));
+    }
+
+    #[Test]
+    public function hasBracketCommasSeesWhatWhereExpansionDidNotRemove(): void
+    {
+        self::assertTrue(SourceCss::hasBracketCommas('.d:is(.e, .f){y:2}'));
+        self::assertFalse(SourceCss::hasBracketCommas(SourceCss::prepare(['/css/site.css'], self::reader(['/css/site.css' => '.a :where(.b, .c){x:1}']))));
+        self::assertTrue(SourceCss::hasBracketCommas(SourceCss::prepare(['/css/site.css'], self::reader(['/css/site.css' => ':where(.a,,.b){x:1}']))));
+    }
+
+    #[Test]
+    public function withoutBracketCommasDropsThoseRulesAndEmptyMedia(): void
+    {
+        self::assertSame(
+            '.k{x:1}.m{w:4}',
+            SourceCss::withoutBracketCommas('.k{x:1}.d:is(.e, .f){y:2}@media (min-width:1px){.g:not(.h, .i){z:3}}.m{w:4}'),
+        );
+    }
+
+    #[Test]
     public function whatCrittrLosesIsNamed(): void
     {
         self::assertSame([], SourceCss::lossy('a{x:1}'));

@@ -55,8 +55,49 @@ final class AnalyticsHealthCheckTest extends WebTestCase
         $result = $this->check(['yandexMetrikaId' => '12345678', 'googleAnalyticsId' => 'g-abcd1234', 'yandexVerification' => 'ya-code_Q7z9Kp2m', 'googleVerification' => '<meta name="google-site-verification" content="AbCdEfGh-1234_xyz">']);
 
         self::assertSame(HealthResult::OK, $result->status);
-        self::assertSame('Подключено: Метрика №12345678, GA4 G-ABCD1234, подтверждение Яндекс, подтверждение Google', $result->message);
-        self::assertSame('Подключено: GA4 G-ABCD1234', $this->check(['yandexMetrikaId' => null, 'yandexVerification' => null, 'googleVerification' => null])->message);
+        self::assertSame('Подключено: Метрика №12345678, GA4 G-ABCD1234, подтверждение Яндекс, подтверждение Google. Счётчики стартуют сразу, без согласия посетителя (analytics.start: auto). Для баннера согласия задайте analytics.start: manual (README, раздел Analytics)', $result->message);
+        self::assertSame('Подключено: GA4 G-ABCD1234. Счётчики стартуют сразу, без согласия посетителя (analytics.start: auto). Для баннера согласия задайте analytics.start: manual (README, раздел Analytics)', $this->check(['yandexMetrikaId' => null, 'yandexVerification' => null, 'googleVerification' => null])->message);
+    }
+
+    #[Test]
+    public function verificationCodesAloneKeepThePlainLine(): void
+    {
+        $result = $this->check(['yandexVerification' => 'ya-code_Q7z9Kp2m']);
+
+        self::assertSame(HealthResult::OK, $result->status);
+        self::assertSame('Подключено: подтверждение Яндекс', $result->message);
+        $disabled = new AnalyticsHealthCheck(self::getContainer()->get(SettingsService::class), false);
+        self::assertSame(HealthResult::OFF, $disabled->check()->status);
+    }
+
+    #[Test]
+    public function manualModeKeepsThePlainLine(): void
+    {
+        self::bootKernel();
+        $settings = self::getContainer()->get(SettingsService::class);
+        $settings->set('yandexMetrikaId', '12345678');
+        $settings->set('googleAnalyticsId', 'g-abcd1234');
+
+        $result = (new AnalyticsHealthCheck($settings, true, 'manual'))->check();
+        self::assertSame(HealthResult::OK, $result->status);
+        self::assertSame('Подключено: Метрика №12345678, GA4 G-ABCD1234', $result->message);
+        self::assertNotSame($result->message, (new AnalyticsHealthCheck($settings, true, 'auto'))->check()->message);
+    }
+
+    #[Test]
+    public function disabledByTheConfigurationIsOff(): void
+    {
+        self::bootKernel();
+        $settings = self::getContainer()->get(SettingsService::class);
+        $settings->set('googleAnalyticsId', 'G-ABCD1234');
+        $check = new AnalyticsHealthCheck($settings, false);
+
+        foreach (['12345678', '12ab'] as $id) {
+            $settings->set('yandexMetrikaId', $id);
+            $result = $check->check();
+            self::assertSame(HealthResult::OFF, $result->status);
+            self::assertSame('Выключено в конфигурации (itk_cms.analytics.enabled: false)', $result->message);
+        }
     }
 
     #[Test]

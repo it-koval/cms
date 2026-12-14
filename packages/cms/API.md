@@ -91,11 +91,23 @@ Each bullet lists one fully qualified public type.
 - `Itk\Cms\Event\SeoRulesChanged`
 - `Itk\Cms\Event\SchemaOrgGraph`
 - `Itk\Cms\Event\RequestDelivery`
+- `Itk\Cms\Event\RequestSubmitting`
+- `Itk\Cms\Event\RequestSubmitted`
 - `Itk\Cms\Entity\Request`
 
 Page publish events (`RecordPublishing`, `RecordPublished`) carry `previousUrl` in `data`: the address of the language version's last saved publication before this one (live or unpublished), as stored, or `null` on the first publication. Collection record events do not have the key.
 
+Page and record events (`Record*`) and `SeoRulesChanged` are dispatched only when content is changed through the services of the core (`PageService`, `CollectionService` and the SEO rules service; the admin panel, the API and MCP use them). A change to settings, menus, image crops and the focal point of a media file, and a direct write to the database, dispatch no event. A cache of the site that lives on these events needs a TTL of a few minutes as well.
+
+The `SchemaOrgGraph` graph describes the organization as a node with `@id` `<site address>/#organization`, and `BlogPosting` points to it through `publisher` and `author`. If the site prints its own `ld+json` block with an `Organization`, the node of the core is left out, and the `publisher` references of `BlogPosting` disappear with it. Extend the core graph in a `SchemaOrgGraph` listener instead.
+
 `Entity\Request` is the delivery event's payload. This does not expose the database tables or repositories as a supported integration API.
+
+`RequestSubmitting { form, input, data, meta }` is dispatched after the fields passed validation and before the request is saved, outside any transaction of the CMS. `reject(string $message, array $errors = [])` refuses the request with HTTP 422; `message` and `errors` go to the visitor. Any other exception of a listener is logged (form and exception class only) and the request is accepted; refuse in your own `catch` with `reject()` if your check must fail closed. An exception stops the remaining listeners of the event; keep the check in one listener or catch your own errors. Keep an external call short (2–3 seconds). The event is not dispatched for a closed form, a honeypot hit, the rate limit, field errors or a repeat of an already saved request. `RequestSubmitted { request }` is dispatched after the request is saved and its transaction is committed; put slow work on a Messenger queue.
+
+`FormDef::closed(bool $closed = true)` marks a form closed: `POST /request/{form}` answers HTTP 410; the form stays in the schema, the request list, the schema export and MCP, and `toArray()` returns `closed: true` for it.
+
+A form submission may carry a repeat key in the `Idempotency-Key` header or the `itk_key` body field (16–64 characters `A-Za-z0-9_-`; otherwise it is ignored). A request that matches the form, the key, the address hash and the fields of one saved in the last 24 hours is not saved again; the answer is the same `{"success": true}`. A repeat uses one attempt of the rate limit. Without a client address or a server secret nothing is deduplicated. The page script makes the key when the form opens and replaces it after a success; never print it on the server into HTML (a cached page would share it between visitors).
 
 ### Content and site services
 

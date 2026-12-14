@@ -28,6 +28,7 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  *   refresh()       the same, after a refresh now; it also starts again an ownership check that failed
  *   connect($token) 422 ContentException when the token is empty or refused or the site has no public address, 502 when Yandex does not answer; nothing is stored then
  *   disconnect()    forgets the token, the host and the snapshot; the site stays in Webmaster
+ * With itk_cms.analytics.enabled: false nothing is asked of Yandex: status() answers from what is stored, connect() and refresh() are a 422.
  *
  * Two requests that refresh at once both call Yandex and both save: the calls repeat harmlessly, the last write wins, so there is no lock. A refresh writes nothing when
  * the connection it started from is gone or has another token or host by the time Yandex has answered: a disconnect or a new token in the meantime wins.
@@ -49,6 +50,8 @@ final class WebmasterService
         private readonly ClockInterface $clock,
         #[Autowire(param: 'itk_cms.yandex_webmaster.client_id')]
         private readonly string $clientId,
+        #[Autowire(param: 'itk_cms.analytics.enabled')]
+        private readonly bool $enabled = true,
     ) {
     }
 
@@ -83,6 +86,9 @@ final class WebmasterService
 
     public function refresh(): WebmasterStatus
     {
+        if (!$this->enabled) {
+            throw ContentException::invalid(I18n::t('ops.webmaster_disabled'));
+        }
         $this->update(true);
 
         return $this->view();
@@ -93,6 +99,9 @@ final class WebmasterService
         $token = \trim($token);
         if ('' === $token) {
             throw ContentException::invalid(I18n::t('ops.webmaster_token_empty'));
+        }
+        if (!$this->enabled) {
+            throw ContentException::invalid(I18n::t('ops.webmaster_disabled'));
         }
         $origin = $this->origin();
         $blocked = $this->blocked();
@@ -125,6 +134,9 @@ final class WebmasterService
     /** Asks Yandex when the site is connected and can be, the token has not been refused, and the snapshot is due or $force says so. */
     private function update(bool $force): void
     {
+        if (!$this->enabled) {
+            return;
+        }
         $connection = $this->store->connection();
         $origin = $this->origin();
         if (null === $connection || null === $origin || !$this->client->isAvailable()) {

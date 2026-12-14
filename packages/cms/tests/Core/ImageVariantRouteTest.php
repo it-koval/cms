@@ -13,6 +13,8 @@ use PHPUnit\Framework\Attributes\Test;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
+use Symfony\Component\Lock\LockFactory;
+use Symfony\Component\Lock\Store\InMemoryStore;
 
 /** Маршрут копий /uploads/media/_v/w{ширина}/…: белый список ширин, обход каталогов, создание файла, загрузка и удаление. */
 final class ImageVariantRouteTest extends WebTestCase
@@ -94,6 +96,46 @@ final class ImageVariantRouteTest extends WebTestCase
         self::assertSame(302, $response->getStatusCode(), 'not a 500');
         self::assertSame($m->path, $response->headers->get('Location'));
         self::assertFileDoesNotExist($container->getParameter('kernel.project_dir') . '/public' . $this->variantUrl($m, 640));
+        self::assertStringContainsString('max-age=3600', (string) $response->headers->get('Cache-Control'));
+    }
+
+    #[Test]
+    public function theLockFactoryIsWiredIntoTheService(): void
+    {
+        $variants = self::getContainer()->get(ImageVariants::class);
+        self::assertInstanceOf(LockFactory::class, (new \ReflectionProperty(ImageVariants::class, 'locks'))->getValue($variants));
+    }
+
+    #[Test]
+    public function aBusyLockRedirectsToTheOriginalWithAShortCache(): void
+    {
+        $m = $this->upload();
+        $container = self::getContainer();
+        $factory = new LockFactory(new InMemoryStore());
+        $variants = new ImageVariants(
+            $container->getParameter('itk_cms.upload_dir'),
+            $container->getParameter('itk_cms.upload_url'),
+            $container->getParameter('itk_cms.images.widths'),
+            $container->getParameter('itk_cms.images.quality'),
+            $container->getParameter('itk_cms.images.max_pixels'),
+            locks: $factory,
+        );
+        $rel = \substr($this->variantUrl($m, 640), \strlen('/uploads/media/_v/w640/'));
+        $lock = $factory->createLock('itk-variant:' . \sha1($variants->variantPath(640, $rel)), 60.0);
+        self::assertTrue($lock->acquire());
+        $controller = new ImageVariantController($variants, $container->get(MediaFileRepository::class), $container->getParameter('itk_cms.upload_url'));
+
+        $start = \microtime(true);
+        $response = $controller(640, $rel);
+        $elapsed = \microtime(true) - $start;
+
+        self::assertSame(302, $response->getStatusCode());
+        self::assertSame($m->path, $response->headers->get('Location'));
+        $cache = (string) $response->headers->get('Cache-Control');
+        self::assertStringContainsString('max-age=30', $cache);
+        self::assertStringNotContainsString('3600', $cache);
+        self::assertGreaterThanOrEqual(1.4, $elapsed);
+        self::assertLessThanOrEqual(3.0, $elapsed);
     }
 
     #[Test]

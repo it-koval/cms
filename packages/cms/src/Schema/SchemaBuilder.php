@@ -55,7 +55,7 @@ final class SchemaBuilder
     private array $problems = [];
 
     /** @param bool $blog false = a site without a blog: the templates blog, blog_category and blog_article are not registered (itk_cms.blog: false) */
-    public function __construct(private readonly string $mainLocale = 'ru', bool $blog = true)
+    public function __construct(private readonly string $mainLocale = 'en', bool $blog = true)
     {
         CoreSchema::register($this, $blog);
         $this->source = 'config/itk/schema.php';

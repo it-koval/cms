@@ -33,7 +33,7 @@ final class MakeSectionCommand extends AbstractMakeCommand
     protected function configure(): void
     {
         parent::configure();
-        $this->addOption('group', null, InputOption::VALUE_REQUIRED, I18n::t('ops.make_section_group_option'), 'Тексты и картинки'); // i18n-ignore: the default group is data of the site
+        $this->addOption('group', null, InputOption::VALUE_REQUIRED, I18n::t('ops.make_section_group_option'), 'Text and images'); // i18n-ignore: the default group is data of the site; it stands for the default group in every interface language (SectionType::group())
     }
 
     protected function files(string $key, string $title, string $namespace, string $class, InputInterface $input): array

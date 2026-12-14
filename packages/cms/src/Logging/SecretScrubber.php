@@ -6,6 +6,7 @@ namespace Itk\Cms\Logging;
 
 /**
  * One policy for credentials in transport errors, health output and logs.
+ * PostgreSQL error messages lose the DETAIL block containing values from the affected row.
  *
  * @internal
  */
@@ -38,6 +39,12 @@ final class SecretScrubber
             $text = \preg_replace('~' . $pattern . '~', '***', $text) ?? $text;
         }
         $text = \preg_replace('~bot\d+(?::|%3A)[A-Za-z0-9_-]+~i', 'bot***', $text) ?? $text;
+        // PostgreSQL puts the values of the row into DETAIL (the key of a unique index, `Failing row contains (…)`); a value may hold a line break and a fake HINT:/CONTEXT: label, so everything after the label goes.
+        $text = \preg_replace('~^DETAIL:.*\z~ms', 'DETAIL:  ***', $text) ?? $text;
+        // the same facts when the label is not at a line start (a message glued by a wrapper)
+        $text = \preg_replace('~\bKey \([^\n]*?\)=\(.*$~m', 'Key ***', $text) ?? $text;
+        $text = \preg_replace('~\bPartition key of the failing row contains \(.*\z~s', 'Partition key of the failing row contains ***', $text) ?? $text;
+        $text = \preg_replace('~\bFailing row contains \(.*\z~s', 'Failing row contains ***', $text) ?? $text;
 
         return \preg_replace('~([a-z][a-z0-9+.-]*://)[^\s"\'@/]*@~i', '$1***@', $text) ?? $text;
     }

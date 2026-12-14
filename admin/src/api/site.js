@@ -5,9 +5,7 @@
 //   getDashboard()                         GET /dashboard         -> { newRequests, failedCount, unpublished, awaiting, recent, languages, locales }  for «Сегодня»
 // Content languages are configured by the site developer.
 import { http, boot } from './http.js'
-import { knownName } from '@/utils/locales.js'
-
-const MAIN = 'ru'
+import { knownName, startMain } from '@/utils/locales.js'
 
 export function currentSiteSync() {
   const s = boot().site || {}
@@ -15,7 +13,7 @@ export function currentSiteSync() {
 }
 
 /** Any shape the server may use for the languages -> { main, list:[{ code, name }] }. */
-export function normalizeLanguages(raw, fallbackMain = MAIN) {
+export function normalizeLanguages(raw, fallbackMain = startMain()) {
   const rows = Array.isArray(raw) ? raw : raw && Array.isArray(raw.list) ? raw.list : []
   const list = rows
     .map((r) => (typeof r === 'string' ? { code: r, name: knownName(r) } : r && r.code ? { code: r.code, name: r.name || knownName(r.code) } : null))
@@ -32,5 +30,5 @@ export async function getLanguages() {
 
 export async function getDashboard() {
   const d = (await http.get('dashboard')) || {}
-  return { newRequests: [], failedCount: 0, unpublished: [], awaiting: [], recent: [], ...d, languages: d.languages ? normalizeLanguages(d.languages) : { main: MAIN, list: [{ code: MAIN, name: knownName(MAIN) }] } }
+  return { newRequests: [], failedCount: 0, unpublished: [], awaiting: [], recent: [], ...d, languages: normalizeLanguages(d.languages) }
 }

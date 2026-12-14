@@ -6,11 +6,17 @@ namespace Itk\Cms\Tests\Core;
 
 use Itk\Cms\Content\PageService;
 use Itk\Cms\I18n\ContentLocales;
+use Itk\Cms\ItkCmsBundle;
 use Itk\Cms\Tests\App\TestKernel;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Config\Definition\Builder\TreeBuilder;
+use Symfony\Component\Config\Definition\Configurator\DefinitionConfigurator;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
+use Symfony\Component\Config\Definition\Loader\DefinitionFileLoader;
+use Symfony\Component\Config\Definition\Processor;
+use Symfony\Component\Config\FileLocator;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 
 final class ContentLocalesConfigTest extends TestCase
@@ -20,6 +26,17 @@ final class ContentLocalesConfigTest extends TestCase
     protected function tearDown(): void
     {
         $this->kernel?->shutdown();
+    }
+
+    #[Test]
+    public function theMainLanguageDefaultsToEnglish(): void
+    {
+        $bundle = new ItkCmsBundle();
+        $tree = new TreeBuilder('itk_cms');
+        $bundle->configure(new DefinitionConfigurator($tree, new DefinitionFileLoader($tree, new FileLocator()), __FILE__, __FILE__));
+        $config = (new Processor())->process($tree->buildTree(), [[]]);
+
+        self::assertSame('en', $config['main_locale']);
     }
 
     #[Test]

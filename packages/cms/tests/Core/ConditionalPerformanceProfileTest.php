@@ -119,10 +119,10 @@ final class ConditionalPerformanceProfileTest extends KernelTestCase
             $page->published = ['url' => '/profile'];
             $cache = new PageCache(new ArrayAdapter(), true, false, 60, new MockClock(), self::getContainer()->get(SitemapBuilder::class));
             $out = [];
-            foreach (['', '?utm_source=profile', '?category=one'] as $query) {
+            foreach (['', '?utm_source=profile', '?category=one', '?utm_source=profile&category=one'] as $query) {
                 $out[$query] = $cache->bypasses(Request::create('https://profile.example.test/profile' . $query), $page);
             }
-            self::assertSame(['' => false, '?utm_source=profile' => true, '?category=one' => true], $out);
+            self::assertSame(['' => false, '?utm_source=profile' => false, '?category=one' => true, '?utm_source=profile&category=one' => true], $out);
             \fwrite(\STDERR, '5.4 same URL cache bypass: ' . \json_encode($out) . "\n");
         } finally {
             Request::setTrustedHosts($trusted);

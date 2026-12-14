@@ -63,8 +63,15 @@ export function addLang(path, locale, languages) {
 
 /* ---------- reactive helpers (the current site) ---------- */
 
+/** The site's main content language before the server answers, or English without a valid shell value. */
+export function startMain() {
+  const code = typeof window !== 'undefined' && window.ITK_ADMIN?.mainLocale
+  return isLangCode(code) ? code : 'en'
+}
+const START = startMain()
+
 /** { main:'ru', list:[{ code, name }] } of the current site. Read it in templates; never write it (use setLanguages). */
-export const langState = reactive({ main: 'ru', list: [{ code: 'ru', name: 'Русский' }], current: 'ru' }) // i18n-ignore: the default of the site data
+export const langState = reactive({ main: START, list: [{ code: START, name: knownName(START) }], current: START })
 
 /** The content language on screen (stores/app.js keeps it in step with app.locale): what defaults that depend on the language read (homeUrl). */
 export function setCurrentLocale(code) {

@@ -22,6 +22,7 @@ Version 0.6.0, MIT license. Source code: [github.com/it-koval/cms](https://githu
 - [Knowledge base](#knowledge-base)
 - [Performance](#performance)
 - [MCP: AI assistants](#mcp-ai-assistants)
+- [Security log](#security-log)
 - [Site status and itk:doctor](#site-status-and-itkdoctor)
 - [Console commands](#console-commands)
 - [Configuration reference](#configuration-reference)
@@ -40,12 +41,12 @@ Version 0.6.0, MIT license. Source code: [github.com/it-koval/cms](https://githu
 | Symfony | 7.4.23 or newer 7.4, or 8.1.11 and newer (Symfony 8 requires PHP 8.4; 8.0 is not supported) |
 | Doctrine | ORM 3.8 or newer, DBAL 4.6 or newer |
 | Twig | 3.31.1 or newer |
-| PostgreSQL | 16 or newer with the pgvector extension 0.8 or newer |
+| PostgreSQL | 16 or newer. The knowledge base also needs the pgvector extension 0.8 or newer |
 | Node | 22 or newer, only for the optional critical CSS. The admin panel ships prebuilt. Building it from source uses Node 24 (see [CONTRIBUTING.md](https://github.com/it-koval/cms/blob/main/CONTRIBUTING.md)) |
 
 Composer requires only PHP 8.3. The **Site status** screen warns when the PHP patch version is below the version with known CVE fixes.
 
-**pgvector is mandatory.** A core migration runs `CREATE EXTENSION IF NOT EXISTS vector` and stops with an explanation if the extension is missing or older than 0.8. The `pgvector/pgvector:pg17` image includes the extension. On another server, install it by following the [pgvector instructions](https://github.com/pgvector/pgvector#installation).
+**pgvector is only for the knowledge base.** The site and all migrations work on a plain PostgreSQL 16 or newer. The knowledge base tables are created only where the extension is available; the `pgvector/pgvector:pg17` image has it, on another server install it by following the [pgvector instructions](https://github.com/pgvector/pgvector#installation). If you install pgvector later, run `php bin/console itk:knowledge-base:install`.
 
 **Only PostgreSQL 16 or newer is supported.** The core migration checks the database before creating tables. Create the database with `UTF8` encoding and a UTF-8 locale. Case-insensitive search relies on `lower()`, which folds Cyrillic correctly only in such a locale.
 
@@ -53,7 +54,7 @@ Composer requires only PHP 8.3. The **Site status** screen warns when the PHP pa
 
 ### Quick start
 
-The commands below install the bundle into a new Symfony 7.4 project. You need PHP with the extensions from [Requirements](#requirements), Composer, and PostgreSQL with pgvector.
+The commands below install the bundle into a new Symfony 7.4 project. You need PHP with the extensions from [Requirements](#requirements), Composer, and PostgreSQL 16 or newer (pgvector is needed only for the knowledge base).
 
 1. Create the project and install the package:
 
@@ -84,7 +85,7 @@ The commands below install the bundle into a new Symfony 7.4 project. You need P
 
 4. Replace `config/packages/security.yaml` with the file from [Security](#security-securityyaml).
 
-5. Set the content language in `config/packages/itk_cms.yaml`. The default is `ru`. The admin language is a separate option (see [Admin language](#admin-language)).
+5. Set the content language in `config/packages/itk_cms.yaml`. The default is `en`; use `ru` for a Russian site. The admin language is a separate option (see [Admin language](#admin-language)).
 
    ```yaml
    itk_cms:
@@ -119,7 +120,16 @@ The commands below install the bundle into a new Symfony 7.4 project. You need P
    require __DIR__ . '/public/index.php';
    ```
 
-8. Open `/admin/login` and sign in. `itk:install` creates the home page as a draft, so `/` returns 404 until it is published (**Pages** → **Home** → **Publish**). Check the installation with `php bin/console itk:doctor`.
+8. Open `/admin/login` and sign in. Check the installation with `php bin/console itk:doctor`.
+
+9. Show a first page. The core has no sections, so a published page is empty until the site defines one. Create a section and rebuild the cache:
+
+   ```bash
+   php bin/console itk:make:section hero "Hero"
+   php bin/console cache:clear
+   ```
+
+   In the admin panel open **Pages** → **Home**, add the **Hero** section, type a headline and press **Publish**. `itk:install` creates the home page as a draft, so `/` returns 404 until you publish it. Open `/`: the headline is on the page. Until the site has its own `templates/layout.html.twig`, the page uses the bundle's stock layout.
 
 Next, describe the site structure in `config/itk/schema.php` (see [Site schema](#site-schema)) and put the templates in `templates/`. The `itk:make:*` commands create class and template stubs (see [Code generators](#code-generators)).
 
@@ -387,7 +397,8 @@ Originals are stored at `{upload_url}/Y/m/name.jpg` (by default `/uploads/media`
 - Only widths from `itk_cms.images.widths` are allowed. Any other URL returns 404. The original is looked up only inside `upload_dir`.
 - An image is never enlarged. Proportions and transparency are kept, and the EXIF rotation of JPEG is applied.
 - JPG, PNG, non-animated WebP and AVIF are converted. GIF, SVG, PDF, animated WebP and originals larger than `images.max_pixels` (50 megapixels) are served as is.
-- In `article` and `description` fields, `<img src="/uploads/…">` tags get on output the `src` of the 960 copy, a `srcset` up to 1920, `sizes`, `loading="lazy"` and `decoding="async"`. The database keeps the original HTML.
+- In `article` and `description` fields, `<img src="/uploads/…">` tags get on output the `src` of the 960 copy, a `srcset` up to 1920, `sizes`, `loading="lazy"` and `decoding="async"`. The database keeps the original HTML. The tags also get `width` and `height`: the size of the shown copy, or, if the editor set only a width, a height in the proportion of the original. **The site CSS for the article text must have `img { max-width: 100%; height: auto; }`.** Otherwise a picture whose `width` is larger than the column is distorted on a narrow screen. The core ships no CSS.
+- **Lock.** A copy is made under a lock (Symfony Lock, `framework.lock`, which the bundle enables), so two processes do not make the same copy at once. A visitor's request that finds the lock taken waits up to 1.5 seconds, then gets a 302 to the original with `Cache-Control: public, max-age=30`. The queue worker and `itk:media:warm` wait without a limit. The lock does not protect from a flood of requests for many different copies. That is the job of the allowed widths and ratios, the pixel limit (`images.max_pixels`) and `limit_req` in the HTTPS proxy of the host in front of the kit. The kit's own nginx has no `limit_req` (see [Deployment](https://github.com/it-koval/cms/blob/main/docs/DEPLOY.md#reverse-proxy)). A site with several servers sets `framework.lock` to a shared store (Redis or PostgreSQL).
 - `php bin/console itk:media:warm [--width=640 --width=1280]` creates copies of all images in advance, for example after an import.
 
 **Crops and focal point.** A media library file has a focal point and saved crops for aspect ratios (**Media library** → file → **Crop and focal point**). A crop URL is `{upload_url}/_v/w{width}-r{A}x{B}/Y/m/name.webp`, and `itk_media_url(image, 960, '16:9')` returns it. Without a saved crop, the largest frame of that ratio around the focal point is used. Allowed ratios are those in `images.ratios` and those for which the file has a saved crop. Write the ratio unreduced (`16x9`, not `32x18`), otherwise you get 404. The browser caches a crop for a day, not a year, because the crop can be redrawn.
@@ -472,6 +483,8 @@ The `Itk\Cms\Support\Url` class gives these checks to site code: `safeLocalPath(
 return new RedirectResponse(Url::safeLocalPath($request->getPathInfo()) . '?' . $query, 301);
 ```
 
+**Redirect targets.** A redirect saved in the admin panel or through the API must lead to a path of the site (`/new`) or to an absolute `http://` or `https://` address with a host. The API answers HTTP 422 with `details.to` for `//host`, `/\host`, an address with a space or a backslash, an address with a login (`user@host`) and any other scheme, such as `javascript:`.
+
 ### Recipes for site code
 
 Redirect from the admin list in your own controller. `ContentReader::redirect()` returns `{from, to, code}` or `null`; check the target yourself. Do not build `Location` from the request `Host` header: without `framework.trusted_hosts` the client sets it, which gives an open redirect. Use the configured `itk_cms.public_url` (injected as `$publicUrl`, for example with `#[Autowire('%itk_cms.public_url%')]`), or the relative path when it is not set:
@@ -545,7 +558,7 @@ All methods return the field, and you can call them in any order.
 | `translatable()` | The setting is stored separately for each language |
 | `readonly()` | The editor can see a top-level field but cannot change it. Code and hooks can write it |
 | `canSee('set:users' \| 'col:tours:edit' \| fn (Viewer $v): bool)` | Who can see and submit a top-level field. The server omits the field from the schema, records and history for other viewers |
-| `raw()` | Multi-line text is output as raw HTML with scripts. Only a person with the permission to manage users can add or change the value. Nobody can do it through MCP |
+| `raw()` | Multi-line text is output as raw HTML with scripts. Only a person with the permission to manage users can add or change the value, in the field forms, in site settings and when restoring from the history. Nobody can do it through MCP |
 | `half()` | The field takes half a form row. Two neighboring fields with `half()` stand side by side |
 | `section('Heading')` | A form section heading before the field |
 | `sortable()`, `searchable()`, `filterable(?FilterKind)` | Sorting, search and filter in the collection list |
@@ -860,7 +873,7 @@ A permission is a pair of an area and an action. Actions: `view` (**View**), `ed
 |---|---|
 | `pages` | Pages. A role can be limited to a list of templates |
 | `col:<key>` | A collection |
-| `requests` | Requests (`view`, `edit`) |
+| `requests` | Requests (`view`, `edit`, `delete`). Only the built-in Administrator has **Delete** by default |
 | `media` | The media library (`view`, `edit`, `delete`) |
 | `set:<group>` | A settings group, including `set:site` and `set:analytics` |
 | `set:menus`, `set:redirects`, `set:seo` | Menus, redirects, SEO rules, `robots.txt` and `llms.txt` |
@@ -911,7 +924,7 @@ Every saved edit of a page, a record, a settings group and a menu is written to 
 
 - Autosaves by one person with a gap of less than 10 minutes merge into one entry. An edit without changes leaves no entry.
 - Actions: `create`, `edit`, `publish`, `unpublish`, `revert`, `delete`, `restore`.
-- The `history.keep` (entries per object and language, 100) and `history.days` (365) options set the depth. `php bin/console itk:history:prune [--keep=N] [--days=N] [--dry-run]` deletes the rest. The core has no schedule, so put the command in cron once a day.
+- The `history.keep` (entries per object and language, 100) and `history.days` (365) options set the depth. `php bin/console itk:history:prune [--keep=N] [--days=N] [--dry-run]` deletes the rest. The core has no schedule, so put the command in cron once a day. In the production Docker kit the `scheduler` service runs it.
 - **Restoring a version** (`POST history/revision/{id}/restore`) makes that version the draft. The tree position and the template do not change, and nothing changes on the site until publication. Fields hidden by `canSee()` or `readonly()` stay as they are.
 - **Trash.** A deleted page or record is kept whole in history. `GET history/trash` returns deleted items. Restoring creates the object again with the same id, as a draft. If the parent is gone, the object goes to the top level. If the URL is taken, the response is 409.
 - **API.** `GET history/{page|item|settings|menu}/{id}?locale=&limit=&offset=`, `GET history/revision/{id}`, `POST history/revision/{id}/restore`, `GET history/trash?kind=&key=`.
@@ -953,7 +966,7 @@ The admin panel, its e-mails, the console and API messages are translated into E
 
 ```yaml
 itk_cms:
-    main_locale: en              # content language, ru by default
+    main_locale: en              # content language, en by default
     admin_locale: en             # default admin language, en by default
     admin_locales: [en, ru, kk]  # what a person chooses from; admin_locale must be in the list
 ```
@@ -1091,6 +1104,26 @@ itk_cms:
 - `auto` starts configured counters when the bundle loader runs. Metrika's `<noscript>` pixel follows the opening `<body>` and can send a request when JavaScript is disabled.
 - `manual` waits for the site's call to `window.itkAnalytics.start()`. The bundle makes no requests or preliminary connections to Yandex or Google before that call and outputs no `<noscript>` pixel.
 - Both modes output verification meta tags, including when no counter is configured. Distinct Yandex verification codes are preserved, and identical tags are deduplicated.
+
+Webvisor records what visitors do on the page, including what they type into forms. It needs the visitor's consent and a mention in the privacy policy. Close the fields of a request form with the Metrika class `ym-disable-keys`. In `manual` nothing is recorded until `itkAnalytics.start()` is called.
+
+The code goes on every HTML page of the main request outside the admin panel, the API, MCP and the profiler. That includes the pages of the site's own controllers (an account, a checkout). To leave some of them without counters, list prefixes of route names:
+
+```yaml
+itk_cms:
+    analytics:
+        exclude_routes: ['app_account', 'app_checkout']
+```
+
+`itk_cms.analytics.enabled: false` turns off everything the group **Analytics and webmaster tools** does. That is the counters and the `noscript` pixel, the verification meta tags (also the code of Yandex Webmaster), IndexNow pings and its key file, and calls to the Yandex Webmaster API. The values in the settings and the saved connection stay. Use it on a stand that runs on a copy of the production database, otherwise the stand pings search engines for the real addresses. Set it from the environment:
+
+```yaml
+itk_cms:
+    analytics:
+        enabled: '%env(bool:default::ITK_ANALYTICS)%' # an empty or missing variable means off; set ITK_ANALYTICS=1 in production
+```
+
+Without the option nothing changes (`true`).
 
 When at least one valid counter is configured, a single versioned external `defer` loader, marked with `data-itk-analytics`, goes before the first `</head>`. Its URL follows the site's asset configuration and base path. Its `data-*` attributes carry the mode, validated IDs and Webvisor flag. The loader needs no executable inline script.
 
@@ -1233,9 +1266,42 @@ The request body limit is 256 KiB by default (`itk_cms.requests.max_body`, in by
 
 The Docker kit buffers public `/request/{form}` bodies in nginx and enforces `client_max_body_size 256k`, including chunked requests. If you change `max_body`, set the matching nginx limit and ensure PHP's `post_max_size` accommodates the permitted body. With another proxy, enforce the form limit before passing multipart bodies to PHP.
 
+**Closed form.** A form closed with `->closed()` answers `POST /request/{form}` with HTTP 410. It stays in the schema, the request list, the schema export and MCP, so its old requests stay visible.
+
+**Reserved field names.** `itk_hp` (the bot trap) and `itk_key` (the repeat key) belong to the form handler. Do not give a form field these names. `itk:schema:lint` warns about it.
+
+**Protection against a double submission.** To avoid saving the same request twice, send a random repeat key of 16 to 64 characters (`A-Za-z0-9_-`) in the `Idempotency-Key` header or in the `itk_key` field. A key of another shape is ignored. Create the key in the page script, in the browser, when the form opens, and replace it after a success. A request is not saved again when the last 24 hours already hold a saved one with the same form, key, client address and fields. The visitor gets the same `{"success": true}`, and the repeat counts toward the rate limit. Never print the key into HTML on the server. A cached page would give the same key to every visitor, and visitors who share an address and send the same fields would be taken for one. Without a key, without `APP_SECRET` on the server, or when the client address is unknown, nothing is compared and every submission is saved.
+
+**Events.** `Itk\Cms\Event\RequestSubmitting` runs after the fields passed validation and before the request is saved. Use it for a captcha. `$event->reject($message, $errors)` refuses the request with HTTP 422, and the message and the errors go to the visitor. Any other exception of a listener is logged and the request is accepted, so a broken captcha service does not lose requests. If the check must fail closed, call `reject()` in your own `catch`. An exception also stops the remaining listeners of the event: keep the check in one listener or catch your own errors. Keep an external call short. The event does not run for a closed form, a honeypot hit, the rate limit, field errors or a repeat of a saved request. `Itk\Cms\Event\RequestSubmitted` runs after the request is saved, for a CRM. An error of its listener is logged and does not change the answer. Put slow work on a Messenger queue.
+
+```php
+use Itk\Cms\Event\RequestSubmitting;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
+
+#[AsEventListener]
+final class CaptchaListener
+{
+    public function __construct(private readonly CaptchaClient $captcha) {}
+
+    public function __invoke(RequestSubmitting $event): void
+    {
+        try {
+            $passed = $this->captcha->verify((string) ($event->input['captcha_token'] ?? ''), $event->meta['ip']);
+        } catch (\Throwable) {
+            $passed = false; // fail closed
+        }
+        if (!$passed) {
+            $event->reject('Captcha failed', ['captcha' => 'Check failed']);
+        }
+    }
+}
+```
+
+**Personal data.** Deleting a request and the retention period are described in [PRIVACY.md](https://github.com/it-koval/cms/blob/main/docs/PRIVACY.md).
+
 The request is saved and appears in the **Requests** section (the `requests` area). Then the `request.new` notification goes to the channels: the admin bell, Telegram, MAX and e-mail. A request has its own status for each messenger (`channels`). The overall `delivery` status is `failed` if the request did not reach at least one messenger, otherwise `sent` if it reached at least one. A messenger that is not connected leaves the status at `pending`, which is not a failure. To retry undelivered requests, use the button in the admin panel or `php bin/console itk:requests:resend`. The request JSON also has `sendable`: the messengers that never got the request and can take it now (connected, on, with a chat for the form). The request drawer shows **Send to MAX** or **Send to Telegram** for each of them and calls `POST requests/{id}/resend {channel}`.
 
-**Long fields.** The length of a value is counted in characters after trimming and removing tags. A browser form line break (`\r\n`) counts as two characters. Each field defaults to `max(1000)`. A longer value returns HTTP 422 with a field error. `itk:schema:lint` and **Site status** flag fields without an explicit `max()`. Only HTML tags are removed. Other occurrences of `<` get a following space (for example, `<500` becomes `< 500`), which counts towards `max()`. The request card and e-mail show the whole value. The bell shows one short line. MCP `request_get` shows up to 6,000 characters per form value and marks a cut with `…`.
+**Long fields.** The length of a value is counted in characters after trimming and removing tags. A browser form line break (`\r\n`) counts as two characters. Each field defaults to `max(1000)`. A longer value returns HTTP 422 with a field error. `itk:schema:lint` and **Site status** flag fields without an explicit `max()`. A form value is stored as plain text. HTML tags are removed, and any other `<` followed by a non-space character gets a space after it (for example, `<500` becomes `< 500`). That space counts towards `max()`. The request card and e-mail show the whole value. The bell shows one short line. MCP `request_get` shows up to 6,000 characters per form value and marks a cut with `…`.
 
 A text too long for one message is split at line breaks. Telegram allows 4,096 visible characters. MAX allows 4,000 HTML characters. Parts go out in order with a one-second pause, or 3.1 seconds for Telegram deliveries of more than 20 parts. A resend of up to 20 parts per channel runs in the request. If a channel needs more than 20 parts, the worker sends them and the API returns HTTP 202 with `queuedChannels` after the queue accepts the job. The admin panel shows **Queued**.
 
@@ -1244,6 +1310,8 @@ A rejected part stops that chat's delivery and the error shows which part failed
 Place `--` before a negative chat ID, as in `itk:requests:resolve 123 telegram -- -100123456 sent`.
 
 The **Requests** screen has a **Board** view with the columns **New**, **In progress** and **Closed**.
+
+**Deleting.** Open a request and press **Delete request**, or call `DELETE {admin}/api/requests/{id}`. It needs the **Delete** right in the **Requests** area. The deletion also erases the queued messages and the bell notifications of the request and cannot be undone. `php bin/console itk:requests:prune --days=N [--dry-run]` deletes requests older than N days with their notifications. `--days` is required: the core does not choose a retention period. The command keeps requests whose delivery failed and requests whose delivery is not finished. Copies in messengers, mailboxes and backups stay (see [PRIVACY.md](https://github.com/it-koval/cms/blob/main/docs/PRIVACY.md)).
 
 ### Telegram
 
@@ -1344,8 +1412,8 @@ $notifier->notify(new Notification(
 ));
 ```
 
-- **Channels** implement `NotificationChannelInterface` (`name()`, `supports()`, `send()`), and the `itk.notification_channel` tag is added automatically. A class that is not a service is listed in `Registry::notificationChannels()`. A channel error goes to the log and does not affect the others.
-- **`DatabaseChannel`** stores the notification for the bell. A person sees the notifications that match their permissions and role and were sent after they registered. `php bin/console itk:notifications:prune [--days=90] [--dry-run]` deletes old ones. Put it in cron.
+- **Channels** implement `NotificationChannelInterface` (`name()`, `supports()`, `send()`), and the `itk.notification_channel` tag is added automatically. A class that is not a service is listed in `Registry::notificationChannels()`. A channel error goes to the log and does not affect the others. `send()` of `request.new` runs synchronously inside the transaction that saves the request. A slow call holds the answer to the visitor and the database transaction. Put heavy work (SMS, Slack, CRM) on a Messenger queue from `send()`, or listen to `RequestSubmitted`.
+- **`DatabaseChannel`** stores the notification for the bell. A person sees the notifications that match their permissions and role and were sent after they registered. `php bin/console itk:notifications:prune [--days=90] [--dry-run]` deletes old ones. Put it in cron. In the production Docker kit the `scheduler` service runs it.
 - **`TelegramChannel`, `MaxChannel`, `EmailChannel`** deliver only `request.new`.
 - **Core events:** `request.new` (a new request, for the `requests` permission), `telegram.failed` and `max.failed` (a request did not get through), `mail.failed` (an e-mail was not sent). A failure notification is removed when delivery succeeds.
 - **Delivery outcome** comes as the Symfony event `Itk\Cms\Event\RequestDelivery { request, delivered, error, cancelled, channel }` after the status is committed. `channel` is `telegram` or `max`. Listeners that edit the request reload it by ID and save explicitly.
@@ -1374,6 +1442,8 @@ The knowledge base is a pgvector table with the text of published pages and reco
 5. Test the search: `php bin/console itk:knowledge-base:search "how to return an item"`.
 
 Add `itk:knowledge-base:sync` to the deploy script. The command queues only what went stale after the deploy (schema, configuration, model).
+
+**Tables.** The knowledge base tables need the pgvector extension 0.8 or newer. On a server that has it, the migrations create the tables for you. If you installed pgvector later, or the Site status screen says that the tables are missing, run `php bin/console itk:knowledge-base:install`.
 
 **What is indexed.** Pages from the sitemap (published, without `noindex`) and published collection records, except `exclude_templates` and `exclude_collections`. From each version, the text a visitor sees is taken: the title, the SEO description, the template fields, the visible sections in order. `Text`, `Textarea`, `Headline`, `Description` and `Article` give text. `Select` gives "label: option", `Image` and `Photos` give `alt`, and each `Repeater` row gives a separate block. `Number`, `Toggle`, `Date`, `Link`, `Relation`, `Note`, and `variant()`, `raw()` and `canSee()` fields are not indexed.
 
@@ -1420,8 +1490,10 @@ A site can replace the embedder with its own implementation of `KnowledgeBase\Em
 The rendered HTML of a published page is cached, and a repeat view is served without rendering. Edits are visible to visitors right away: the entry key is built from the same fingerprint as the `ETag`, and any edit gives a new key.
 
 - **Key.** The scheme, the host, the base path and the content fingerprint. Cookies, `User-Agent`, `Accept-Language` and other headers are not part of the key.
+- **Advertising tags.** A query string that holds only advertising tags is answered from the cache like the address without them, and fills the cache the same way. The tags are not part of the key or the `ETag`. These names count, in any letter case, with or without a value: everything that starts with `utm_`, and `yclid`, `ysclid`, `_openstat`, `gclid`, `gbraid`, `wbraid`, `dclid`, `fbclid`, `msclkid`. `?utm_source[]=a` is not a tag, and any other parameter (`?page=2`, `?utm_source=a&page=2`) bypasses the cache as before. The list is fixed in the code and has no option. **A template that reads the tags on the server (a phone number or a banner chosen by `utm_*`) now gets a page made for another visitor.** Call `{% do itk_cache(false) %}` in it, or read the tags in the browser. A SEO rule whose address has a parameter from this list does not tell the values apart on a cached answer.
+- **A failing pool.** If the cache pool throws (an unreachable Redis), the request counts as a miss. The page is rendered and answered, and the log gets a warning with the operation (`get`, `put` or `prune`) and the class of the exception.
 - **What is stored.** Only a `200` response to `GET` without `Set-Cookie`, if no session was started. 404, redirects, the preview, `sitemap.xml`, `robots.txt`, `llms.txt` and forms are not stored. `HEAD` uses the entry made by `GET`.
-- **Requests that bypass the cache:** when the option is off and in debug, with `Authorization` or a session, with a method other than `GET` and `HEAD`, with a query string, with a `Forwarded` or `X-Forwarded-Prefix` header, with a URL spelling that differs from the page URL (`/ABOUT`, `//about`), and to a host or port that is not trusted (not in `framework.trusted_hosts`, or, without trusted hosts, not the host and port of the site address). This way an outsider cannot fill the disk with entries or replace a page for everyone.
+- **Requests that bypass the cache:** when the option is off and in debug, with `Authorization` or a session, with a method other than `GET` and `HEAD`, with a query string that has anything but advertising tags (see below), with a `Forwarded` or `X-Forwarded-Prefix` header, with a URL spelling that differs from the page URL (`/ABOUT`, `//about`), and to a host or port that is not trusted (not in `framework.trusted_hosts`, or, without trusted hosts, not the host and port of the site address). This way an outsider cannot fill the disk with entries or replace a page for everyone.
 - **Your host.** A host is cached if `framework.trusted_hosts` is set or the host matches the **Site address**. The port must be the default port or the port from the **Site address**. Otherwise the cache does not work. A site behind a proxy sets `trusted_proxies`.
 - **`X-ITK-Cache`.** Every page response carries `HIT`, `MISS` or `BYPASS`. You can check the cache with `curl -I`. A 304 reports `HIT`.
 - **What the fingerprint does not see.** Data in the site's own tables and the time within a day. For those there is the entry lifetime `page_cache.ttl` (3600 seconds) and the `itk_cache()` function. `{% do itk_cache(300) %}` keeps the rendering for at most 300 seconds, and `{% do itk_cache(false) %}` does not keep it at all. Among several calls, `false` wins, otherwise the smaller number. **A template whose output depends on a cookie, `User-Agent` or `Accept-Language` must call `{% do itk_cache(false) %}`.** `itk_cache()` does not affect 304.
@@ -1465,7 +1537,11 @@ In all other cases (turned off, not ready yet, failed, preview, a site controlle
 - Critical CSS goes stale when the page is published again, when the container is rebuilt and when the stylesheets change. The stale CSS is shown while the worker builds a new one. The first view asks the worker to recompute the page. After you deploy new CSS, you do not need to do anything. `itk:critical-css:generate` in the deploy script only speeds up the recomputation.
 - Settings, menus and collection records do not affect critical CSS. If a menu changed the first screen, run `itk:critical-css:generate --all`.
 - A page that crittr failed on is not recomputed automatically again. `itk:critical-css:generate`, a new publication or new CSS retries it.
-- A result larger than `max_kb` counts as a failure. If the CSS has `!important` or `@layer`, the worker writes a warning, because crittr loses them.
+- A result larger than `max_kb` counts as a failure. A result with no style rules (only `@charset`, `@font-face` and `:root`) counts as a failure too, with the reason `no style rules: …`, and the page keeps the plain link. Check `keep_selectors` and `remove_selectors` first.
+- `keep_selectors` and `remove_selectors` are literal selectors, written as in the CSS: `[hidden]`, `.btn:not(.on)`. The CMS escapes `[ ] ^ $ ( ) | ? { }` itself. `%` stays a mask for any text. Do not escape `. * > < + ~`: crittr does it. A backslash in an entry means you escaped it by hand, and the entry is left as it is. So a selector with an escaped character, such as `.md\:flex`, is written with `%` (`.md%flex`). An entry that crittr cannot read stops the generation with the reason `bad input: keep_selectors entry "…" is not a valid pattern`.
+- crittr loses `!important` in every declaration, including inside `@media`, and it loses `@layer`. `keep_selectors` keeps the rule but cannot bring the flag back, and the CMS does not restore it. Keep such rules in a permanent `<style>` of the layout, for example `[hidden]{display:none!important}` and the `@media (prefers-reduced-motion: reduce)` block. The worker writes a warning when the CSS has them.
+- crittr splits a selector on every comma. The CMS unfolds `:where(a, b)` into one selector per alternative, and the specificity stays the same. A rule with a comma inside `:is()`, `:not()`, `:has()` or quotes does not go to crittr, because crittr loses it together with the neighbouring rules. The worker writes a warning, and such a rule is left out of the critical CSS. It applies when the full stylesheet loads. Keep what the first paint depends on in a permanent `<style>`.
+- crittr drops `@keyframes`. The CMS appends to the critical CSS the top-level `@keyframes` and `@-webkit-keyframes` named in `animation` and `animation-name` of the kept rules. A name set through a custom property and a `@keyframes` inside `@media` or `@layer` are not carried.
 - The generator does not work with the `sync` transport.
 
 **CSP.** Pass `{{ itk_stylesheets({nonce: nonce}) }}` to put the nonce on each critical `<style>` and use regular links for the full stylesheets. Allow the stylesheet source in the site's CSP.
@@ -1583,14 +1659,22 @@ when@prod:
                 type: fingers_crossed
                 action_level: error
                 handler: nested
-                channels: ["!itk_mcp"]
+                channels: ["!itk_mcp", "!itk_security"]
             mcp_audit:
                 type: stream
                 path: php://stderr
                 level: info
                 channels: [itk_mcp]
                 formatter: monolog.formatter.json
+            security_audit:
+                type: stream
+                path: php://stderr
+                level: info
+                channels: [itk_security]
+                formatter: monolog.formatter.json
 ```
+
+Security events of the admin panel have their own channel, see [Security log](#security-log).
 
 ### Custom tool
 
@@ -1621,6 +1705,25 @@ final class ToursCountTool extends AbstractMcpTool
 - If the input needs fixing, throw `McpToolException` with a clear text. A tool that not everyone can use implements `McpConditionalTool::isAvailableTo()`.
 - A tool that writes calls the core services (`PageService`, `CollectionService`), not the database. Permissions, hooks and history then work automatically.
 
+## Security log
+
+The `itk_security` Monolog channel gets security events as `info` lines, and refused attempts as `warning` lines. Each line has `event`, `actor` (the id of the person who acted, or `null`), `target` (the id of the person concerned, or `null`), `ip` (HMAC-SHA256 of the request address with `kernel.secret`, the same value as `ip_hash` of a request, or `null`) and `source` (`http` or `cli`).
+
+Events:
+
+- Sign-in: `sign_in` (the password was accepted, the second step, if any, follows), `sign_in_failed`.
+- Passwords: `password_set` (every way of setting a password, including `itk:user:password`), `password_reset_sent`.
+- Two-step sign-in: `two_factor_enabled`, `two_factor_disabled`, `two_factor_reset` (including `itk:user:reset-2fa`), `recovery_codes_regenerated`, `two_factor_failed`, `two_factor_locked`.
+- Users: `user_invited`, `user_updated`, `user_blocked`, `user_unblocked`, `user_removed`.
+- Roles: `role_created`, `role_updated`, `role_removed`.
+- Keys of AI assistants: `api_key_created`, `api_key_revoked`.
+
+`sign_in_failed`, `two_factor_failed` and `two_factor_locked` are `warning` lines. Some events carry a few more facts: `reason` (the class of the sign-in error), `firewall`, `role`, `role_from`, `role_to`, `email_changed`, `invited`, `moved`, `token` (the id of a key), `scopes`, `expires_days`.
+
+Never written: passwords and their hashes, keys of AI assistants, second-factor secrets and codes, e-mail addresses, names, the raw request address. Sign-ins by a key of an AI assistant are in the `itk_mcp` channel (see [Log](#log)).
+
+The bundle stores nothing in the database. Keep the lines in the log storage of the site for as long as you need them. We recommend at least 90 days. Give the channel its own handler, or the production `fingers_crossed` handler drops its `info` lines. The example is in [Log](#log): it covers both channels.
+
 ## Site status and itk:doctor
 
 ### The Site status screen
@@ -1632,7 +1735,7 @@ final class ToursCountTool extends AbstractMcpTool
 - **Schedule.** Symfony Scheduler tasks (`#[AsSchedule]`) and the time of the next run, if there are any.
 - **Disk.** Free space for `upload_dir` and `var/`. Less than 2 GB gives a warning, less than 512 MB gives an error.
 - **Versions.** PHP, Symfony and `itk/cms`. The update check works when the `update_source` option is set. It accepts a URL that returns `{"version": "…"}`, GitHub `releases/latest`, or Packagist metadata, for example `https://repo.packagist.org/p2/itk/cms.json`. The response is cached for 12 hours.
-- **Core checks.** Database, PHP, `APP_SECRET`, upload folder, mail, Telegram, MAX, MCP firewall, analytics, Yandex Webmaster, IndexNow, AI search (AI bots closed in `robots.txt`), critical CSS, knowledge base. Each check shows `ok`, **Not connected**, warning or error. **Not connected** (`off`) is a yellow chip for a module that is switched off or not set up, for example Yandex Webmaster, Telegram or IndexNow. It is not a problem: the overall status of the screen and the exit code of `itk:doctor --ci` do not change.
+- **Core checks.** Database, PHP, `APP_SECRET`, upload folder, upload size limit (PHP limits against `itk_cms.max_upload_mb`), trusted proxies, pending migrations, mail, Telegram, MAX, MCP firewall, analytics, Yandex Webmaster, IndexNow, AI search (AI bots closed in `robots.txt`), critical CSS, knowledge base. Each check shows `ok`, **Not connected**, warning or error. **Not connected** (`off`) is a yellow chip for a module that is switched off or not set up, for example Yandex Webmaster, Telegram or IndexNow. It is not a problem: the overall status of the screen and the exit code of `itk:doctor --ci` do not change.
 - **API** (the `dev` area): `GET health`, `POST health/messenger/{id}/retry|delete`, `POST health/requests/{id}/resend {channel?}`, `POST health/updates/refresh`, `POST health/page-cache/clear`.
 
 **Custom checks.** A class implements `Itk\Cms\Health\HealthCheckInterface`: `name()` and `check(): HealthResult` (`HealthResult::ok|off|warn|fail('text')`). Return `off` when the module is switched off or not connected: it ranks like `ok` and does not turn the report into a warning. In a folder that the site container scans, the class is picked up automatically (the `itk.health_check` tag). From a package, list it in `Registry::healthChecks()`. A check must be fast. An exception shows as an error line and does not break the screen.
@@ -1644,7 +1747,7 @@ final class ToursCountTool extends AbstractMcpTool
 | Group | What it checks |
 |---|---|
 | Environment | PHP extensions, WebP, AVIF, `APP_SECRET`, permissions on `upload_dir`, database |
-| Site | Trusted site address, applied migrations, published home page, firewalls of the admin panel and `/mcp`, queue and worker (messages older than 5 minutes), built admin panel |
+| Site | Trusted site address, applied migrations, imported routes of the bundle (**Routes**), published home page, firewalls of the admin panel and `/mcp`, queue and worker (messages older than 5 minutes), tasks that a worker took and did not finish (**Tasks in progress**), built admin panel |
 | Site status | Everything the **Site status** screen shows |
 | Schema | The same as `itk:schema:lint` |
 
@@ -1677,10 +1780,12 @@ Each line is `ok`, `off`, `warning` or `ERROR`. `off` marks a module that is not
 | `itk:knowledge-base:search <query>` | Searches the knowledge base. `--locale`, `--limit`, `--template`, `--collection` |
 | `itk:history:prune` | Deletes old history. `--keep`, `--days`, `--dry-run` |
 | `itk:notifications:prune` | Deletes old notifications. `--days` (90), `--dry-run` |
+| `itk:requests:prune --days=N` | Deletes requests older than `--days` (required) with their bell notifications. Keeps requests whose delivery failed or is not finished. `--dry-run` |
+| `itk:knowledge-base:install` | Creates the knowledge base tables after pgvector was installed |
 | `itk:mcp` | The MCP server over stdio. The key is in `ITK_MCP_TOKEN` |
 | `itk:make:template`, `itk:make:section`, `itk:make:collection`, `itk:make:settings`, `itk:make:field`, `itk:make:plugin` | Code generators, see [Code generators](#code-generators) |
 
-Cron usually runs `itk:history:prune`, `itk:notifications:prune` and `cache:pool:prune` once a day.
+Cron usually runs `itk:history:prune`, `itk:notifications:prune` and `cache:pool:prune` once a day. In the production Docker kit the `scheduler` service runs them. `itk:requests:prune --days=N` is optional: if your site has a retention period for requests, run it once a day the same way, through the `scheduler` service or through cron without Docker.
 Schedule `itk:requests:recover` on your site if recovery must run independently of the Messenger worker.
 
 ## Configuration reference
@@ -1690,7 +1795,7 @@ All options are set in `config/packages/itk_cms.yaml` and are optional.
 | Option | Default | What it does |
 |---|---|---|
 | `schema_file` | `%kernel.project_dir%/config/itk/schema.php` | The site schema file |
-| `main_locale` | `ru` | The main content language. With `locales`, spaces at the ends are removed and letters are lowercased |
+| `main_locale` | `en` | The main content language. With `locales`, spaces at the ends are removed and letters are lowercased |
 | `locales` | Omitted | Content languages and their names, keyed by code. See [Content language configuration](#content-language-configuration) |
 | `admin_locale` | `en` | The default admin language. Must be in `admin_locales` |
 | `admin_locales` | `[en, ru, kk]` | The languages a person chooses from |
@@ -1703,9 +1808,12 @@ All options are set in `config/packages/itk_cms.yaml` and are optional.
 | `conditional_responses` | `true` | `ETag`, `Last-Modified` and 304 for pages |
 | `page_cache.enabled` | `true` | The page cache |
 | `page_cache.ttl` | `3600` | The entry lifetime in seconds, at least 1 |
+| `analytics.start` | `auto` | When counters start: `auto` on page load, or `manual` through `itkAnalytics.start()` |
+| `analytics.enabled` | `true` | `false` turns off counters, verification tags, IndexNow and Yandex Webmaster calls. `%env(bool:...)%` works |
+| `analytics.exclude_routes` | `[]` | Prefixes of route names whose pages get no counters |
 | `upload_dir` | `%kernel.project_dir%/public/uploads/media` | The media library folder |
 | `upload_url` | `/uploads/media` | The URL of the media library folder |
-| `max_upload_mb` | `20` | The media library file size limit |
+| `max_upload_mb` | `20` | The media library file size limit. The effective limit is the smallest of this value, PHP `upload_max_filesize` and `post_max_size`, and `client_max_body_size` of the web server if it is lower. The admin panel shows the first three in the upload area and refuses a larger file before sending it. The server answers 413 above them. **Site status** warns when PHP allows less than this value |
 | `images.widths` | `[320, 640, 960, 1280, 1920, 2560]` | Copy widths |
 | `images.quality` | `82` | WebP quality |
 | `images.avif_quality` | `60` | AVIF quality |
@@ -1719,7 +1827,7 @@ All options are set in `config/packages/itk_cms.yaml` and are optional.
 | `critical_css.enabled` | `false` | Critical CSS |
 | `critical_css.stylesheets` | `[]` | Public paths of the stylesheets in cascade order. At least one is needed when it is on |
 | `critical_css.viewports` | `390×844` (phone), `1366×900` | Windows `{width, height, mobile}` |
-| `critical_css.keep_selectors`, `critical_css.remove_selectors` | `[]` | Selectors that crittr always keeps or drops |
+| `critical_css.keep_selectors`, `critical_css.remove_selectors` | `[]` | Selectors that crittr always keeps or drops, written as in the CSS (the CMS escapes `[ ] ^ $ ( ) \| ? { }`, `%` means any text) |
 | `critical_css.node` | `node` | The Node program |
 | `critical_css.chrome` | `null` | The path to Chrome. `null` means `PUPPETEER_EXECUTABLE_PATH` or the Chrome from puppeteer |
 | `critical_css.timeout` | `60` | Seconds per page in one window, at least 10 |
@@ -1869,7 +1977,7 @@ The commands create a ready class in the site and, where needed, a Twig or JS st
 | Command | Creates |
 |---|---|
 | `itk:make:template <key> [title]` | `src/Itk/Template/<Key>Template.php` and `templates/pages/<key>.html.twig` |
-| `itk:make:section <key> [title] [--group=]` | `src/Itk/Section/<Key>Section.php` and `templates/sections/<key>.html.twig`. Without `--group`, it writes `->group('Тексты и картинки')`, the default group, which the admin panel shows in the interface language |
+| `itk:make:section <key> [title] [--group=]` | `src/Itk/Section/<Key>Section.php` and `templates/sections/<key>.html.twig`. Without `--group`, it writes `->group('Text and images')`, the default group, which the admin panel shows in the interface language |
 | `itk:make:collection <key> [title] [--group=] [--icon=]` | `src/Itk/Collection/<Key>Collection.php` |
 | `itk:make:settings <key> [title]` | `src/Itk/Settings/<Key>Settings.php` |
 | `itk:make:field <type> [title]` | `src/Itk/Field/<Type>Field.php` and the admin component `public/itk/fields/<type>.js` |
@@ -1982,7 +2090,7 @@ The site opens at `http://localhost:8080`, and the admin panel at `http://localh
 **If it does not start.**
 
 - The `[entrypoint] ... failed` lines in `docker compose logs php` name the step where the container stopped.
-- On the first start, `nginx` and `worker` wait until `php` finishes `composer install`. Wait and run `docker compose up -d` again.
+- The first start takes several minutes: `php` runs `composer install` and the migrations, and `nginx` and `worker` start only when it is healthy (the health check allows 5 minutes). Watch it with `docker compose logs -f php`. If `docker compose up -d` reports that `php` is unhealthy, run it again once the log shows the "ready to handle connections" line.
 - A port is taken: set other `HTTP_PORT`, `DB_PORT`, `MAILPIT_PORT` values.
 - `docker compose down -v` deletes the volumes, including the `postgres_data` database.
 
@@ -2016,6 +2124,10 @@ The renderer serves files whose resolved paths are inside the site's `public/`. 
 Use `docker/compose.prod.yaml` for a production site. It builds `php_prod` with production dependencies and packages the admin files in the nginx image. PHP-FPM and the worker share the app image. The deployment runs migrations and `itk:install` as separate commands.
 
 Pass production secrets at runtime through the environment or the [Symfony vault](#secrets-in-production-symfony-vault). The build copies the committed `.env`, so keep only defaults in it. See the [deployment and rollback guide](https://github.com/it-koval/cms/blob/main/docs/DEPLOY.md).
+
+The nginx of the kit limits request bodies: 8 MB everywhere, 64 MB for `/mcp`, 256 MB for media upload and 256 KB for public forms. The production kit sets `SYMFONY_TRUSTED_PROXIES=private_ranges` for `php`, `worker` and `scheduler`, so visitors keep their own address behind the HTTPS proxy of the host. Set it empty if nginx faces the internet directly. **Site status** and `itk:doctor` show the **Trusted proxies** line. The built-in `async` transport uses `redeliver_timeout=900`, and letters, IndexNow pings and image copies are retried 5 times (after 1, 3, 9, 27 and 81 minutes). The reverse proxy, backups, monitoring and a table of symptoms are in [Deployment](https://github.com/it-koval/cms/blob/main/docs/DEPLOY.md).
+
+The `scheduler` service of the production kit runs `itk:history:prune`, `itk:notifications:prune` and `cache:pool:prune` once a day. It has no health check. In `compose.prod.yaml` it holds a commented line with `itk:requests:prune --days=365`: uncomment it and set `--days` after you choose a retention period for requests.
 
 ### Updating the kit
 
@@ -2051,5 +2163,7 @@ The [it-koval/cms](https://github.com/it-koval/cms) monorepo holds the bundle (`
 - [UPGRADE.md](https://github.com/it-koval/cms/blob/main/UPGRADE.md): compatibility rules and upgrading between versions.
 - [CONTRIBUTING.md](https://github.com/it-koval/cms/blob/main/CONTRIBUTING.md): how to contribute.
 - [SECURITY.md](https://github.com/it-koval/cms/blob/main/SECURITY.md): how to report a vulnerability.
+- [PRIVACY.md](https://github.com/it-koval/cms/blob/main/docs/PRIVACY.md): the personal data the core stores, how to delete it and what leaves the server.
+- [DEPLOY.md](https://github.com/it-koval/cms/blob/main/docs/DEPLOY.md): deployment, the reverse proxy and operations.
 - [SITE-AGENTS.md](SITE-AGENTS.md): rules for an AI agent in the site project.
 - [admin/src/README.md](https://github.com/it-koval/cms/blob/main/admin/src/README.md): how the admin panel works and plugins.

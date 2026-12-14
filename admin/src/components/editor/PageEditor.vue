@@ -29,6 +29,7 @@ import EditConflict from '@/components/ui/EditConflict.vue'
 import { fmtUpdated } from '@/utils/format.js'
 import { t } from '@/i18n/index.js'
 import { app } from '@/stores/app.js'
+import { schema } from '@/schema/registry.js'
 import PageSettingsModal from './PageSettingsModal.vue'
 import { EDITOR_KEY, EDITOR_UI_KEY, TPL_ID, rememberSb, useEditorState } from './editorState.js'
 import { smooth } from './scroll.js'
@@ -389,7 +390,7 @@ const showHint = computed(() => !(ed.readOnly || ed.awaiting || (ed.returned && 
               :selected="selected" :phone="ed.device === 'phone'" @focus="onFrameFocus" @action="onFrameAction" @ready="onFrameReady"
             />
             <div v-else class="pv-wrap ed-empty">
-              <EmptyState icon="pages" :title="t('editor.empty_sections_title')" :text="t('editor.empty_sections_text')" />
+              <EmptyState icon="pages" :title="t('editor.empty_sections_title')" :text="schema.sections.length ? t('editor.empty_sections_text') : t('ui.no_sections_text')" />
             </div>
           </div>
         </div>

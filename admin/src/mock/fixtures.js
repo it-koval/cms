@@ -120,7 +120,7 @@ const SCHEMA = {
     { key: 'pages', group: 'content', label: 'Страницы', actions: ['view', 'edit', 'publish', 'delete'], scope: 'templates' },
     { key: 'col:news', group: 'content', label: 'Новости', actions: ['view', 'edit', 'publish', 'delete'] },
     { key: 'col:plans', group: 'content', label: 'Тарифы', actions: ['view', 'edit', 'publish', 'delete'] },
-    { key: 'requests', group: 'content', label: 'Заявки', actions: ['view', 'edit'] },
+    { key: 'requests', group: 'content', label: 'Заявки', actions: ['view', 'edit', 'delete'] },
     { key: 'set:notifications', group: 'settings', label: 'Уведомления', actions: ['view', 'edit'] },
     { key: 'set:bots', group: 'settings', label: 'Bots', actions: ['view', 'edit'] },
   ],
@@ -141,7 +141,7 @@ const SCHEMA = {
 
 const USER = {
   id: 'u1', name: 'Анна Демова', email: 'demo@example.test', status: 'active', roleId: 'admin', roleName: 'Администратор', preset: 'admin', builtin: true,
-  perms: { pages: ['view', 'edit', 'publish', 'delete'], 'col:news': ['view', 'edit', 'publish', 'delete'], 'col:plans': ['view', 'edit', 'publish', 'delete'], requests: ['view', 'edit'], 'set:notifications': ['view', 'edit'], 'set:bots': ['view', 'edit'] }, templates: null,
+  perms: { pages: ['view', 'edit', 'publish', 'delete'], 'col:news': ['view', 'edit', 'publish', 'delete'], 'col:plans': ['view', 'edit', 'publish', 'delete'], requests: ['view', 'edit', 'delete'], 'set:notifications': ['view', 'edit'], 'set:bots': ['view', 'edit'] }, templates: null,
   twoFactor: { enabled: false, required: false, enrol: false }, locale: 'en', localePreference: null,
 }
 

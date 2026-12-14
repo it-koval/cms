@@ -3,6 +3,7 @@
 import { computed, inject } from 'vue'
 import Button from 'primevue/button'
 import SelectButton from 'primevue/selectbutton'
+import SchemaEmptyNote from '@/components/ui/SchemaEmptyNote.vue'
 import Silhouette from '@/components/ui/Silhouette.vue'
 import { t } from '@/i18n/index.js'
 import { groupLabel, sectionLibrary } from '@/schema/sections.js'
@@ -19,10 +20,11 @@ const shown = computed(() => groups.value.filter((g) => !ed.libGrp || g.group ==
 
 <template>
   <div v-if="!ed.canAdd" id="sbBody" class="sb-body"><p class="sb-help">{{ t('editor.lib_no_sections', { name: ed.template.name }) }}</p></div>
-  <div v-if="ed.canAdd" class="lib-tabs">
+  <div v-if="ed.canAdd && !groups.length" id="sbBody" class="sb-body"><SchemaEmptyNote /></div>
+  <div v-if="ed.canAdd && groups.length" class="lib-tabs">
     <SelectButton :model-value="ed.libGrp || ''" :options="tabs" option-value="v" option-label="l" :allow-empty="false" size="small" :pt="{ root: { 'aria-label': t('editor.lib_categories') } }" @update:model-value="pickGroup" />
   </div>
-  <div v-if="ed.canAdd" id="sbBody" class="sb-body">
+  <div v-if="ed.canAdd && groups.length" id="sbBody" class="sb-body">
     <section v-for="g in shown" :key="g.group" class="lib-g">
       <h3>{{ groupLabel(g.group) }}</h3>
       <Button v-for="i in g.items" :key="i.key" type="button" class="lib-i" variant="text" severity="secondary" plain @click="ui.pickType(i.key)">

@@ -25,7 +25,7 @@ final class Version20261124090100 extends AbstractMigration
     {
         $this->abortIf(!$this->connection->getDatabasePlatform() instanceof PostgreSQLPlatform, I18n::t('ops.health_database_not_postgres', ['server' => $this->connection->getDatabasePlatform()::class]));
         $manager = $this->connection->createSchemaManager();
-        if (!$manager->tablesExist(['itk_page'])) {
+        if (null === $this->connection->fetchOne("SELECT to_regclass('itk_page')")) {
             return; // Earlier migrations are not executed during a fresh-install SQL export.
         }
         $columns = $manager->listTableColumns('itk_page');

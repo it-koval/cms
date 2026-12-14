@@ -2,6 +2,7 @@
 //   list({ status, form, period, q, from, to, locale, page, perPage })   GET requests → { items, total, page, perPage }
 //   get(id)                                       GET   requests/:id
 //   update(id, { work, comment })                 PATCH requests/:id          work: 'new' | 'progress' | 'closed' | 'spam'; comment: private note
+//   remove(id)   DELETE requests/:id   erases the request for good ({ ok: true }); needs the right «Удалять»
 //   resend(id, { channel }?)                      POST  requests/:id/resend   sends again: to `channel` ('telegram' | 'max'), without it to every channel that failed (none failed: every active one). Answers the request with its new delivery state; HTTP 202 + queuedChannels for a delivery queued after formatting more than 20 parts
 //   counts()                                      GET   requests/counts       { total, new, failed }   new = work status «Новая»
 //   forms()                                       the site's forms [{ key, title }] (schema.forms) for the «Форма» filter; `form` of list() is the key
@@ -16,6 +17,7 @@ import { schema } from '@/schema/registry.js'
 export const list = ({ status = '', form = '', period = '', q = '', from = '', to = '', locale = '', page, perPage, cursor } = {}) => http.get('requests', { status, form, period, q, from, to, locale, page, perPage, cursor })
 export const get = (id) => http.get(`requests/${encodeURIComponent(id)}`)
 export const update = (id, { work, comment } = {}) => http.patch(`requests/${encodeURIComponent(id)}`, { work, comment })
+export const remove = (id) => http.del(`requests/${encodeURIComponent(id)}`)
 export const resend = (id, body) => http.post(`requests/${encodeURIComponent(id)}/resend`, body)
 export const counts = () => http.get('requests/counts')
 export async function forms() {

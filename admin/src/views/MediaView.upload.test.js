@@ -8,6 +8,7 @@ import { t } from '@/i18n/index.js'
 import { vp } from '@/utils/viewport.js'
 import { mountWithPrimeVue } from '@/test/mountWithPrimeVue.js'
 import { resetAll, settle } from '@/test/overlayKit.js'
+import { fileSize } from '@/components/media/fileSize.js'
 
 vi.setConfig({ testTimeout: 30000 })
 const mocks = vi.hoisted(() => ({ list: vi.fn(), move: vi.fn(), upload: vi.fn(), error: vi.fn(), show: vi.fn(), folder: 'f1' }))
@@ -55,7 +56,7 @@ beforeEach(() => {
   URL.createObjectURL = vi.fn(() => 'blob:x') // FileUpload makes a preview address for an image
   URL.revokeObjectURL = vi.fn()
 })
-afterEach(async () => { mounted?.unmount(); mounted = null; await resetAll() })
+afterEach(async () => { mounted?.unmount(); mounted = null; delete window.ITK_ADMIN; await resetAll() })
 async function mount() {
   mounted = await mountWithPrimeVue(MediaView, { overlays: true })
   await tick()
@@ -149,6 +150,19 @@ describe('«Загрузить» is FileUpload (basic)', () => {
 })
 
 describe('the drop zone (our HTML5, И7)', () => {
+  it('shows the shell limit beside the desktop upload instructions', async () => {
+    window.ITK_ADMIN = { upload: { maxBytes: 5 * 1048576 } }
+    await mount()
+    expect(document.querySelector('.drop').textContent).toContain(t('forms.media_limit', { size: fileSize(5120) }))
+  })
+
+  it('has no limit text when the shell does not know the limit', async () => {
+    window.ITK_ADMIN = {}
+    await mount()
+    expect(document.querySelector('.drop .md-small').textContent.trim()).toBe(t('forms.media_drop_sub'))
+    expect(document.querySelector('.ml-limit')).toBeNull()
+  })
+
   it('files dropped on the zone are uploaded; the zone lights up while files hover over it', async () => {
     await mount()
     const zone = document.querySelector('.drop')
@@ -185,6 +199,14 @@ describe('the drop zone (our HTML5, И7)', () => {
 })
 
 describe('a phone (В4)', () => {
+  it('shows the limit on one paragraph below the toolbar, without a drop zone', async () => {
+    window.ITK_ADMIN = { upload: { maxBytes: 5 * 1048576 } }
+    vp.phone = true
+    await mount()
+    expect(document.querySelector('.drop')).toBeNull()
+    expect(document.querySelector('p.ml-limit')?.textContent).toBe(t('forms.media_limit', { size: fileSize(5120) }))
+  })
+
   it('the drop zone is hidden, «Загрузить» and «Снять фото» stay; the camera input asks for the camera and photos only', async () => {
     vp.phone = true
     vp.touch = true

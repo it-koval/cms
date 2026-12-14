@@ -601,6 +601,7 @@ export function createMock(db = makeDb()) {
     if (tail[0] === 'counts') return ok(requestCounts())
     const r = db.requests.find((x) => String(x.id) === tail[0])
     if (!r) return fail(404, 'Такой заявки нет')
+    if (!tail[1] && method === 'DELETE') { db.requests.splice(db.requests.indexOf(r), 1); return ok({ ok: true }) }
     if (!tail[1] && method === 'GET') return ok(present(r))
     if (!tail[1] && method === 'PATCH') {
       if (data.work) r.work = data.work

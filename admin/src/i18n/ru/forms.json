@@ -307,6 +307,8 @@
   "forms.media_pick_touch_sub": "С телефона: из галереи или с камеры.",
   "forms.media_drop": "Перетащите файлы сюда",
   "forms.media_drop_sub": "или нажмите, чтобы выбрать. Фото и PDF.",
+  "forms.media_limit": "Лимит размера файла: {size}.",
+  "forms.media_over_limit": "Файл больше {size}: таков лимит этого сайта.",
   "forms.media_selected_region": "Выбранные файлы",
   "forms.media_selected": "Выбрано: {count}",
   "forms.media_move_label": "Куда перенести",

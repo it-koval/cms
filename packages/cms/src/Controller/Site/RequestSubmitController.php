@@ -21,6 +21,7 @@ use Symfony\Component\Routing\Attribute\Route;
 /**
  * POST /request/{form}: a form of the site (declared with $s->form() in the schema).
  * Fields as application/x-www-form-urlencoded, multipart or a JSON body. The hidden field `itk_hp` (honeypot) must stay empty.
+ * An optional repeat key comes from the `Idempotency-Key` header or the `itk_key` field, in that order.
  * Answer: { "success": true } or { "success": false, "message": "…", "errors": { field: message } }.
  *
  * @internal
@@ -29,6 +30,7 @@ use Symfony\Component\Routing\Attribute\Route;
 final class RequestSubmitController
 {
     public const HONEYPOT = 'itk_hp';
+    public const KEY_FIELD = 'itk_key';
     public const DEFAULT_MAX_BODY = 262144;
 
     public function __construct(
@@ -73,10 +75,12 @@ final class RequestSubmitController
             if ($invalidLocale) {
                 $this->adminLocale->logger()->warning('ITK CMS: invalid request form locale; using the primary locale.', ['form' => $form, 'locale' => $locale]);
             }
+            $key = RequestService::normalizeKey($request->headers->get('Idempotency-Key')) ?? RequestService::normalizeKey($input[self::KEY_FIELD] ?? null);
             $this->requests->submit($form, $input, [
                 'ip' => $request->getClientIp(),
                 'url' => $request->headers->get('referer'),
                 'locale' => $locale,
+                'key' => $key,
             ]);
         } catch (ContentException $e) {
             return $this->failure($e->getMessage(), $e->status(), \is_array($e->details()) ? $e->details() : null);

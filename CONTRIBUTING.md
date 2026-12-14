@@ -43,7 +43,9 @@ make audit
 make admin-build
 ```
 
-`make test` runs `test-php` and `test-admin`. `make lint` runs `validate`, `lint-php`, and `lint-admin`.
+`make test` runs `test-php`, `test-admin` and `test-node`. `make lint` runs `validate`, `lint-php`, and `lint-admin`.
+
+`make test-node` runs `node --test` on every `*.test.mjs` file in `packages/cms/tests/docker`, `packages/cms/tests/node` and `packages/cms/tests/Frontend`. Tests that need Chrome or a running Docker kit are skipped unless `ITK_TEST_CHROME` or `ITK_TEST_KIT_HTTP` is set.
 
 ### PHP
 
@@ -79,9 +81,9 @@ Open `http://127.0.0.1:18023/bundles/itkcms/admin/`.
 
 `CRITICAL_CSS=1 make smoke-dev` builds and checks the development image. Run `make site-clean` to prepare a clean Symfony site. The default destination `.ci-site` must be absent or empty. If you set `SITE`, the same applies. If you set `DEPLOY_PORT`, pass the same value to `make site-clean` and `make smoke-prod`. Then run `make smoke-prod` to build and check the production kit on that site. These checks need network access.
 
-## Commit the built admin panel
+## The built admin panel
 
-`npm run build` creates `packages/cms/public/admin`, and the directory is committed, so a site does not need Node. If you change anything in `admin/`, rebuild the admin panel and commit the build together with the sources. CI rebuilds the admin panel and fails if the result differs from the committed files. Do not edit the built files by hand.
+`packages/cms/public/admin` is built from `admin/` and committed on purpose, so a site does not need Node. If you contribute from a fork, send the sources only: do not commit the build and do not rebuild it. The maintainer rebuilds it with `make admin-build` and commits the build before merging. CI for a pull request from a fork checks that the admin builds and stays within the size budget (`make admin-size`); it does not compare the build with Git. Maintainers: for pushes to `main`, tags, scheduled runs and pull requests from a branch of this repository (`release/*`), CI runs `make admin-build-check` and fails when the committed build differs from the sources. Do not edit the built files by hand.
 
 A site that uses the bundle from a local clone (a Composer `path` repository with `symlink`) sees a new build after `bin/console assets:install`.
 
@@ -136,5 +138,5 @@ Write a test, see it fail, then change the code. A bug fix comes with a test tha
 - Make one logical change per commit. Write a short subject in the imperative mood (about 72 characters). If the reason is not obvious, explain it in the body. No prefix is required.
 - For every change a bundle user will notice, add an entry under `## [Unreleased]` at the top of [CHANGELOG.md](CHANGELOG.md). Create the section if it is missing.
 - If the change breaks the public API, add a note to [UPGRADE.md](UPGRADE.md).
-- Documentation is in English, with a Russian copy next to each file (`README.ru.md`, `CHANGELOG.ru.md`, and so on). When you change a document, update its Russian copy in the same pull request.
+- Documentation is in English, with a Russian copy next to each file (`README.ru.md`, `CHANGELOG.ru.md`, and so on). A pull request may change only the English file: the maintainer adds the Russian copy. If you write both, keep the same headings and tables in both.
 - Run the checks above before you open a pull request. In the description, say what changed, why, and how you tested it.

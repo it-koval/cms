@@ -39,10 +39,12 @@ const req = ref(null)
 const loading = ref(false)
 const busy = ref(false)
 const sending = ref('') // '' | 'all' | a channel being sent again
+const deleting = ref(false)
 const note = shallowRef(null)
 let generation = 0
 
 const canEdit = computed(() => can('requests', 'edit'))
+const canDelete = computed(() => can('requests', 'delete'))
 const open = computed(() => props.requestId != null)
 const layer = useLayer({ close: () => emit('close'), scrollLock: true })
 const STATUS_OPTIONS = WORK_STATUSES.map(([value, label]) => ({ value, label }))
@@ -138,6 +140,26 @@ async function saveComment() {
   }
 }
 
+async function remove() {
+  if (!req.value || busy.value || sending.value || deleting.value) return
+  const id = req.value.id
+  if (!(await confirm({ title: t('ui.rd_delete_title', { id }), message: t('ui.rd_delete_message'), confirmLabel: t('ui.rd_delete_confirm'), danger: true }))) return
+  deleting.value = true
+  try {
+    await api.requests.remove(id)
+  } catch (e) {
+    toast.error(e.message || t('ui.rd_delete_failed'))
+    return
+  } finally {
+    deleting.value = false
+  }
+  note.value = null // nothing to save into a request that is gone: the leave guard must not ask about it
+  req.value = null
+  toast.show(t('ui.rd_deleted', { id }))
+  emit('changed')
+  emit('close')
+}
+
 // Closing, Back and navigating to another request all go through the same guard.
 async function mayLeave() {
   const session = note.value
@@ -220,6 +242,7 @@ onBeforeRouteUpdate((to, from) => to.params.id === from.params.id || mayLeave())
       </section>
     </template>
     <template #footer>
+      <Button v-if="req && canDelete" class="rd-del" type="button" severity="danger" variant="outlined" :loading="deleting" :disabled="busy || !!sending" :label="t('ui.rd_delete')" @click="remove"><template #icon><Icon name="trash" size="s14" /></template></Button>
       <Button variant="outlined" severity="secondary" :label="t('ui.close')" @click="emit('close')" />
     </template>
   </Drawer>
@@ -246,4 +269,5 @@ onBeforeRouteUpdate((to, from) => to.params.id === from.params.id || mayLeave())
 .rd-log :deep(small){margin-left:8px;color:var(--ink-3)}
 .rd-log :deep(.f){color:var(--red)}
 .rd-note-f{display:flex;align-items:center;gap:12px;justify-content:space-between}
+.rd-del{margin-right:auto}
 </style>

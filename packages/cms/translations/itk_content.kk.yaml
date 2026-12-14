@@ -221,6 +221,7 @@
 'content.redirect_to_required': 'Жаңа мекенжайды көрсетіңіз'
 'content.redirect_code': 'Қайта бағыттау түрі — 301 немесе 302'
 'content.redirect_same': 'Жаңа мекенжай ескісімен бірдей'
+'content.redirect_to_invalid': 'Жаңа мекенжай — сайттың беті (бір / белгісімен басталады) немесе http:// не https:// деп басталатын толық мекенжай, бос орынсыз'
 'content.history_already_restored': 'Бұл әлдеқашан қайтарылған'
 'content.history_cannot_restore': 'Бұл нұсқаны қайтару мүмкін емес'
 'content.history_trash_kinds': 'Себетте беттер мен жазбалар болады'

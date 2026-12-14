@@ -7,11 +7,14 @@ namespace Itk\Cms\Health;
 use Itk\Cms\Analytics\AnalyticsConfig;
 use Itk\Cms\Content\SettingsService;
 use Itk\Cms\I18n\I18n;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
  * «Аналитика и вебмастера» in «Разработчику → Состояние сайта».
- *   nothing set                                  ok    "not connected"
+ *   itk_cms.analytics.enabled: false             off   disabled in the configuration
+ *   nothing set                                  off   "not connected"
  *   a value that does not parse                  warn  names each one (it is not put on the site)
+ *   counters in auto mode                        ok    lists what is connected and warns about starting without consent
  *   otherwise                                    ok    lists what is connected.
  *
  * @internal
@@ -25,8 +28,13 @@ final class AnalyticsHealthCheck implements HealthCheckInterface
         AnalyticsConfig::GOOGLE_VERIFICATION => 'model.analytics_google_verification',
     ];
 
-    public function __construct(private readonly SettingsService $settings)
-    {
+    public function __construct(
+        private readonly SettingsService $settings,
+        #[Autowire(param: 'itk_cms.analytics.enabled')]
+        private readonly bool $enabled = true,
+        #[Autowire(param: 'itk_cms.analytics.start')]
+        private readonly string $start = AnalyticsConfig::AUTO,
+    ) {
     }
 
     public function name(): string
@@ -36,6 +44,9 @@ final class AnalyticsHealthCheck implements HealthCheckInterface
 
     public function check(): HealthResult
     {
+        if (!$this->enabled) {
+            return HealthResult::off(I18n::t('ops.health_analytics_off'));
+        }
         $config = AnalyticsConfig::fromSettings($this->settings->all());
         if ([] !== $config->problems) {
             return HealthResult::warn(I18n::t('ops.health_analytics_bad', ['fields' => \implode(', ', \array_map(static fn (string $key): string => I18n::t(self::LABELS[$key]), $config->problems))]));
@@ -55,6 +66,10 @@ final class AnalyticsHealthCheck implements HealthCheckInterface
         }
         if (null !== $config->googleVerification) {
             $parts[] = I18n::t('ops.health_analytics_google_verification');
+        }
+
+        if (AnalyticsConfig::AUTO === $this->start && (null !== $config->metrikaId || null !== $config->googleAnalyticsId)) {
+            return HealthResult::ok(I18n::t('ops.health_analytics_ok_auto', ['list' => \implode(', ', $parts)]));
         }
 
         return HealthResult::ok(I18n::t('ops.health_analytics_ok', ['list' => \implode(', ', $parts)]));

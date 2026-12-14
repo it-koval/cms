@@ -1,6 +1,9 @@
 {
   "core.retry": "Try again",
   "core.app_open_failed": "Could not open the admin panel",
+  "core.reload": "Reload the page",
+  "core.screen_load_failed": "This screen could not be loaded. The admin panel may have been updated. Save your work and reload the page.",
+  "core.something_failed": "Something went wrong. If the screen does not respond, save your work and reload the page.",
   "core.dialog_cancel": "Cancel",
   "core.dialog_err_invalid_options": "The window could not be opened: the option “{option}” is wrong.",
   "core.dialog_err_invalid_component": "The window could not be opened: its content is not a component ({detail}).",

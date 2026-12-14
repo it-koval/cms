@@ -196,6 +196,7 @@ final class TestKernel extends BaseKernel
         $container->extension('itk_cms', $this->itk + [
             'schema_file' => '%kernel.project_dir%/config/schema.php',
             'admin_locale' => 'ru',
+            'main_locale' => 'ru', // the test site's content is Russian; the bundle default is en
             'upload_dir' => '%kernel.project_dir%/public/uploads/media',
             'images' => ['ratios' => ['16:9', '4:3', '1:1', '3:4', '14:5', '17:8']],
         ] + (null === $this->adminPath ? [] : ['admin_path' => $this->adminPath]));

@@ -6,6 +6,9 @@ namespace Itk\Cms\Media;
 
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\Lock\Exception\ExceptionInterface as LockException;
+use Symfony\Component\Lock\LockFactory;
+use Symfony\Component\Lock\LockInterface;
 
 /**
  * Resized WebP and AVIF copies of the uploaded images.
@@ -36,6 +39,7 @@ final class ImageVariants
      * @param list<int> $widths
      * @param list<string> $ratios the ratios (as "16:9") any image may be asked in
      * @param bool|null $gdWebp whether GD can write WebP; null asks PHP (a test passes false: a PHP without GD cannot be had by a setting)
+     * @param LockFactory|null $locks one lock per variant, null to make variants without a lock
      */
     public function __construct(
         #[Autowire(param: 'itk_cms.upload_dir')]
@@ -54,6 +58,7 @@ final class ImageVariants
         #[Autowire(param: 'itk_cms.images.avif_quality')]
         private readonly int $avifQuality = 60,
         private readonly ?bool $gdWebp = null,
+        private readonly ?LockFactory $locks = null,
     ) {
     }
 
@@ -301,10 +306,10 @@ final class ImageVariants
     /**
      * Rewrites <img src="/uploads/…" alt="…" [width="W" height="H"] [data-align]> of sanitized rich text to a variant with srcset (render time, never stored).
      *
-     * Without width/height the picture is laid out by the page's CSS: src is the $srcWidth variant, sizes is $sizes.
-     * With them (the display size the author set) the picture is shown W px wide at most, so: the attributes stay on the tag (the
-     * browser reserves the box, no layout jump), src is the smallest variant that covers W, srcset goes up to 2×W (retina) and
-     * sizes is "(max-width: Wpx) 100vw, Wpx". Never upscaled: when the original is narrower than W, W and H shrink in proportion.
+     * Without an author width the browser reserves the actual width and height of the src variant. With only a width W,
+     * the height follows the proportions of the original. A narrower original shrinks both dimensions in proportion.
+     * Inferred dimensions do not change sizes or srcset: only an author width selects a variant covering W,
+     * a srcset up to 2×W (retina) and sizes of "(max-width: Wpx) 100vw, Wpx".
      */
     public function rewriteHtml(string $html, int $srcWidth = 960, int $maxWidth = 1920, string $sizes = '(max-width: 800px) 100vw, 800px'): string
     {
@@ -327,8 +332,17 @@ final class ImageVariants
             if ('' === $srcset) {
                 return $m[0];
             }
+            if ($own && $height < 1 && null !== $dims) {
+                $height = \max(1, (int) \round($width * $dims[1] / $dims[0]));
+            }
+            $boxW = $own ? $width : 0;
+            $boxH = $own ? $height : 0;
+            if (!$own && null !== $dims) {
+                $boxW = \min($this->snap($srcWidth), $dims[0]);
+                $boxH = \max(1, (int) \round($dims[1] * $boxW / $dims[0]));
+            }
             $e = static fn (string $s): string => \htmlspecialchars($s, \ENT_QUOTES);
-            $size = ($own ? ' width="' . $width . '"' : '') . ($own && $height > 0 ? ' height="' . $height . '"' : '');
+            $size = $boxW > 0 ? ' width="' . $boxW . '"' . ($boxH > 0 ? ' height="' . $boxH . '"' : '') : '';
 
             return '<img src="' . $e($this->url($src, $own ? $width : $srcWidth)) . '" srcset="' . $e($srcset) . '" sizes="' . $e($own ? \sprintf('(max-width: %dpx) 100vw, %dpx', $width, $width) : $sizes) . '" alt="' . $m[2] . '"' . $size . ($m[5] ?? '') . ' loading="lazy" decoding="async">';
         }, $html);
@@ -404,13 +418,72 @@ final class ImageVariants
      * @param array{0: int, 1: int}|null $ratio
      * @param array<string, mixed>|null $crop the saved frame of that ratio (fractions of the picture)
      * @param array<string, mixed>|null $focal
+     * @param float|null $maxWait seconds to wait for another process, null to wait indefinitely (worker and itk:media:warm)
+     *
+     * @throws VariantBusyException when the wait for the lock expires
      */
-    public function ensure(string $originalPath, int $width, string $variantRel, ?array $ratio = null, ?array $crop = null, ?array $focal = null): ?string
+    public function ensure(string $originalPath, int $width, string $variantRel, ?array $ratio = null, ?array $crop = null, ?array $focal = null, ?float $maxWait = null): ?string
     {
         $out = $this->variantPath($width, $variantRel, $ratio);
         if (\is_file($out)) {
             return $out;
         }
+        $lock = $this->lock($out, $width, $variantRel, $maxWait);
+        try {
+            if (null !== $lock && \is_file($out)) {
+                return $out;
+            }
+
+            return $this->build($originalPath, $width, $variantRel, $out, $ratio, $crop, $focal);
+        } finally {
+            if (null !== $lock) {
+                try {
+                    $lock->release();
+                } catch (LockException) {
+                    // The file is already written or skipped. There is nothing to undo.
+                }
+            }
+        }
+    }
+
+    private function lock(string $out, int $width, string $variantRel, ?float $maxWait): ?LockInterface
+    {
+        if (null === $this->locks) {
+            return null;
+        }
+        try {
+            $lock = $this->locks->createLock('itk-variant:' . \sha1($out), 60.0, true);
+            if ($lock->acquire(false)) {
+                return $lock;
+            }
+            if (null === $maxWait) {
+                $lock->acquire(true);
+
+                return $lock;
+            }
+            $until = \microtime(true) + $maxWait;
+            while (\microtime(true) < $until) {
+                \usleep(50_000);
+                if ($lock->acquire(false)) {
+                    return $lock;
+                }
+            }
+        } catch (LockException $e) {
+            $this->logger?->warning('Image variant lock is unavailable, the variant is made without it', ['error' => $e::class]);
+
+            return null;
+        }
+        $this->logger?->info('Image variant is made by another process, the original is served for now', ['width' => $width, 'variant' => $variantRel]);
+        throw new VariantBusyException('The image variant is being made by another process');
+    }
+
+    /**
+     * @param array{0: int, 1: int}|null $ratio
+     * @param array<string, mixed>|null $crop
+     * @param array<string, mixed>|null $focal
+     */
+    private function build(string $originalPath, int $width, string $variantRel, string $out, ?array $ratio, ?array $crop, ?array $focal): ?string
+    {
         $format = 'avif' === \strtolower(\pathinfo($variantRel, \PATHINFO_EXTENSION)) ? 'avif' : 'webp';
         if (!$this->supportsWebp() || ('avif' === $format && !$this->supportsAvif())) {
             return null;

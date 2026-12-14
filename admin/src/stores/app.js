@@ -21,7 +21,7 @@ import { onBeforeUnmount, reactive, watch } from 'vue'
 import { api } from '@/api/index.js'
 import { fetchSchema, schema } from '@/schema/registry.js'
 import { setHeadlineMarks } from '@/utils/html.js'
-import { setCurrentLocale, setLanguages } from '@/utils/locales.js'
+import { knownName, setCurrentLocale, setLanguages, startMain } from '@/utils/locales.js'
 import { can as canUser } from '@/utils/permissions.js'
 import { settingsAreas } from '@/components/settings/settingsSchema.js'
 import { t } from '@/i18n/index.js'
@@ -33,7 +33,8 @@ const rememberedLocale = (languages) => {
   return code && languages.list.some((l) => l.code === code) ? code : languages.main
 }
 
-const startLanguages = { main: 'ru', list: [{ code: 'ru', name: 'Русский' }] } // i18n-ignore: the default of the site data, not a text of the interface
+const startCode = startMain()
+const startLanguages = { main: startCode, list: [{ code: startCode, name: knownName(startCode) }] }
 setLanguages(startLanguages)
 
 export const app = reactive({

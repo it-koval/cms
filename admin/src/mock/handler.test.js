@@ -502,6 +502,14 @@ describe('Яндекс Вебмастер', () => {
 })
 
 describe('requests and their delivery to the messengers', () => {
+  it('deletes a request in the demo', () => {
+    const id = get('requests').body.items[0].id
+    const total = get('requests/counts').body.total
+    expect(call('DELETE', `requests/${id}`)).toEqual({ status: 200, body: { ok: true } })
+    expect(get('requests/counts').body.total).toBe(total - 1)
+    expect(call('DELETE', `requests/${id}`).status).toBe(404)
+  })
+
   it('slices filtered requests newest first and keeps the filtered total on later pages', () => {
     const db = makeDb()
     const row = db.requests[0]

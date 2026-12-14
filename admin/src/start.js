@@ -1,4 +1,5 @@
 // What main.js imports once the language of the interface is loaded: the app itself. Everything below may call t() at the top of its modules.
+// Screen and runtime failures offer a manual reload; startup failures return to the entry's fallback.
 import { createApp } from 'vue'
 import App from './App.vue'
 import { router } from './router/index.js'
@@ -8,8 +9,12 @@ import { loadPluginScripts } from './plugins/scripts.js'
 import { boot } from '@/api/http.js'
 import BootError from './components/ui/BootError.vue'
 import { installPrimeVue } from './primevue/install.js'
+import { reportFailure } from './utils/loadFailure.js'
+
+const onPreloadError = (event) => reportFailure(event.payload)
 
 export async function start() {
+  window.addEventListener('vite:preloadError', onPreloadError)
   // `npm run dev:mock` (VITE_MOCK=1): the API is answered by src/mock/ in the browser, no PHP server needed. Not in a build without the variable: the branch is cut out.
   if (import.meta.env.VITE_MOCK === '1') await (await import('./mock/install.js')).installMock()
 
@@ -34,10 +39,10 @@ export async function start() {
     await installPrimeVue(enrol)
     enrol.mount('#app')
   } else {
-    Promise.allSettled([initApp(), plugins]).then(async () => {
-      const main = createApp(App).use(router)
-      await installPrimeVue(main)
-      main.mount('#app')
-    })
+    await Promise.allSettled([initApp(), plugins])
+    const main = createApp(App).use(router)
+    main.config.errorHandler = (err) => reportFailure(err)
+    await installPrimeVue(main)
+    main.mount('#app')
   }
 }

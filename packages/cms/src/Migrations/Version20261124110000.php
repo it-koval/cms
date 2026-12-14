@@ -21,7 +21,7 @@ final class Version20261124110000 extends AbstractMigration
 
     public function up(Schema $schema): void
     {
-        if ($schema->hasTable('itk_password_reset')) {
+        if (null !== $this->connection->fetchOne("SELECT to_regclass('itk_password_reset')")) {
             $this->addSql('UPDATE itk_password_reset SET used_at = CURRENT_TIMESTAMP WHERE used_at IS NULL');
         }
     }

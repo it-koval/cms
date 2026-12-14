@@ -49,6 +49,17 @@ final class PublicApiContractTest extends TestCase
     }
 
     #[Test]
+    public function requestEventsAreDocumentedInBothApiFiles(): void
+    {
+        $russian = $this->documentedTypes((string) \file_get_contents(__DIR__ . '/../../API.ru.md'));
+        foreach ([$this->documentedTypes(), $russian] as $types) {
+            $delivery = \array_search(\Itk\Cms\Event\RequestDelivery::class, $types, true);
+            self::assertIsInt($delivery);
+            self::assertSame([\Itk\Cms\Event\RequestSubmitting::class, \Itk\Cms\Event\RequestSubmitted::class], \array_slice($types, $delivery + 1, 2));
+        }
+    }
+
+    #[Test]
     public function inventoryDistinguishesPublicInternalAndUnclassifiedTypes(): void
     {
         $prefix = 'Itk\\Cms\\Tests\\Fixture\\PublicApi\\';

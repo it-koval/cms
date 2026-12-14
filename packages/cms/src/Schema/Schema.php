@@ -361,7 +361,7 @@ final class Schema
         foreach ($this->collections as $c) {
             $areas[] = ['key' => 'col:' . $c->key(), 'group' => 'content', 'label' => $c->title(), 'actions' => null !== $c->singletonId() ? ['view', 'edit', 'publish'] : $all];
         }
-        $areas[] = ['key' => 'requests', 'group' => 'data', 'label' => I18n::t('model.area_requests'), 'actions' => ['view', 'edit'], 'hint' => I18n::t('model.area_requests_hint')];
+        $areas[] = ['key' => 'requests', 'group' => 'data', 'label' => I18n::t('model.area_requests'), 'actions' => ['view', 'edit', 'delete'], 'hint' => I18n::t('model.area_requests_hint')];
         $areas[] = ['key' => 'media', 'group' => 'data', 'label' => I18n::t('model.area_media'), 'actions' => ['view', 'edit', 'delete'], 'hint' => I18n::t('model.area_media_hint')];
         foreach ($this->settings as $g) {
             $areas[] = ['key' => 'set:' . $g->key(), 'group' => 'settings', 'label' => $g->groupTitle(), 'actions' => ['view', 'edit'], 'hint' => ''];

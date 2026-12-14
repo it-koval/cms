@@ -29,13 +29,16 @@ use Itk\Cms\Tests\App\QueryCounter;
 use Itk\Cms\Tests\App\TestKernel;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use Psr\Cache\CacheItemInterface;
 use Psr\Cache\CacheItemPoolInterface;
 use Psr\Clock\ClockInterface;
+use Psr\Log\AbstractLogger;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Cache\Adapter\NullAdapter;
+use Symfony\Component\Cache\CacheItem;
 use Symfony\Component\Cache\PruneableInterface;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Console\Tester\CommandTester;
@@ -281,6 +284,98 @@ final class PageCacheTest extends WebTestCase
         $body = (string) $this->visit($client, 'https://a.test/test-pc-key')->getContent();
         self::assertStringContainsString('https://a.test/test-pc-key', $body, 'the canonical uses the configured domain origin');
         self::assertStringNotContainsString('http://a.test', $body);
+    }
+
+    #[Test]
+    public function advertisingTagsUseTheCache(): void
+    {
+        $client = $this->client();
+        $this->publish('Метки', '/test-pc-tags');
+        $first = $this->visit($client, '/test-pc-tags');
+        self::assertSame('MISS', $this->cacheOf($first));
+
+        foreach (['?utm_source=a', '?utm_source=a&yclid=1', '?yclid=2&utm_medium=b', '?YCLID=1', '?ysclid=1', '?_openstat=x', '?gclid', '?gbraid=1&wbraid=1&dclid=1&fbclid=1&msclkid=1'] as $query) {
+            $response = $this->visit($client, '/test-pc-tags' . $query);
+            self::assertSame('HIT', $this->cacheOf($response), $query);
+            self::assertSame($first->getContent(), $response->getContent(), $query);
+        }
+    }
+
+    #[Test]
+    public function aTagWithAnythingElseBypasses(): void
+    {
+        $client = $this->client();
+        $id = $this->publish('Метки', '/test-pc-tags');
+        $plain = $this->visit($client, '/test-pc-tags');
+        self::assertSame('MISS', $this->cacheOf($plain));
+        foreach (['?utm_source=a&page=2', '?foo=1', '?utm_source[]=a', '?foo=1&utm_source=a', '?foo=1&utm_source=a'] as $query) {
+            self::assertSame('BYPASS', $this->cacheOf($this->visit($client, '/test-pc-tags' . $query)), $query);
+        }
+        self::assertFalse($this->stored($id, '/test-pc-tags?foo=1'));
+        self::assertFalse($this->stored($id, '/test-pc-tags?foo=1&utm_source=a'));
+        self::assertTrue($this->stored($id, '/test-pc-tags'));
+        self::assertSame('HIT', $this->cacheOf($this->visit($client, '/test-pc-tags?utm_source=a')));
+    }
+
+    #[Test]
+    public function aFirstVisitWithATagFillsTheCacheForThePlainAddress(): void
+    {
+        $client = $this->client();
+        $id = $this->publish('Метки', '/test-pc-tags2');
+
+        self::assertSame('MISS', $this->cacheOf($this->visit($client, '/test-pc-tags2?utm_source=a')));
+        self::assertTrue($this->stored($id, '/test-pc-tags2'));
+        self::assertSame('HIT', $this->cacheOf($this->visit($client, '/test-pc-tags2')));
+    }
+
+    #[Test]
+    public function aTagStillBypassesWhereThePlainAddressWould(): void
+    {
+        $client = $this->client();
+        $this->publish('Метки', '/test-pc-tags3');
+        $session = self::getContainer()->get('session.factory')->createSession()->getName();
+        $url = '/test-pc-tags3?utm_source=a';
+
+        self::assertSame('BYPASS', $this->cacheOf($this->visit($client, $url, 'GET', [], [$session => 'abcdef'])));
+        $client->getCookieJar()->clear();
+        self::assertSame('BYPASS', $this->cacheOf($this->visit($client, $url, 'GET', ['HTTP_AUTHORIZATION' => 'Bearer x'])));
+        self::assertSame('BYPASS', $this->cacheOf($this->visit($client, $url, 'GET', ['HTTP_X_FORWARDED_PREFIX' => '/p'])));
+        self::assertSame('MISS', $this->cacheOf($this->visit($client, $url)));
+    }
+
+    #[Test]
+    public function theTagsDoNotChangeTheETag(): void
+    {
+        $client = $this->client();
+        $this->publish('Метки', '/test-pc-etag');
+        $etag = (string) $this->visit($client, '/test-pc-etag')->headers->get('ETag');
+        self::assertNotSame('', $etag);
+        foreach (['?utm_source=a', '?yclid=9&utm_medium=b'] as $query) {
+            self::assertSame($etag, $this->visit($client, '/test-pc-etag' . $query)->headers->get('ETag'));
+        }
+        $page = $this->visit($client, '/test-pc-etag?page=2&utm_source=a');
+        self::assertSame('BYPASS', $this->cacheOf($page));
+        $pageTag = (string) $page->headers->get('ETag');
+        self::assertNotSame('', $pageTag);
+        self::assertNotSame($etag, $pageTag);
+        self::assertSame($pageTag, $this->visit($client, '/test-pc-etag?page=2&utm_source=b')->headers->get('ETag'));
+
+        $response = $this->visit($client, '/test-pc-etag?utm_source=a', 'GET', ['HTTP_IF_NONE_MATCH' => $etag]);
+        self::assertSame(304, $response->getStatusCode());
+        self::assertSame('HIT', $this->cacheOf($response));
+    }
+
+    #[Test]
+    public function aSlashRedirectKeepsTheWholeQuery(): void
+    {
+        $client = $this->client();
+        $this->publish('Метки', '/test-pc-slash');
+        $redirect = $this->visit($client, '/test-pc-slash/?utm_source=a');
+
+        self::assertSame(301, $redirect->getStatusCode());
+        self::assertSame('/test-pc-slash?utm_source=a', $redirect->headers->get('Location'));
+        self::assertSame('MISS', $this->cacheOf($this->visit($client, '/test-pc-slash?utm_source=a')));
+        self::assertSame('HIT', $this->cacheOf($this->visit($client, '/test-pc-slash?utm_source=a')));
     }
 
     #[Test]
@@ -553,6 +648,110 @@ final class PageCacheTest extends WebTestCase
         self::assertTrue($cache->put(Request::create('https://a.test/x'), 'fp', new Response('<p>1</p>'), null));
         self::assertCount(1, $pool->getValues(), 'no marker where there is nothing to prune');
         self::assertTrue($this->cache(new NullAdapter())->put(Request::create('https://a.test/x'), 'fp', new Response('<p>1</p>'), null));
+    }
+
+    #[Test]
+    public function aPoolThatThrowsOnReadIsAMiss(): void
+    {
+        [$cache, $logger] = $this->loggedCache($this->throwingPool());
+
+        self::assertNull($cache->get(Request::create('/x'), 'fp'));
+        self::assertSame([['warning', 'Page cache {operation} failed: {class}', ['operation' => 'get', 'class' => \RuntimeException::class]]], $logger->records);
+        self::assertStringNotContainsString('secret-dsn-value', \json_encode($logger->records, \JSON_THROW_ON_ERROR));
+    }
+
+    #[Test]
+    public function aPoolThatThrowsOnSaveStoresNothingAndAnswersFalse(): void
+    {
+        $pool = new class extends ArrayAdapter implements PruneableInterface {
+            public function save(CacheItemInterface $item): bool
+            {
+                throw new \RuntimeException('secret-dsn-value');
+            }
+
+            public function prune(): bool
+            {
+                return true;
+            }
+        };
+        [$cache, $logger] = $this->loggedCache($pool);
+        $request = Request::create('/x');
+
+        self::assertFalse($cache->put($request, 'fp', new Response('page'), null));
+        self::assertNull($cache->get($request, 'fp'));
+        self::assertSame([['warning', 'Page cache {operation} failed: {class}', ['operation' => 'put', 'class' => \RuntimeException::class]]], $logger->records);
+    }
+
+    #[Test]
+    public function aPoolThatThrowsOnPruneDoesNotUndoTheSave(): void
+    {
+        $pool = new class extends ArrayAdapter implements PruneableInterface {
+            public function prune(): bool
+            {
+                throw new \RuntimeException('secret-dsn-value');
+            }
+        };
+        [$cache, $logger] = $this->loggedCache($pool);
+        $request = Request::create('/x');
+
+        self::assertTrue($cache->put($request, 'fp', new Response('page'), null));
+        self::assertSame('page', $cache->get($request, 'fp')?->getContent());
+        self::assertSame([['warning', 'Page cache {operation} failed: {class}', ['operation' => 'prune', 'class' => \RuntimeException::class]]], $logger->records);
+    }
+
+    #[Test]
+    public function aThrowingPoolWithoutALoggerStaysQuiet(): void
+    {
+        $cache = $this->cache($this->throwingPool());
+        $request = Request::create('/x');
+
+        self::assertNull($cache->get($request, 'fp'));
+        self::assertFalse($cache->put($request, 'fp', new Response('page'), null));
+    }
+
+    #[Test]
+    public function aPoolThatThrowsDoesNotBreakThePage(): void
+    {
+        $client = static::createClient();
+        $client->disableReboot();
+        $client->catchExceptions(false);
+        $this->vouch('localhost');
+        $this->publish('Работает без кэша', '/test-pc-broken');
+        [$cache, $logger] = $this->loggedCache($this->throwingPool());
+        self::getContainer()->set(PageCache::class, $cache);
+
+        $response = $this->visit($client, '/test-pc-broken');
+        self::assertSame(200, $response->getStatusCode());
+        self::assertStringContainsString('Работает без кэша', (string) $response->getContent());
+        self::assertSame('MISS', $this->cacheOf($response));
+        self::assertNotSame([], $logger->records);
+        self::assertSame('get', $logger->records[0][2]['operation']);
+    }
+
+    private function throwingPool(): ArrayAdapter
+    {
+        return new class extends ArrayAdapter {
+            public function getItem(mixed $key): CacheItem
+            {
+                throw new \RuntimeException('secret-dsn-value');
+            }
+        };
+    }
+
+    /** @return array{PageCache, AbstractLogger&object{records: list<array{mixed, string, array<mixed>}>}} */
+    private function loggedCache(ArrayAdapter $pool): array
+    {
+        $logger = new class extends AbstractLogger {
+            /** @var list<array{mixed, string, array<mixed>}> */
+            public array $records = [];
+
+            public function log(mixed $level, string|\Stringable $message, array $context = []): void
+            {
+                $this->records[] = [$level, (string) $message, $context];
+            }
+        };
+
+        return [new PageCache($pool, true, false, 3600, new MockClock(), self::getContainer()->get(SitemapBuilder::class), $logger), $logger];
     }
 
     #[Test]

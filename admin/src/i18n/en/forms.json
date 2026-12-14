@@ -297,6 +297,8 @@
   "forms.media_pick_touch_sub": "From your phone: from the gallery or the camera.",
   "forms.media_drop": "Drop files here",
   "forms.media_drop_sub": "or click to choose. Photos and PDF.",
+  "forms.media_limit": "File size limit: {size}.",
+  "forms.media_over_limit": "The file is larger than {size}, the limit of this site.",
   "forms.media_selected_region": "Selected files",
   "forms.media_selected": "Selected: {count}",
   "forms.media_move_label": "Where to move",

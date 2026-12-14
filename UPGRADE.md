@@ -36,6 +36,191 @@ See the [ITK CMS public API](packages/cms/API.md) for the supported types, metho
 
 This section lists the manual steps a release needs, newest first.
 
+### Unreleased
+
+This version adds two database migrations and changes several defaults. A rollback to 0.6.x means installing the previous release again. The column `itk_request.submit_hash` and the knowledge base tables stay in the database and do no harm.
+
+#### Language of the site content: set `main_locale` explicitly
+
+The default of `itk_cms.main_locale` changed from `ru` to `en`. A site that never set it was Russian, and its pages are stored in the `ru` language version. Without the option, the home page and every address return 404 and the admin shows an empty site. Before you update, add to `config/packages/itk_cms.yaml`:
+
+```yaml
+itk_cms:
+    main_locale: ru
+```
+
+A site that lists `itk_cms.locales` must already name the main language there. A list without `en` and without `main_locale` is rejected after the update: add `main_locale` there too. After the update run `bin/console cache:clear` and check `/` and `bin/console itk:doctor`. The language of the admin interface (`admin_locale`) did not change. `new Itk\Cms\Schema\SchemaBuilder()` without an argument now means `en` as well. The core passes the configured value, so only code that builds the builder by hand notices.
+
+Section classes made by `itk:make:section` before 0.7.0 keep their `->group('Тексты и картинки')`. It is the same default group and needs no change.
+
+#### Database migrations and pgvector
+
+- Run `bin/console doctrine:migrations:migrate`. `Version20261214100000` adds the nullable column `itk_request.submit_hash` and an index.
+- pgvector is needed only for the knowledge base. `Version20261214120000` creates the tables `itk_kb_document` and `itk_kb_chunk` only when pgvector 0.8 or newer is available. A site that already has the tables keeps them and its data. A site on PostgreSQL without pgvector (or where the database user may not enable the extension) now passes all migrations: the migration writes a warning and the site works without the knowledge base.
+- To use the knowledge base later, install pgvector on the server and run `php bin/console itk:knowledge-base:install`. Run the same command on a new database where the tables are missing. With the knowledge base on and the tables missing, **Site status**, `itk:knowledge-base:sync`, the search and the worker name this command.
+- Rolling `Version20261106100000` back still drops the knowledge base tables.
+
+#### Images in article text
+
+Images in `article` and `description` fields now have `width` and `height` attributes on output. Add this rule to the CSS of the site for the article text, otherwise a picture whose `width` is larger than the column is distorted on a narrow screen:
+
+```css
+.article img { max-width: 100%; height: auto; }
+```
+
+Use the class of your own article block. Stored HTML does not change.
+
+A copy of an image is made under a Symfony Lock lock. The core enables `framework.lock`. A site with several servers that wants one lock for all of them sets `framework.lock` to a shared store (Redis, PostgreSQL). Otherwise nothing is required. The lock does not limit a flood of different copies: keep `limit_req` for `/uploads/media/_v/` in the HTTPS proxy of the host in front of the kit (see [DEPLOY](docs/DEPLOY.md#reverse-proxy)). The kit's own nginx does not set it.
+
+`window.ITK_ADMIN` has a new key `upload` with `maxBytes`, after `theme`. An upload larger than the PHP limit now answers 413 with a clear text. Check `upload_max_filesize` and `post_max_size` in the PHP of the site: on shared hosting the default is often 2 MB, and phone photos do not pass.
+
+#### Docker kit and nginx
+
+- Copy the new `docker/nginx/default.conf`, `compose.prod.yaml` and (for development) `compose.yaml` into the site, then rebuild: `build --pull php nginx`, `up -d --wait --no-build php nginx worker scheduler`.
+- A site with its own nginx copies the changes by hand. Frame variants of images (`w{W}-r{A}x{B}`) live for one day, other variants for a year. Add before `server`:
+
+  ```nginx
+  map $uri $itk_variant_expires {
+      default 1y;
+      ~^/uploads/media/_v/w[0-9]+-r[0-9]+x[0-9]+/ 1d;
+  }
+  ```
+
+  and in the location `^~ /uploads/media/_v/` replace `expires 1y;` with `expires $itk_variant_expires;`.
+- Set the body limit per route. `8m` on the server, and two routes with their own limit. Each keeps its own `rewrite ^ /index.php break;` and `fastcgi_pass`, because the limit is read again after the internal redirect to `/index.php`:
+
+  ```nginx
+  client_max_body_size 8m;
+
+  location = /mcp {
+      client_max_body_size 64m;
+      rewrite ^ /index.php break;
+      fastcgi_pass $php_upstream;
+      include fastcgi_params;
+      fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name;
+      fastcgi_param DOCUMENT_ROOT $realpath_root;
+  }
+
+  location ~ ^(?:/[^/]+)*/api/media/?$ {
+      client_max_body_size 256m;
+      rewrite ^ /index.php break;
+      fastcgi_pass $php_upstream;
+      include fastcgi_params;
+      fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name;
+      fastcgi_param DOCUMENT_ROOT $realpath_root;
+  }
+  ```
+
+  If you raised `itk_cms.mcp.max_body_mb` above 64 or serve uploads from another route, adjust the limits. The public form route keeps 256 KB.
+- Add the dotfile rule, `server_tokens off;` and the timeouts:
+
+  ```nginx
+  server_tokens off;
+  client_header_timeout 15s;
+  client_body_timeout 30s;
+  fastcgi_connect_timeout 5s;
+
+  location ~ /\.(?!well-known(?:/|$)) {
+      access_log off;
+      log_not_found off;
+      return 404;
+  }
+  ```
+
+  The rule does not apply under `/uploads/media/_v/`: the location `^~` of the image variants is chosen first, and it holds only generated images.
+- `SYMFONY_TRUSTED_PROXIES=private_ranges` is now set by the kit for `php`, `worker` and `scheduler`. It is safe only when nginx is reachable from the HTTPS proxy of the host alone and the proxy replaces `X-Forwarded-For` (see [DEPLOY](docs/DEPLOY.md#reverse-proxy)). If nginx faces the internet directly, set `SYMFONY_TRUSTED_PROXIES=` (empty). A `framework.trusted_proxies` value in your `config/packages/framework.yaml` replaces the default.
+- The `php` service of the development kit gets a longer health check start. If you copied `compose.yaml` and `docker/Dockerfile` into the site, set `--start-period=300s` in the `HEALTHCHECK` line of the Dockerfile and add `start_period: 300s` to the `healthcheck` block of the `php` service of `compose.yaml` (the sample is in the kit). Rebuild with `docker compose build php`.
+- New `scheduler` service in `compose.prod.yaml`. Without it `itk:history:prune`, `itk:notifications:prune` and `cache:pool:prune` must run from your own cron. Remove such a cron job after you start the service, or keep it: the commands are safe to run twice.
+
+#### Queue
+
+The default `async` transport now sets `redeliver_timeout=900` (15 minutes). It retries `SendMail`, `PingIndexNow` and `GenerateImageVariants` 5 times from one minute (x3). A site that declares its own `async` transport keeps its own settings and may copy `redeliver_timeout=900` into the DSN. Request notifications keep their retries (3, from one minute).
+
+#### Requests: closed forms, repeat key, events
+
+- Optional: `FormDef::closed()` closes a form. `POST /request/{form}` answers HTTP 410, and the form stays in the schema, the request list, the export and MCP.
+- Optional: to protect against double submissions, make the page script create a random key of 16–64 characters (`A-Za-z0-9_-`) when the form opens. Send it in the `Idempotency-Key` header or the `itk_key` field and replace it after a successful answer. A repeat of the same form, key, address and fields within 24 hours is not saved again and gets the same answer. A repeat counts toward the rate limit. Never print the key on the server into HTML: a cached page would give it to every visitor. Without a key nothing changes.
+- The names `itk_key` and `itk_hp` are reserved by the form handler. `itk:schema:lint` warns about a form field with such a name. Rename the field.
+- Optional: the `RequestSubmitting` event lets the site check a captcha before a request is saved: `$event->reject('Captcha failed', ['token' => 'Check failed'])` gives HTTP 422. If a listener throws any exception other than a call to `reject()`, the request is still accepted and the error is logged. Call `reject()` in your own `catch` if the check must fail closed. `RequestSubmitted` hands a saved request to a CRM.
+- A custom notification channel runs inside the transaction that saves the request. Do not call the network from `send()`: put the work on a Messenger queue or use `RequestSubmitted`.
+
+#### Deleting requests and retention
+
+- The **Requests** area of the permission matrix has a new action, **Delete**. The built-in Administrator role gets it automatically. The built-in Editor and Requests roles do not have it. Give it to custom roles in **Settings, Users and roles** if needed. `GET /admin/api/schema` lists `delete` among the actions of the `requests` area.
+- `itk:requests:prune --days=N` is new. `--days` is required, `--dry-run` only counts. The command deletes requests older than N days with their bell notifications, and keeps requests whose delivery failed or is unfinished. The core never deletes requests by itself. If you need a retention period, run the command once a day. In the Docker kit uncomment the `itk:requests:prune` line in the `scheduler` service of `compose.prod.yaml` and set `--days` (see [DEPLOY](docs/DEPLOY.md#scheduled-jobs)). Without Docker use cron.
+- Read [docs/PRIVACY.md](docs/PRIVACY.md): what the core stores about people, how to delete it and what leaves the server.
+
+#### Security
+
+- **`raw()` settings.** Saving or restoring a setting marked `raw()` fails with 403 («Only an administrator can change HTML code») for a person without the right to manage users, if the value is different from the stored one. Keeping, clearing or moving a stored value is allowed. If people with a custom role paste scripts into such settings, give that setting to an administrator or move the script to code. Writes from the console and the queue are not checked.
+- **Redirects.** A redirect target must be a path starting with one `/` or a full `http://` or `https://` address with a host. The API refuses `javascript:`, `//host`, `/\host`, a relative address, an address with spaces and an address with a login: it answers 422 with `details.to`. Redirects saved earlier are not rewritten. You can change their status code without touching the target. If you change the target, it must follow the new rule. Review the list in Settings → Redirects: a target such as `new-page` (without `/`) still works but is refused when you edit it.
+- **Security log.** Events go to the `itk_security` Monolog channel (see [SECURITY.md](SECURITY.md#security-log)). Nothing to do for the site to keep working. With the default production `fingers_crossed` handler the lines are dropped when the request has no error. To keep them, give the channel its own handler and set the retention in your log storage (we recommend at least 90 days). The bundle stores nothing in the database.
+
+  ```yaml
+  # config/packages/monolog.yaml
+  when@prod:
+      monolog:
+          handlers:
+              main:
+                  type: fingers_crossed
+                  action_level: error
+                  handler: nested
+                  channels: ["!itk_mcp", "!itk_security"]
+              security_audit:
+                  type: stream
+                  path: php://stderr
+                  level: info
+                  channels: [itk_security]
+                  formatter: monolog.formatter.json
+  ```
+- **Logs.** The `DETAIL:` block of PostgreSQL errors is cut from logs. If your tooling matched the text `DETAIL:  Key (…)=(…)`, it now sees `DETAIL:  ***`. Error messages and SQLSTATE codes are unchanged.
+- The constructors of `SettingsService`, `UserManager`, `UserAdmin`, `TwoFactorService` and `ApiTokenService` gained arguments. Constructors are internal (see API.md): get these services from the container, do not build them by hand.
+
+#### Advertising tags and the page cache
+
+A request whose query string has only advertising tags is answered from the page cache and fills it, like the address without the tags. A tag is a name that starts with `utm_`, or one of `yclid`, `ysclid`, `_openstat`, `gclid`, `gbraid`, `wbraid`, `dclid`, `fbclid`, `msclkid`, in any letter case, also without a value. The tags are not part of the cache key or of the ETag. A request with any other parameter (`?page=2`, `?utm_source=a&page=2`, `?utm_source[]=a`) bypasses the cache as before. The list is in the code and has no option.
+
+- A template that reads the tags on the server (`app.request.query`, a phone number or a banner chosen by `utm_*`) now gets a page from the cache, made for another visitor. Turn the page cache off for such a template with `{% do itk_cache(false) %}`, or read the tags in the browser.
+- A SEO rule whose address has a parameter from this list does not tell the values of the tag apart on a cached answer.
+- The ETag of every public page changes once after the update (the analytics switch is now part of the fingerprint). Browsers ask for the pages again once.
+- A failing cache pool (an unreachable Redis) no longer gives error 500. The request is a miss and the log gets a warning.
+
+#### Analytics: `enabled`, `exclude_routes`
+
+The options are new in `config/packages/itk_cms.yaml`. A site that does not set them changes nothing: `enabled` is `true`, `exclude_routes` is empty.
+
+- `analytics.enabled: false` turns off everything made by the settings group «Analytics and webmaster tools»: counters, `noscript`, verification meta tags (including the code of Yandex Webmaster), IndexNow pings and the `/{key}.txt` file, and calls to the Yandex Webmaster API. The values stay in the settings. For a stand with a copy of the production database set it from the environment. An empty or missing variable means `false`, so set `ITK_ANALYTICS=1` on the production site:
+
+  ```yaml
+  itk_cms:
+      analytics:
+          enabled: '%env(bool:default::ITK_ANALYTICS)%'
+  ```
+- `analytics.exclude_routes: ['app_account', 'app_checkout']` leaves counters off on the pages of routes whose names start with these prefixes. By default the counters (and Webvisor) are on every HTML page of the site, including pages of the site's own controllers.
+- In the default `auto` mode the counters start without the visitor's consent. A site that needs consent sets `analytics.start: manual` (see the README).
+
+#### Critical CSS
+
+- The critical CSS of every page is regenerated once after the update. Nothing to do: the stored CSS stays in use until the worker replaces it.
+- `keep_selectors` and `remove_selectors` can be written as plain selectors, for example `[hidden]` or `.btn:not(.on)`. Entries that you escaped by hand (`\[hidden\]`) keep working. Do not escape `. * > < + ~` with a backslash. `%` still means any text. A backslash in an entry counts as manual escaping, so give a selector with an escaped character (`.md\:flex`) through `%` (`.md%flex`).
+- A page whose critical CSS has no style rules is now `failed` (the health check shows the reason `no style rules: …`) and is served with the plain link. Check `keep_selectors` and `remove_selectors` first.
+- `:where(a, b)` is unfolded into one selector per alternative. A rule with a comma inside `:is()`, `:not()`, `:has()` or quotes does not reach the critical CSS: crittr loses such a rule together with the neighbouring rules. The worker writes a warning. Keep what the first screen needs in a permanent `<style>` or write the rule without a comma inside the brackets. You can remove your PostCSS step that unfolds `:where()` once the new critical CSS looks right.
+- The core appends the `@keyframes` named in `animation` and `animation-name` of the kept rules. You can remove the `@keyframes` that you copied into a permanent `<style>` only for the critical CSS. A `@keyframes` inside `@media` or `@layer`, and a name set through a custom property, are not carried: keep those.
+- crittr loses `!important` in every declaration. The core does not restore it, and `keep_selectors` cannot help. Keep such rules, for example `[hidden]{display:none!important}` and the `prefers-reduced-motion` block, in a permanent `<style>` of the layout.
+- A root `@import` (`@import "/css/base.css"`) is now expanded into the critical CSS like a relative one. An import that cannot be read is dropped, and `//host/x.css` stays as it is.
+
+#### Stock layout
+
+`@ItkCms/layout.html.twig` now wraps `{% block content %}` in `<main id="main">`, adds a skip link and the `og:*` tags. If your own layout extends the stock one with `@!ItkCms/layout.html.twig` and already prints `<main>`, you will have two: print `<main>` in one of them only. A layout that does not extend the stock one is not affected.
+
+#### Health check lines
+
+`itk:doctor` has new lines (Routes, Trusted proxies, Upload size limit, Tasks in progress), and the pending migrations also show in **Site status** as a failed line. A pipeline that runs `itk:doctor --ci` may now fail when the routes of the bundle are not imported.
+
+#### Contributors
+
+`make test` now also runs `make test-node`. CI has a separate job for the Node tests and checks the admin size budget. A pull request from a fork is built without comparing the admin build with Git: send the sources only, see [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ### 0.6.0
 
 This version has no database migrations. It changes how the SEO of a page is saved. A rollback to 0.5.x means installing the previous release again, with no database restore. After a rollback, saving the page settings drops the stored `ogImage`, `canonical` and `robots` again.
@@ -372,7 +557,7 @@ After the bundle loader runs, call `window.itkAnalytics.start()` for all configu
 - Use a password of 10 to 200 characters when the installer creates an administrator. The same limits apply to `--password-file`.
 - Admin collection actions require sign-in and permission. Blocking a user ends access on their next request. Rich-text links and image URLs reject control characters. MCP `request_get` returns up to 6,000 characters per form value.
 - For an existing knowledge index, run `itk:knowledge-base:sync --now` before reopening search. This refreshes documents whose titles were built from fields that lack public visibility.
-- Run the bundle migrations before starting workers. They move internal settings to the `itk:` namespace, normalize the page creation column to `created_at`, and keep the oldest notification per deduplication key. Read marks on duplicate notifications move to the kept row.
+- Run the bundle migrations before starting workers. They move internal settings to the `itk:` namespace, normalize the page creation column to `created_at`, and keep the oldest notification per deduplication key. Read marks on duplicate notifications move to the kept row. The core reads and writes the system settings only under the `itk:*` keys. The bare keys that remain after the migration are neither read nor written.
 - The settings migration copies the values that 0.2.2 would read into `itk:`. It keeps all original rows, including objects, and gives existing `itk:` values precedence. Flags keep their effective boolean meaning and delivery routes follow the old array conversion. The notification settings API returns routes as JSON objects, preserving numeric form keys such as `"0"`. Admin integrations read and write these settings, including `forms`, through `/admin/api/settings?scope=notifications`.
 - Settings history uses the current group and field permissions for reading and restoring. New revisions identify site settings separately from internal notifications. Legacy notification revisions without that provenance are read-only and available only to a full administrator. A removed settings group's history is read-only for a full administrator. Review a saved revision after renaming groups rather than assigning its former `set:<group>` permission to an unrelated group.
 - Rename collection fields that use reserved metadata keys. Find the list in `Collection::RESERVED_KEYS`. If site code reads a singleton before its first save, it receives a draft with initial values. The first explicit save creates the row and its history.

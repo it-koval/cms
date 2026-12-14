@@ -6,7 +6,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api/index.js'
-import { thumbUrl } from '@/utils/media.js'
+import { thumbUrl, uploadLimit } from '@/utils/media.js'
 import Icon from '@/components/ui/Icon.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import Button from 'primevue/button'
@@ -37,6 +37,7 @@ import { vp } from '@/utils/viewport.js'
 import { t } from '@/i18n/index.js'
 
 const canEdit = computed(() => can('media', 'edit'))
+const limitText = computed(() => { const b = uploadLimit(); return b ? t('forms.media_limit', { size: fileSize(Math.floor(b / 1024)) }) : '' })
 const toast = useToast()
 const route = useRoute()
 const router = useRouter()
@@ -297,8 +298,8 @@ function onTile(e, m) {
             <Button class="drop-pick" type="button" variant="text" severity="secondary" fluid :disabled="!!progress" @click="fu && fu.choose()">
               <span class="ill"><Icon name="upload" size="s20" /></span>
               <span v-if="progress"><b>{{ progressText }}</b><br><span class="muted md-small">{{ t('forms.media_wait') }}</span></span>
-              <span v-else-if="vp.touch"><b>{{ t('forms.media_pick_touch') }}</b><br><span class="muted md-small">{{ t('forms.media_pick_touch_sub') }}</span></span>
-              <span v-else><b>{{ t('forms.media_drop') }}</b><br><span class="muted md-small">{{ t('forms.media_drop_sub') }}</span></span>
+              <span v-else-if="vp.touch"><b>{{ t('forms.media_pick_touch') }}</b><br><span class="muted md-small">{{ t('forms.media_pick_touch_sub') }} {{ limitText }}</span></span>
+              <span v-else><b>{{ t('forms.media_drop') }}</b><br><span class="muted md-small">{{ t('forms.media_drop_sub') }} {{ limitText }}</span></span>
             </Button>
             <ProgressBar v-if="progress" :value="progressPercent" :show-value="false" />
           </div>
@@ -306,6 +307,7 @@ function onTile(e, m) {
             <b>{{ progressText }}</b> <span class="muted md-small">{{ t('forms.media_wait') }}</span>
             <ProgressBar :value="progressPercent" :show-value="false" />
           </div>
+          <p v-if="canEdit && vp.phone && !progress && limitText" class="muted md-small ml-limit">{{ limitText }}</p>
 
           <Toolbar v-if="picked.length && canEdit" class="ml-bulk" role="region" :aria-label="t('forms.media_selected_region')">
             <template #start><b>{{ t('forms.media_selected', { count: picked.length }) }}</b></template>
@@ -377,6 +379,7 @@ function onTile(e, m) {
 .ml-bulk :deep(.p-toolbar-end){gap:10px;flex-wrap:wrap}
 .ml-bulk .p-select{min-width:200px}
 .ml-progress{margin:12px 14px;display:flex;flex-direction:column;gap:6px}
+.ml-limit{margin:8px 14px 0}
 .mcell{position:relative;display:flex}
 .mcell .mdi{flex:1;min-width:0}
 .mdi-img{aspect-ratio:1/1;object-fit:cover}

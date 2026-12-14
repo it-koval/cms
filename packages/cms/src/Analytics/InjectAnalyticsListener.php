@@ -19,6 +19,7 @@ use Symfony\Component\HttpKernel\KernelEvents;
  * The code that Yandex Webmaster gave the CMS for ownership (WebmasterStore::uin()) goes on the page next to the owner's own. It acts on the HTML (200 or 404) of the main request that is built as one string: not on the admin (including preview), the API, MCP, the profiler and its toolbar, not on a
  * streamed or file response, a compressed body, a redirect or a 304. Routes are told apart by name because the admin path is configurable. It runs after the page cache
  * has stored the page, so a cached page carries the counters too, and the settings are part of the fingerprint of the page, so a changed ETag follows a changed counter.
+ * With itk_cms.analytics.enabled: false it does nothing; routes listed in itk_cms.analytics.exclude_routes are skipped like the admin.
  *
  * @internal
  */
@@ -33,13 +34,18 @@ final class InjectAnalyticsListener
         private readonly ?AnalyticsAsset $asset = null,
         #[Autowire(param: 'itk_cms.analytics.start')]
         private readonly string $startMode = AnalyticsConfig::AUTO,
+        #[Autowire(param: 'itk_cms.analytics.enabled')]
+        private readonly bool $enabled = true,
+        /** @var list<string> */
+        #[Autowire(param: 'itk_cms.analytics.exclude_routes')]
+        private readonly array $excludedRoutes = [],
     ) {
     }
 
     public function __invoke(ResponseEvent $event): void
     {
         $response = $event->getResponse();
-        if (!$event->isMainRequest() || !\in_array($response->getStatusCode(), [200, 404], true)) {
+        if (!$this->enabled || !$event->isMainRequest() || !\in_array($response->getStatusCode(), [200, 404], true)) {
             return;
         }
         if ($response instanceof StreamedResponse || $response instanceof BinaryFileResponse || $response->headers->has('Content-Encoding')) {
@@ -71,7 +77,7 @@ final class InjectAnalyticsListener
         if (!\is_string($route) || '' === $route) {
             return false;
         }
-        foreach (self::SKIPPED_ROUTES as $prefix) {
+        foreach ([...self::SKIPPED_ROUTES, ...$this->excludedRoutes] as $prefix) {
             if (\str_starts_with($route, $prefix)) {
                 return false;
             }
