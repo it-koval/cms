@@ -185,7 +185,8 @@ final class AnalyticsInjectionTest extends WebTestCase
             self::assertStringNotContainsString('mc.yandex.ru', $body, $url);
         }
         self::assertLoader($this->body($client, '/test-an-excluded'), '12345678');
-        $html = '<html><head></head><body></body></html>';
+        // With a doctype DomCrawler parses this as HTML5 on PHP 8.3 too, as it does the rendered page above.
+        $html = '<!DOCTYPE html><html><head></head><body></body></html>';
         $response = $this->filter(new Response($html, 200, ['Content-Type' => 'text/html']), 'itk_page');
         self::assertLoader((string) $response->getContent(), '12345678');
         $excluded = $this->filter(new Response($html, 200, ['Content-Type' => 'text/html']), 'app_analytics_fixture');
