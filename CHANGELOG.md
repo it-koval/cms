@@ -4,9 +4,9 @@ English | [Русский](CHANGELOG.ru.md)
 
 All notable changes to ITK CMS are recorded in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The [public API reference](packages/cms/API.md) defines the supported integration points.
 
-## [Unreleased]
+## [0.7.0] - 2026-12-14
 
-This release makes form intake safer and easier to run, lets a site delete personal data, hardens the page cache, critical CSS and the Docker kit, and sets `en` as the default content language. It adds two database migrations. See [UPGRADE.md](UPGRADE.md#unreleased).
+This release makes form intake safer and easier to run, lets a site delete personal data, hardens the page cache, critical CSS and the Docker kit, and sets `en` as the default content language. It adds two database migrations. See [UPGRADE.md](UPGRADE.md#070).
 
 ### Breaking changes
 
@@ -390,6 +390,7 @@ The first public release.
 - A Docker kit in `docker/`: PHP-FPM, nginx, a queue worker, PostgreSQL 17 with pgvector, and Mailpit, with development and production stages.
 - Rules for an AI agent that builds a site on the bundle (`SITE-AGENTS.md`).
 
+[0.7.0]: https://github.com/it-koval/cms/releases/tag/v0.7.0
 [0.6.0]: https://github.com/it-koval/cms/releases/tag/v0.6.0
 [0.5.0]: https://github.com/it-koval/cms/releases/tag/v0.5.0
 [0.4.0]: https://github.com/it-koval/cms/releases/tag/v0.4.0

@@ -1,7 +1,7 @@
 {
   "name": "itk-cms-admin",
   "private": true,
-  "version": "0.6.0",
+  "version": "0.7.0",
   "type": "module",
   "description": "ITK CMS admin panel (Vue 3 + Vite): a thin client for /admin/api",
   "license": "MIT",

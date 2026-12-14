@@ -7,9 +7,9 @@ English | [Русский](UPGRADE.ru.md)
 Do these steps in order, on a copy of the site first:
 
 1. Read [CHANGELOG.md](CHANGELOG.md) for every version between yours and the target, and the version notes at the end of this file.
-2. Put the site in maintenance and block form intake in the environment currently serving it. Queue messages stay compatible with 0.4.x and 0.5.x, so a site on those versions can stop its workers with messages still queued. A site on 0.3.x first follows the [0.4.0 notes](#040). A site on 0.2.x first moves to [0.3.0](#030). Stop the workers and every other database/upload writer before backing up the database and uploads. If you plan to switch from your existing setup to the production kit, follow [First adoption of the production kit](#first-adoption-of-the-production-kit).
-3. Set the package constraint in the site's `composer.json` to the target minor version. For 0.5.x → 0.6.0, replace `"itk/cms": "~0.5.0"` with `"itk/cms": "~0.6.0"`. The minimum versions are unchanged from 0.5.0. They are PHP 8.3, Symfony 7.4.23 or newer in the 7.4 line (or 8.1.11 or newer in the 8.x line), Doctrine ORM 3.8, DBAL 4.6 and Twig 3.31.1. Update the dependencies together with the bundle. In the development kit, run `docker compose exec php composer update itk/cms --with-all-dependencies` and verify the version with `docker compose exec php composer show itk/cms`. For production, update the site's `composer.lock` in the release checkout. If you use the production kit, build both the application and nginx images from that release. The nginx image contains the admin assets. Verify the installed version in the new application image and follow the update sequence in [DEPLOY](docs/DEPLOY.md#update). From 0.4.x or 0.5.x to 0.6.0 the queue drain in step 2 of that sequence is optional.
-4. Version 0.6.0 adds no bundle migrations. Run `bin/console doctrine:migrations:migrate` if the site has pending migrations. Doctrine runs bundle and site migrations together in the order of the dates in their class names.
+2. Put the site in maintenance and block form intake in the environment currently serving it. Queue messages stay compatible with 0.4.x, 0.5.x and 0.6.x, so a site on those versions can stop its workers with messages still queued. A site on 0.3.x first follows the [0.4.0 notes](#040). A site on 0.2.x first moves to [0.3.0](#030). Stop the workers and every other database/upload writer before backing up the database and uploads. If you plan to switch from your existing setup to the production kit, follow [First adoption of the production kit](#first-adoption-of-the-production-kit).
+3. Set the package constraint in the site's `composer.json` to the target minor version. For 0.6.x → 0.7.0, replace `"itk/cms": "~0.6.0"` with `"itk/cms": "~0.7.0"`. The minimum versions are unchanged from 0.6.0. They are PHP 8.3, Symfony 7.4.23 or newer in the 7.4 line (or 8.1.11 or newer in the 8.x line), Doctrine ORM 3.8, DBAL 4.6 and Twig 3.31.1. Update the dependencies together with the bundle. In the development kit, run `docker compose exec php composer update itk/cms --with-all-dependencies` and verify the version with `docker compose exec php composer show itk/cms`. For production, update the site's `composer.lock` in the release checkout. If you use the production kit, build both the application and nginx images from that release. The nginx image contains the admin assets. Verify the installed version in the new application image and follow the update sequence in [DEPLOY](docs/DEPLOY.md#update). From 0.4.x or 0.5.x to 0.6.0 the queue drain in step 2 of that sequence is optional.
+4. Version 0.7.0 adds two bundle migrations. Run `bin/console doctrine:migrations:migrate`. Doctrine runs bundle and site migrations together in the order of the dates in their class names.
 5. In a development checkout, publish the built admin panel with `bin/console assets:install` and clear the cache with `bin/console cache:clear`. Symfony Flex publishes the assets during `composer install` and `composer update`. In the production kit, use the assets packaged in the new nginx image.
 6. Start the queue worker service with the new release. `bin/console messenger:stop-workers` asks running workers to exit; it does not start the workers stopped before backup.
 7. Check the site: run `bin/console itk:doctor` and `bin/console itk:schema:lint`, then open the admin panel and a few pages. Lift maintenance and unblock form intake only after these checks pass.
@@ -36,7 +36,7 @@ See the [ITK CMS public API](packages/cms/API.md) for the supported types, metho
 
 This section lists the manual steps a release needs, newest first.
 
-### Unreleased
+### 0.7.0
 
 This version adds two database migrations and changes several defaults. A rollback to 0.6.x means installing the previous release again. The column `itk_request.submit_hash` and the knowledge base tables stay in the database and do no harm.
 
@@ -222,6 +222,8 @@ The options are new in `config/packages/itk_cms.yaml`. A site that does not set 
 `make test` now also runs `make test-node`. CI has a separate job for the Node tests and checks the admin size budget. A pull request from a fork is built without comparing the admin build with Git: send the sources only, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ### 0.6.0
+
+For 0.5.x → 0.6.0, replace `"itk/cms": "~0.5.0"` with `"itk/cms": "~0.6.0"` in the site's `composer.json`. The minimum dependency versions are unchanged from 0.5.0.
 
 This version has no database migrations. It changes how the SEO of a page is saved. A rollback to 0.5.x means installing the previous release again, with no database restore. After a rollback, saving the page settings drops the stored `ogImage`, `canonical` and `robots` again.
 
