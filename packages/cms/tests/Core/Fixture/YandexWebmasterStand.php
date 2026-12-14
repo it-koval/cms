@@ -101,11 +101,11 @@ trait YandexWebmasterStand
         ]);
     }
 
-    private function webmasterService(?MockHttpClient $http = null): WebmasterService
+    private function webmasterService(?MockHttpClient $http = null, bool $enabled = true): WebmasterService
     {
         $c = self::getContainer();
 
-        return new WebmasterService(new WebmasterClient($http ?? $this->mock(), 'https://api.webmaster.test/v4'), $c->get(WebmasterStore::class), $c->get(SitemapBuilder::class), $c->get(SecretBox::class), $this->clock(), 'client-id-1');
+        return new WebmasterService(new WebmasterClient($http ?? $this->mock(), 'https://api.webmaster.test/v4'), $c->get(WebmasterStore::class), $c->get(SitemapBuilder::class), $c->get(SecretBox::class), $this->clock(), 'client-id-1', $enabled);
     }
 
     private function clock(): MockClock

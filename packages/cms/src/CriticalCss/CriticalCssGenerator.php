@@ -66,7 +66,11 @@ final class CriticalCssGenerator
         }
         $lossy = SourceCss::lossy($css);
         if ([] !== $lossy) {
-            $this->logger->warning('The stylesheets use {features}, which crittr drops from the critical CSS: the first paint may differ until the full stylesheet loads.', ['features' => \implode(', ', $lossy)]);
+            $this->logger->warning('The stylesheets use {features}, which crittr drops from the critical CSS: the first paint may differ until the full stylesheet loads. A rule the first paint depends on (such as [hidden] or prefers-reduced-motion with !important) belongs in a permanent <style>: keep_selectors cannot restore it.', ['features' => \implode(', ', $lossy)]);
+        }
+        $commas = SourceCss::hasBracketCommas($css);
+        if ($commas) {
+            $this->logger->warning('The stylesheets have a comma inside brackets (:is(), :not(), :has(), quotes): crittr splits such selectors on the comma and would put a broken piece of the rule into the critical CSS, so these rules are left out of it and apply when the full stylesheet loads. Keep a rule the first paint depends on in a permanent <style>.');
         }
         $viewports = $this->stylesheets->viewports();
         $config = $this->stylesheets->generatorConfig();
@@ -115,13 +119,14 @@ final class CriticalCssGenerator
         }
         if ([] !== $todo) {
             $pages = \array_values(\array_map(static fn (array $job): SourcePage => $job[3], $todo));
-            foreach ($this->extractor->extract($css, $viewports, $pages) as $id => $result) {
+            $forCrittr = $commas ? SourceCss::withoutBracketCommas($css) : $css;
+            foreach ($this->extractor->extract($forCrittr, $viewports, $pages) as $id => $result) {
                 if (!isset($todo[$id])) {
                     continue;
                 }
                 [$t, $basis, $inputs] = $todo[$id];
                 unset($todo[$id]);
-                $styles = $result instanceof ExtractedCss ? CriticalStyles::fromRuns($viewports, $result->cssPerViewport, $this->stylesheets->maxBytes()) : $result->reason;
+                $styles = $result instanceof ExtractedCss ? CriticalStyles::fromRuns($viewports, $result->cssPerViewport, $this->stylesheets->maxBytes(), $css) : $result->reason;
                 $this->store($t, $this->em->find(CriticalCss::class, $t->id), $basis, $inputs, $styles, $stamp);
                 if ($styles instanceof CriticalStyles) {
                     ++$generated;

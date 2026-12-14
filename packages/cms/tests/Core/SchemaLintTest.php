@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace Itk\Cms\Tests\Core;
 
+use Itk\Cms\Health\Doctor;
+use Itk\Cms\I18n\I18n;
+use Itk\Cms\Schema\Schema;
+use Itk\Cms\Schema\SchemaLint;
 use Itk\Cms\Tests\App\TestKernel;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
@@ -36,6 +40,22 @@ final class SchemaLintTest extends KernelTestCase
 
         self::assertSame(0, $tester->getStatusCode(), $tester->getDisplay());
         self::assertStringContainsString('Схема в порядке', $tester->getDisplay());
+    }
+
+    #[Test]
+    public function anEmptySchemaWarnsThatPagesWillBeEmpty(): void
+    {
+        self::bootKernel(['itk' => ['schema_file' => __DIR__ . '/Fixture/schema_empty.php']]);
+        self::assertSame([], self::getContainer()->get(Schema::class)->sections());
+        $warnings = self::getContainer()->get(SchemaLint::class)->run()['warnings'];
+        self::assertContains(I18n::t('model.lint_no_sections'), $warnings);
+        $tester = $this->lint();
+        self::assertSame(0, $tester->getStatusCode(), $tester->getDisplay());
+        self::assertStringContainsString('itk:make:section', $tester->getDisplay());
+
+        $lines = self::getContainer()->get(Doctor::class)->run();
+        $warnings = \array_values(\array_filter($lines, static fn (array $line): bool => I18n::t('ops.doctor_group_schema') === $line['group'] && 'warn' === $line['status'] && \str_contains($line['message'], 'itk:make:section')));
+        self::assertCount(1, $warnings);
     }
 
     #[Test]

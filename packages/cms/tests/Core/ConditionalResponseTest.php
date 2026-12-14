@@ -276,6 +276,21 @@ final class ConditionalResponseTest extends WebTestCase
     }
 
     #[Test]
+    public function theTagsAreNotPartOfTheFingerprint(): void
+    {
+        $c = self::getContainer();
+        $id = $this->publish('Метки', '/test-cond-tags');
+        $t = $c->get(PageRepository::class)->find($id)?->translation('ru');
+        self::assertNotNull($t);
+        $validators = $c->get(PageValidators::class);
+        $plain = $validators->fingerprint($t, Request::create('/x'));
+
+        self::assertNotNull($plain);
+        self::assertSame($plain, $validators->fingerprint($t, Request::create('/x?utm_source=a&gclid=1')));
+        self::assertNotSame($plain, $validators->fingerprint($t, Request::create('/x?page=2')));
+    }
+
+    #[Test]
     public function analyticsModeAndAssetVersionChangeTheFingerprint(): void
     {
         $c = self::getContainer();
@@ -307,6 +322,36 @@ final class ConditionalResponseTest extends WebTestCase
         self::assertSame($auto, $fingerprint(AnalyticsConfig::AUTO, new AnalyticsAsset()));
         self::assertNotSame($auto, $fingerprint(AnalyticsConfig::MANUAL, $current));
         self::assertNotSame($auto, $fingerprint(AnalyticsConfig::AUTO, $differentFile));
+    }
+
+    #[Test]
+    public function analyticsSwitchChangesTheFingerprint(): void
+    {
+        $c = self::getContainer();
+        $id = $this->publish('Аналитика', '/test-cond-analytics-switch');
+        $t = $c->get(PageRepository::class)->find($id)?->translation('ru');
+        self::assertNotNull($t);
+        $request = Request::create('/test-cond-analytics-switch');
+        $clock = new MockClock('2026-11-24 08:00:00 UTC');
+        $fingerprint = static function (bool $enabled) use ($c, $clock, $t, $request): ?string {
+            $validators = new PageValidators(
+                $c->get(Connection::class),
+                true,
+                false,
+                $c->getParameter('kernel.cache_dir'),
+                $c->getParameter('kernel.container_class'),
+                $clock,
+                $c->get(Stylesheets::class),
+                analyticsEnabled: $enabled,
+            );
+
+            return $validators->fingerprint($t, $request);
+        };
+        $on = $fingerprint(true);
+
+        self::assertNotNull($on);
+        self::assertSame($on, $fingerprint(true));
+        self::assertNotSame($on, $fingerprint(false));
     }
 
     #[Test]

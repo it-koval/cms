@@ -12,6 +12,7 @@ use Itk\Cms\Repository\RequestRepository;
 #[ORM\Entity(repositoryClass: RequestRepository::class)]
 #[ORM\Table(name: 'itk_request')]
 #[ORM\Index(name: 'itk_request_created_idx', columns: ['created_at'])]
+#[ORM\Index(name: 'itk_request_submit_hash_idx', columns: ['submit_hash'])]
 class Request
 {
     public const WORK_NEW = 'new';
@@ -78,6 +79,10 @@ class Request
 
     #[ORM\Column(name: 'ip_hash', type: Types::STRING, length: 64, nullable: true)]
     public ?string $ipHash = null;
+
+    /** HMAC of form, repeat key, address hash and fields; a repeat of it inside 24 hours is not saved again. NULL when no key came or the address hash is unknown. */
+    #[ORM\Column(name: 'submit_hash', type: Types::STRING, length: 64, nullable: true)]
+    public ?string $submitHash = null;
 
     #[ORM\Column(name: 'created_at', type: Types::DATETIME_IMMUTABLE)]
     public \DateTimeImmutable $createdAt;

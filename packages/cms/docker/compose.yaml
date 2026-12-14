@@ -8,6 +8,7 @@ x-php-env: &php-env
   MAILER_DSN: smtp://mailer:1025
   MESSENGER_TRANSPORT_DSN: doctrine://default?auto_setup=0
   DEFAULT_URI: http://localhost:${HTTP_PORT:-8080}
+  SYMFONY_TRUSTED_PROXIES: ${SYMFONY_TRUSTED_PROXIES-private_ranges}
   # the first administrator is created at php start when this address and the secret below are set;
   # otherwise: docker compose exec php bin/console itk:install --email=you@example.com
   ADMIN_EMAIL: ${ADMIN_EMAIL:-}
@@ -47,6 +48,13 @@ services:
     depends_on:
       database:
         condition: service_healthy
+    # The first start runs composer install and the migrations before php-fpm listens: allow up to 5 minutes before failures count.
+    healthcheck:
+      test: ["CMD-SHELL", "SCRIPT_NAME=/ping SCRIPT_FILENAME=/ping REQUEST_METHOD=GET cgi-fcgi -bind -connect 127.0.0.1:9000 || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 300s
 
   nginx:
     image: nginx:1.27-alpine

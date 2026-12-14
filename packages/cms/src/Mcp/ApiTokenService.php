@@ -11,6 +11,7 @@ use Itk\Cms\Entity\User;
 use Itk\Cms\I18n\I18n;
 use Itk\Cms\Repository\ApiTokenRepository;
 use Itk\Cms\Security\RoleResolver;
+use Itk\Cms\Security\SecurityAuditLogger;
 use Itk\Cms\Security\TwoFactor\TwoFactorService;
 
 /**
@@ -33,6 +34,7 @@ final class ApiTokenService
         private readonly ApiTokenRepository $tokens,
         private readonly RoleResolver $roles,
         private readonly TwoFactorService $factor,
+        private readonly SecurityAuditLogger $audit,
     ) {
     }
 
@@ -75,6 +77,7 @@ final class ApiTokenService
         $token = new ApiToken($user, $name, self::hash($plain), \substr($plain, -4), $scopes, null === $days ? null : $now->modify('+' . $days . ' days'));
         $this->em->persist($token);
         $this->em->flush();
+        $this->audit->record(SecurityAuditLogger::API_KEY_CREATED, $user, ['token' => $token->id, 'scopes' => $scopes, 'expires_days' => $days]);
 
         return ['token' => $token, 'plain' => $plain];
     }
@@ -127,6 +130,7 @@ final class ApiTokenService
         if (!$token->isRevoked()) {
             $token->revokedAt = new \DateTimeImmutable();
             $this->em->flush();
+            $this->audit->record(SecurityAuditLogger::API_KEY_REVOKED, $token->user, ['token' => $token->id]);
         }
 
         return $token;

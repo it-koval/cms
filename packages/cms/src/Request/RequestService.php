@@ -4,18 +4,24 @@ declare(strict_types=1);
 
 namespace Itk\Cms\Request;
 
+use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 use Itk\Cms\Content\ContentException;
+use Itk\Cms\Content\EditLock;
 use Itk\Cms\Content\SettingsService;
 use Itk\Cms\Entity\Request;
+use Itk\Cms\Event\RequestSubmitted;
+use Itk\Cms\Event\RequestSubmitting;
 use Itk\Cms\Field\FieldInterface;
 use Itk\Cms\I18n\I18n;
 use Itk\Cms\Notification\Notification;
 use Itk\Cms\Notification\NotifierInterface;
 use Itk\Cms\Repository\RequestRepository;
 use Itk\Cms\Schema\Schema;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Messenger\MessageBusInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 /**
  * Requests (заявки): accepting them from the site forms, the staff's work on them, delivery to the messengers (Telegram, MAX).
@@ -27,6 +33,7 @@ final class RequestService
     /** The effective character limit for a field without max(). */
     public const MAX_LENGTH = 1000;
     public const MAX_FIELDS = 1000;
+    public const DUPLICATE_WINDOW = '-24 hours';
 
     public function __construct(
         private readonly EntityManagerInterface $em,
@@ -43,6 +50,8 @@ final class RequestService
         #[Autowire(param: 'itk_cms.main_locale')]
         private readonly string $mainLocale,
         private readonly ?RequestQueue $queue = null,
+        private readonly ?EventDispatcherInterface $events = null,
+        private readonly ?LoggerInterface $logger = null,
     ) {
     }
 
@@ -50,11 +59,14 @@ final class RequestService
      * Validates the input against the form of the schema, saves the request and queues the messages to the messengers.
      *
      * @param array<string, mixed> $input what the visitor sent
-     * @param array{ip?: ?string, url?: ?string, locale?: ?string} $meta
+     * @param array{ip?: ?string, url?: ?string, locale?: ?string, key?: ?string} $meta
      */
     public function submit(string $form, array $input, array $meta = []): Request
     {
         $def = $this->schema->form($form) ?? throw ContentException::notFound(I18n::t('http.request_no_form'));
+        if ($def->isClosed()) {
+            throw new ContentException(I18n::t('http.request_form_closed'), 410);
+        }
         self::validateInput(\array_intersect_key($input, \array_fill_keys(\array_map(static fn (FieldInterface $field): string => $field->key(), $def->fieldList()), true)));
         if (!$this->settings->acceptsRequests()) {
             throw ContentException::forbidden(I18n::t('http.request_intake_off'));
@@ -89,6 +101,21 @@ final class RequestService
             throw ContentException::invalid((string) \reset($errors), $errors);
         }
 
+        $ipHash = !empty($meta['ip']) && '' !== \trim($this->secret) ? \hash_hmac('sha256', (string) $meta['ip'], $this->secret) : null; // no key, no hash: with an empty one every address could be guessed
+        $key = self::normalizeKey($meta['key'] ?? null);
+        $hash = null;
+        if (null !== $key && null !== $ipHash) {
+            $sorted = $data;
+            \ksort($sorted, \SORT_STRING);
+            $canonical = \json_encode([$form, $key, $ipHash, $sorted], \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES | \JSON_THROW_ON_ERROR);
+            $hash = \hash_hmac('sha256', $canonical, $this->secret);
+            // A repeat may carry a captcha token already consumed by the first submission.
+            if (null !== ($existing = $this->duplicateOf($hash))) {
+                return $existing;
+            }
+        }
+        $this->announceSubmitting($form, $input, $data, $meta);
+
         $r = new Request($form);
         $r->data = $data;
         $r->phone = isset($data['phone']) ? \mb_substr((string) $data['phone'], 0, 32) : null;
@@ -96,8 +123,15 @@ final class RequestService
         $r->city = isset($data['city']) ? \mb_substr((string) $data['city'], 0, 120) : null;
         $r->sourceUrl = isset($meta['url']) ? \mb_substr((string) $meta['url'], 0, 512) : null;
         $r->locale = $meta['locale'] ?? $this->mainLocale;
-        $r->ipHash = !empty($meta['ip']) && '' !== \trim($this->secret) ? \hash_hmac('sha256', (string) $meta['ip'], $this->secret) : null; // no key, no hash: with an empty one every address could be guessed
-        $this->em->wrapInTransaction(function () use ($r): void {
+        $r->ipHash = $ipHash;
+        $r->submitHash = $hash;
+        $duplicate = $this->em->wrapInTransaction(function () use ($r, $hash): ?Request {
+            if (null !== $hash) {
+                $this->em->getConnection()->fetchOne('SELECT pg_advisory_xact_lock(?)', [EditLock::key('request-submit', $hash)]);
+                if (null !== ($existing = $this->duplicateOf($hash))) {
+                    return $existing;
+                }
+            }
             $this->em->persist($r);
             $this->em->flush();
 
@@ -111,11 +145,58 @@ final class RequestService
                 audience: 'requests',
                 payload: ['requestId' => $r->id, 'form' => $r->form],
             ));
+
+            return null;
         });
+        if (null !== $duplicate) {
+            return $duplicate;
+        }
         // An ambient transaction defers publication to the worker; an owned transaction is already committed.
         $this->queue?->recover(500, (int) $r->id);
+        $this->announceSubmitted($r);
 
         return $r;
+    }
+
+    public static function normalizeKey(mixed $value): ?string
+    {
+        return \is_string($value) && 1 === \preg_match('/\A[A-Za-z0-9_-]{16,64}\z/', $value) ? $value : null;
+    }
+
+    private function duplicateOf(string $hash): ?Request
+    {
+        return $this->em->createQuery('SELECT r FROM ' . Request::class . ' r WHERE r.submitHash = :h AND r.createdAt > :since ORDER BY r.id ASC')
+            ->setParameter('h', $hash)
+            ->setParameter('since', new \DateTimeImmutable(self::DUPLICATE_WINDOW), Types::DATETIME_IMMUTABLE)
+            ->setMaxResults(1)
+            ->getOneOrNullResult();
+    }
+
+    /**
+     * @param array<string, mixed> $input
+     * @param array<string, string|bool> $data
+     * @param array{ip?: ?string, url?: ?string, locale?: ?string, key?: ?string} $meta
+     */
+    private function announceSubmitting(string $form, array $input, array $data, array $meta): void
+    {
+        $event = new RequestSubmitting($form, $input, $data, ['ip' => $meta['ip'] ?? null, 'url' => $meta['url'] ?? null, 'locale' => $meta['locale'] ?? $this->mainLocale]);
+        try {
+            $this->events?->dispatch($event);
+        } catch (\Throwable $e) {
+            $this->logger?->warning('ITK CMS: a RequestSubmitting listener failed; the request is accepted.', ['form' => $form, 'exceptionType' => $e::class]);
+        }
+        if (null !== ($rejection = $event->rejection())) {
+            throw ContentException::invalid($rejection['message'], [] === $rejection['errors'] ? null : $rejection['errors']);
+        }
+    }
+
+    private function announceSubmitted(Request $r): void
+    {
+        try {
+            $this->events?->dispatch(new RequestSubmitted($r));
+        } catch (\Throwable $e) {
+            $this->logger?->warning('ITK CMS: a RequestSubmitted listener failed.', ['form' => $r->form, 'exceptionType' => $e::class]);
+        }
     }
 
     /** One line for the bell: the form, who and where from. */

@@ -7,8 +7,13 @@ namespace Itk\Cms\Tests\Core;
 use Doctrine\DBAL\Connection;
 use Itk\Cms\CriticalCss\Model\GenerateCriticalCss;
 use Itk\Cms\Health\MessengerMonitor;
+use Itk\Cms\IndexNow\Model\PingIndexNow;
+use Itk\Cms\Mail\SendMail;
+use Itk\Cms\Media\GenerateImageVariants;
 use Itk\Cms\Request\SendRequestNotification;
+use Itk\Cms\Security\RequestPasswordLink;
 use Itk\Cms\Tests\App\TestKernel;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -132,6 +137,81 @@ final class MessengerDefaultsTest extends KernelTestCase
         ]]]);
 
         self::assertSame([7000, null], $this->failureDelays(new SendRequestNotification(\random_int(1_000_000_000, 2_000_000_000)), 2));
+    }
+
+    /** @return iterable<string, array{object}> */
+    public static function backgroundMessages(): iterable
+    {
+        yield 'letter' => [new SendMail('a@example.test', 's', 't', '<p>t</p>', SendMail::TEST)];
+        yield 'IndexNow ping' => [new PingIndexNow('/p')];
+        yield 'image copies' => [new GenerateImageVariants('no-such-media')];
+    }
+
+    #[Test]
+    #[DataProvider('backgroundMessages')]
+    public function lettersPingsAndImageCopiesRetryFiveTimesFromAMinute(object $message): void
+    {
+        self::bootKernel(['framework' => self::CLEAN]);
+        $db = self::getContainer()->get(Connection::class);
+        $db->beginTransaction();
+
+        try {
+            $failed = $this->transport('failed');
+            self::assertInstanceOf(DoctrineTransport::class, $failed);
+            $before = $failed->getMessageCount();
+            self::assertSame([60000, 180000, 540000, 1620000, 4860000, null], $this->failureDelays($message, 6));
+            self::assertSame($before + 1, $failed->getMessageCount());
+        } finally {
+            $db->rollBack();
+        }
+    }
+
+    #[Test]
+    public function otherJobsOfAsyncKeepTheSymfonyDefaults(): void
+    {
+        self::bootKernel(['framework' => self::CLEAN]);
+        $db = self::getContainer()->get(Connection::class);
+        $db->beginTransaction();
+
+        try {
+            $delay = $this->failureDelays(new RequestPasswordLink('a@example.test', 'https://example.test'), 1)[0];
+            self::assertGreaterThanOrEqual(900, $delay);
+            self::assertLessThanOrEqual(1100, $delay);
+        } finally {
+            $db->rollBack();
+        }
+    }
+
+    /** @return iterable<string, array{int, int}> */
+    public static function stalledJobAges(): iterable
+    {
+        // Separate kernels avoid PostgreSQL's idle polling delay after an empty get().
+        yield 'ten minutes is too early' => [10, 0];
+        yield 'sixteen minutes returns the job' => [16, 1];
+        yield 'twenty minutes returns the job' => [20, 1];
+    }
+
+    #[Test]
+    #[DataProvider('stalledJobAges')]
+    public function aTaskTakenByADeadWorkerReturnsAfterFifteenMinutes(int $minutes, int $expected): void
+    {
+        self::bootKernel(['framework' => self::CLEAN]);
+        $db = self::getContainer()->get(Connection::class);
+        $async = $this->transport('async');
+        self::assertInstanceOf(DoctrineTransport::class, $async);
+        $db->beginTransaction();
+
+        try {
+            $db->executeStatement("DELETE FROM messenger_messages WHERE queue_name = 'default'");
+            $async->send(new Envelope(new GenerateImageVariants('x')));
+            self::assertCount(1, \iterator_to_array($async->get()));
+
+            $db->executeStatement("UPDATE messenger_messages SET delivered_at = (now() AT TIME ZONE 'UTC') - (? * INTERVAL '1 minute') WHERE queue_name = 'default'", [$minutes]);
+            self::assertCount($expected, \iterator_to_array($async->get()));
+        } finally {
+            $db->executeStatement("DELETE FROM messenger_messages WHERE queue_name = 'default'");
+            $db->rollBack();
+        }
     }
 
     /** @return list<int|null> one delay per simulated worker failure */

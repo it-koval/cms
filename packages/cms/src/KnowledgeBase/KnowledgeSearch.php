@@ -6,6 +6,7 @@ namespace Itk\Cms\KnowledgeBase;
 
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Exception\TableNotFoundException;
 use Doctrine\DBAL\Types\Types;
 use Itk\Cms\Content\IndexablePages;
 use Itk\Cms\KnowledgeBase\Embedding\Embedder;
@@ -113,13 +114,17 @@ final class KnowledgeSearch
                  WHERE ' . \implode(' AND ', $where) . '
                  ORDER BY c.embedding <=> CAST(? AS vector)
                  LIMIT ?';
-        $rows = $this->db->transactional(function () use ($sql, $params, $types, $vector): array {
-            // keep scanning the graph when the filters drop candidates (pgvector 0.8), instead of returning too few rows
-            $this->db->executeStatement('SET LOCAL hnsw.iterative_scan = relaxed_order');
-            $this->db->executeStatement('SET LOCAL hnsw.ef_search = 100');
+        try {
+            $rows = $this->db->transactional(function () use ($sql, $params, $types, $vector): array {
+                // keep scanning the graph when the filters drop candidates (pgvector 0.8), instead of returning too few rows
+                $this->db->executeStatement('SET LOCAL hnsw.iterative_scan = relaxed_order');
+                $this->db->executeStatement('SET LOCAL hnsw.ef_search = 100');
 
-            return $this->db->fetchAllAssociative($sql, [$vector->toSql(), ...$params], [Types::STRING, ...$types]);
-        });
+                return $this->db->fetchAllAssociative($sql, [$vector->toSql(), ...$params], [Types::STRING, ...$types]);
+            });
+        } catch (TableNotFoundException $e) {
+            throw new KnowledgeBaseUnavailable('The knowledge base tables are missing: run php bin/console itk:knowledge-base:install (it needs pgvector 0.8 or newer).', 0, $e);
+        }
 
         $hits = [];
         foreach ($rows as $row) {

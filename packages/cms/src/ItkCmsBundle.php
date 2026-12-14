@@ -176,7 +176,7 @@ final class ItkCmsBundle extends AbstractBundle
                     ->info('PHP file that returns static function (SchemaBuilder $s): void')
                     ->defaultValue('%kernel.project_dir%/config/itk/schema.php')
                 ->end()
-                ->scalarNode('main_locale')->defaultValue('ru')->end()
+                ->scalarNode('main_locale')->defaultValue('en')->end()
                 ->arrayNode('locales')
                     ->info('Languages of the site content, keyed by their short codes')
                     ->useAttributeAsKey('code')
@@ -256,6 +256,15 @@ final class ItkCmsBundle extends AbstractBundle
                             ->values([AnalyticsConfig::AUTO, AnalyticsConfig::MANUAL])
                             ->defaultValue(AnalyticsConfig::AUTO)
                         ->end()
+                        ->booleanNode('enabled')
+                            ->info('false = the stand is silent: no counters, no verification meta tags, no IndexNow pings and no calls to the Yandex Webmaster API; the values in the settings stay. From the environment: enabled: \'%env(bool:default::ITK_ANALYTICS)%\' (an empty or missing variable means false)')
+                            ->defaultTrue()
+                        ->end()
+                        ->arrayNode('exclude_routes')
+                            ->info('Prefixes of route names whose HTML pages get no counters (the site\'s own account, checkout), added to itk_admin, itk_api, itk_mcp, _profiler and _wdt')
+                            ->scalarPrototype()->cannotBeEmpty()->end()
+                            ->defaultValue([])
+                        ->end()
                     ->end()
                 ->end()
                 ->arrayNode('page_cache')
@@ -301,8 +310,8 @@ final class ItkCmsBundle extends AbstractBundle
                             ->end()
                             ->defaultValue([['width' => 390, 'height' => 844, 'mobile' => true], ['width' => 1366, 'height' => 900, 'mobile' => false]])
                         ->end()
-                        ->arrayNode('keep_selectors')->info('Selectors crittr keeps in the critical CSS whatever the first screen shows (passed as is)')->scalarPrototype()->end()->defaultValue([])->end()
-                        ->arrayNode('remove_selectors')->info('Selectors crittr leaves out of the critical CSS (passed as is)')->scalarPrototype()->end()->defaultValue([])->end()
+                        ->arrayNode('keep_selectors')->info('Selectors crittr keeps in the critical CSS whatever the first screen shows. Write them as in the CSS (for example [hidden] or .btn:not(.on)): the characters [ ] ^ $ ( ) | ? { } are escaped for you, % means any text, an entry already escaped with a backslash stays as it is')->scalarPrototype()->end()->defaultValue([])->end()
+                        ->arrayNode('remove_selectors')->info('Selectors crittr leaves out of the critical CSS (written like keep_selectors)')->scalarPrototype()->end()->defaultValue([])->end()
                         ->scalarNode('node')->info('The Node 22+ binary the worker runs')->defaultValue('node')->end()
                         ->scalarNode('chrome')->info('Path of Chrome or Chromium; null = PUPPETEER_EXECUTABLE_PATH if set, else the one puppeteer downloaded for the user who ran npm install')->defaultNull()->end()
                         ->integerNode('timeout')->info('Seconds for one page in one viewport; the Node process gets this times pages times viewports')->defaultValue(60)->min(10)->end()
@@ -480,6 +489,8 @@ final class ItkCmsBundle extends AbstractBundle
         $parameters->set('itk_cms.security_headers', $config['security_headers']);
         $parameters->set('itk_cms.conditional_responses', $config['conditional_responses']);
         $parameters->set('itk_cms.analytics.start', $config['analytics']['start']);
+        $parameters->set('itk_cms.analytics.enabled', $config['analytics']['enabled']);
+        $parameters->set('itk_cms.analytics.exclude_routes', \array_values(\array_map('strval', $config['analytics']['exclude_routes'])));
         $parameters->set('itk_cms.page_cache.enabled', $config['page_cache']['enabled']);
         $parameters->set('itk_cms.page_cache.ttl', $config['page_cache']['ttl']);
         $critical = $config['critical_css'];
@@ -701,7 +712,8 @@ final class ItkCmsBundle extends AbstractBundle
         $out = [];
         if (!isset($transports['async'])) {
             $out['transports']['async'] = [
-                'dsn' => 'doctrine://default',
+                // A job taken by a worker that died comes back after 15 minutes instead of the Doctrine default hour.
+                'dsn' => 'doctrine://default?redeliver_timeout=900',
                 'retry_strategy' => ['service' => RequestRetryStrategy::class],
             ];
         }

@@ -43,6 +43,7 @@ final class SettingsService implements ResetInterface
         private readonly string $fallbackChatIds = '',
         #[Autowire(param: 'itk_cms.max.chat_ids')]
         private readonly string $maxFallbackChatIds = '',
+        private readonly ?RawFieldGuard $raw = null,
     ) {
     }
 
@@ -210,6 +211,7 @@ final class SettingsService implements ResetInterface
                 }
             }
         }
+        $this->raw?->assertFields(\array_values($fields), $before, $after);
         $this->history->settings($locale, $before, $after, $touched, $action);
         if ([] !== $notificationTouched) {
             // Every writer takes complete notification snapshots from the internal namespace.

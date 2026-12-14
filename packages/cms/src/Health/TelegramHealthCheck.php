@@ -45,6 +45,9 @@ final class TelegramHealthCheck implements HealthCheckInterface
         }
         $without = [];
         foreach ($this->schema->forms() as $key => $form) {
+            if ($form->isClosed()) {
+                continue;
+            }
             if ([] === $this->settings->chatIdsFor((string) $key) && [] === $this->settings->fallbackChatIds()) {
                 $without[] = I18n::t('ops.quoted', ['text' => $form->formTitle()]);
             }

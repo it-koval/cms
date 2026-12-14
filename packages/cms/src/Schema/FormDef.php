@@ -12,6 +12,7 @@ final class FormDef
     /** @var list<FieldInterface> */
     private array $fields = [];
     private ?string $telegram = null;
+    private bool $closed = false;
 
     public function __construct(private readonly string $key, private string $title)
     {
@@ -33,6 +34,19 @@ final class FormDef
         $this->telegram = $template;
 
         return $this;
+    }
+
+    /** The form stays in the schema, the request list, the export and MCP, but POST /request/{key} answers 410. */
+    public function closed(bool $closed = true): self
+    {
+        $this->closed = $closed;
+
+        return $this;
+    }
+
+    public function isClosed(): bool
+    {
+        return $this->closed;
     }
 
     public function key(): string
@@ -63,6 +77,6 @@ final class FormDef
             'key' => $this->key,
             'title' => $this->title,
             'fields' => \array_map(static fn (FieldInterface $f): array => $f->toArray(), $this->fields),
-        ];
+        ] + ($this->closed ? ['closed' => true] : []);
     }
 }

@@ -5,12 +5,12 @@ import RequestDrawer from './RequestDrawer.vue'
 import { mountWithPrimeVue } from '@/test/mountWithPrimeVue.js'
 import { pressEscape, resetAll, settle } from '@/test/overlayKit.js'
 
-const mocks = vi.hoisted(() => ({ get: vi.fn(), resend: vi.fn(), update: vi.fn(), show: vi.fn(), error: vi.fn() }))
-vi.mock('@/api/index.js', () => ({ api: { requests: { get: mocks.get, resend: mocks.resend, update: mocks.update } } }))
-vi.mock('@/stores/app.js', () => ({ can: () => true }))
+const mocks = vi.hoisted(() => ({ get: vi.fn(), resend: vi.fn(), update: vi.fn(), remove: vi.fn(), can: vi.fn(() => true), confirm: vi.fn(), show: vi.fn(), error: vi.fn() }))
+vi.mock('@/api/index.js', () => ({ api: { requests: { get: mocks.get, resend: mocks.resend, update: mocks.update, remove: mocks.remove } } }))
+vi.mock('@/stores/app.js', () => ({ can: (area, action) => mocks.can(area, action) }))
 vi.mock('@/schema/registry.js', () => ({ schema: { forms: [] }, byKey: () => null }))
 vi.mock('@/components/ui/useToast.js', async (importOriginal) => ({ ...(await importOriginal()), useToast: () => ({ show: mocks.show, error: mocks.error }) }))
-vi.mock('@/components/ui/useConfirm.js', async (importOriginal) => ({ ...(await importOriginal()), useConfirm: () => vi.fn() }))
+vi.mock('@/components/ui/useConfirm.js', async (importOriginal) => ({ ...(await importOriginal()), useConfirm: () => mocks.confirm }))
 vi.mock('vue-router', () => ({ onBeforeRouteLeave: vi.fn(), onBeforeRouteUpdate: vi.fn() }))
 
 const request = { id: 41, form: 'order', dt: '2026-11-24T12:00:00Z', work: 'new', data: {}, comment: '', delivery: 'failed', st: 'failed', channels: [{ channel: 'telegram', state: 'failed', error: 'earlier failure' }], sendable: [], log: [] }
@@ -24,9 +24,78 @@ const statusButtons = () => [...document.querySelectorAll('[aria-labelledby="rd-
 
 beforeEach(() => {
   vi.clearAllMocks()
+  mocks.can.mockImplementation(() => true)
+  mocks.confirm.mockReset()
+  mocks.remove.mockReset()
   mocks.get.mockResolvedValue(structuredClone(request))
 })
 afterEach(async () => { await settle(); mounted?.unmount(); mounted = null; await resetAll() })
+
+describe('deleting a request', () => {
+  it('hides the action without the delete right', async () => {
+    mocks.can.mockImplementation((area, action) => action !== 'delete')
+    await mount()
+    expect(q('.rd-del')).toBeNull()
+  })
+
+  it('shows the action with the delete right', async () => {
+    await mount()
+    expect(q('.rd-del')?.textContent).toBe('Удалить заявку')
+  })
+
+  it('asks for confirmation and leaves the request alone when cancelled', async () => {
+    const onClose = vi.fn(), onChanged = vi.fn()
+    mocks.confirm.mockResolvedValue(false)
+    await mount({ onClose, onChanged })
+    q('.rd-del').click()
+    await settle()
+    expect(mocks.confirm).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ danger: true }))
+    expect(mocks.remove).not.toHaveBeenCalled()
+    expect(onClose).not.toHaveBeenCalled()
+    expect(onChanged).not.toHaveBeenCalled()
+  })
+
+  it('deletes after confirmation, refreshes the list and closes the card', async () => {
+    const onClose = vi.fn(), onChanged = vi.fn()
+    mocks.confirm.mockResolvedValue(true)
+    mocks.remove.mockResolvedValue({ ok: true })
+    await mount({ onClose, onChanged })
+    q('.rd-del').click()
+    await settle()
+    expect(mocks.remove).toHaveBeenCalledExactlyOnceWith(41)
+    expect(onChanged).toHaveBeenCalledTimes(1)
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(mocks.show).toHaveBeenCalledExactlyOnceWith('Заявка № 41 удалена')
+  })
+
+  it('shows the refusal and keeps the card open', async () => {
+    const onClose = vi.fn(), onChanged = vi.fn()
+    mocks.confirm.mockResolvedValue(true)
+    mocks.remove.mockRejectedValue(new Error('Нет прав'))
+    await mount({ onClose, onChanged })
+    q('.rd-del').click()
+    await settle()
+    expect(mocks.error).toHaveBeenCalledExactlyOnceWith('Нет прав')
+    expect(onClose).not.toHaveBeenCalled()
+    expect(onChanged).not.toHaveBeenCalled()
+    expect(q('.rd-del')).not.toBeNull()
+  })
+
+  it('sends once while deletion is still pending', async () => {
+    let finish
+    mocks.confirm.mockResolvedValue(true)
+    mocks.remove.mockImplementation(() => new Promise((resolve) => { finish = resolve }))
+    await mount()
+    q('.rd-del').click()
+    await settle()
+    q('.rd-del').click()
+    await settle()
+    expect(mocks.remove).toHaveBeenCalledExactlyOnceWith(41)
+    expect(mocks.confirm).toHaveBeenCalledTimes(1)
+    finish({ ok: true })
+    await settle()
+  })
+})
 
 describe('request card delivery actions', () => {
   it('places the retry action before a long form answer', async () => {

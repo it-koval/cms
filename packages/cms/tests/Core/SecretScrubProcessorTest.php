@@ -106,4 +106,87 @@ final class SecretScrubProcessorTest extends TestCase
 
         self::assertSame($e, $this->process(['exception' => $e])->context['exception']);
     }
+
+    #[Test]
+    public function aDetailBlockIsCutFromTheMessage(): void
+    {
+        $text = "SQLSTATE[23505]: Unique violation: 7 ERROR:  duplicate key value violates unique constraint \"uniq_email\"\nDETAIL:  Key (email)=(secret@example.test) already exists.";
+
+        $safe = \Itk\Cms\Logging\SecretScrubber::scrub($text);
+
+        self::assertStringContainsString('SQLSTATE[23505]', $safe);
+        self::assertStringContainsString('duplicate key value violates unique constraint "uniq_email"', $safe);
+        self::assertStringContainsString('DETAIL:  ***', $safe);
+        self::assertStringNotContainsString('secret@example.test', $safe);
+    }
+
+    #[Test]
+    public function aDetailWithALineBreakAndAFakeHintIsCutToTheEnd(): void
+    {
+        $safe = \Itk\Cms\Logging\SecretScrubber::scrub("ERROR: duplicate key\nDETAIL:  Key (email)=(a\nHINT: b\nCONTEXT: c) already exists.");
+
+        self::assertSame("ERROR: duplicate key\nDETAIL:  ***", $safe);
+        self::assertStringNotContainsString('HINT: b', $safe);
+        self::assertStringNotContainsString('CONTEXT: c', $safe);
+    }
+
+    #[Test]
+    public function failingRowAndPartitionKeyAreCutWithoutALabel(): void
+    {
+        self::assertSame(
+            'null value in column "x" violates not-null constraint Failing row contains ***',
+            \Itk\Cms\Logging\SecretScrubber::scrub('null value in column "x" violates not-null constraint Failing row contains (1, null, secret-note-777).'),
+        );
+        self::assertSame(
+            'Partition key of the failing row contains ***',
+            \Itk\Cms\Logging\SecretScrubber::scrub('Partition key of the failing row contains (a)=(secret-key-9)'),
+        );
+        self::assertSame('Key ***', \Itk\Cms\Logging\SecretScrubber::scrub('Key (email)=(secret@example.test) already exists'));
+    }
+
+    #[Test]
+    public function aMessageWithoutDetailIsUnchanged(): void
+    {
+        foreach (['Key (Ctrl) is pressed', 'Detail: lower case', 'a DETAIL: in the middle', ''] as $text) {
+            self::assertSame($text, \Itk\Cms\Logging\SecretScrubber::scrub($text));
+        }
+        $safe = \Itk\Cms\Logging\SecretScrubber::scrub("ERROR: duplicate key\nDETAIL:  Key (email)=(secret@example.test) already exists.");
+
+        self::assertSame($safe, \Itk\Cms\Logging\SecretScrubber::scrub($safe));
+    }
+
+    #[Test]
+    public function aDetailInAnExceptionAndItsPreviousIsHidden(): void
+    {
+        $inner = new \PDOException("SQLSTATE[23502]: Not null violation: 7 ERROR:  null value in column \"email\"\nDETAIL:  Failing row contains (1, null, secret-note-777).");
+        $e = new \RuntimeException('outer', 0, $inner);
+
+        $record = $this->process(['exception' => $e]);
+        $safe = $record->context['exception'];
+
+        self::assertInstanceOf(ScrubbedThrowable::class, $safe);
+        $previous = $safe->getPrevious();
+        self::assertInstanceOf(ScrubbedThrowable::class, $previous);
+        self::assertStringNotContainsString('secret-note-777', (string) $safe);
+        self::assertStringNotContainsString('secret-note-777', $previous->getMessage());
+        foreach ([\RuntimeException::class, 'outer', \PDOException::class, 'SQLSTATE[23502]', ' in ' . __FILE__ . ':' . $inner->getLine(), ' in ' . __FILE__ . ':' . $e->getLine(), 'Next'] as $part) {
+            self::assertStringContainsString($part, (string) $safe);
+        }
+        self::assertStringNotContainsString('Stack trace', (string) $safe);
+    }
+
+    #[Test]
+    public function aDetailInTheMessageAndContextIsHidden(): void
+    {
+        $text = "SQLSTATE[23502]: Not null violation: 7 ERROR:  null value in column \"email\"\nDETAIL:  Failing row contains (1, null, secret-note-777).";
+
+        $record = $this->process(['nested' => ['message' => $text]], $text);
+
+        self::assertStringNotContainsString('secret-note-777', $record->message);
+        self::assertStringNotContainsString('secret-note-777', $record->context['nested']['message']);
+        self::assertStringNotContainsString('secret-note-777', $this->line($record));
+        self::assertStringContainsString('SQLSTATE[23502]', $record->message);
+        self::assertStringContainsString('DETAIL:  ***', $record->message);
+        self::assertSame($record->message, $record->context['nested']['message']);
+    }
 }

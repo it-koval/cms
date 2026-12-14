@@ -22,6 +22,7 @@ use Itk\Cms\Rendering\PageRenderer;
 use Itk\Cms\Rendering\RenderState;
 use Itk\Cms\Repository\PageRepository;
 use Itk\Cms\Tests\App\FakeCssExtractor;
+use Itk\Cms\Tests\App\RecordingLogger;
 use Itk\Cms\Tests\App\TestKernel;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
@@ -476,6 +477,52 @@ final class CriticalCssTest extends WebTestCase
         self::assertPlainLink($html);
         $row = self::getContainer()->get(EntityManagerInterface::class)->find(CriticalCss::class, $this->translation($id)->id);
         self::assertSame('empty', $row?->error);
+    }
+
+    #[Test]
+    public function aResultWithoutStyleRulesIsAFailure(): void
+    {
+        $client = $this->client();
+        $id = $this->publish('/test-cc-no-style-rules');
+        $this->fake()->answer = static fn (): ExtractedCss => new ExtractedCss(['@charset "UTF-8";@font-face{font-family:A}', '@charset "UTF-8";@font-face{font-family:A}']);
+
+        $this->consume($this->queued());
+
+        self::assertPlainLink((string) $this->visit($client, '/test-cc-no-style-rules')->getContent());
+        $row = self::getContainer()->get(EntityManagerInterface::class)->find(CriticalCss::class, $this->translation($id)->id);
+        self::assertNotNull($row);
+        self::assertSame('no style rules: only @charset/@font-face were kept; check keep_selectors/remove_selectors', $row->error);
+        self::assertSame(CriticalCss::FAILED, $row->status);
+    }
+
+    #[Test]
+    public function keyframesOfTheStylesheetReachTheInlinedStyle(): void
+    {
+        $client = $this->client();
+        \file_put_contents(self::cssFile(), '.hero{animation:spin 1s}@keyframes spin{from{opacity:0}}.never{x:1}');
+        $this->publish('/test-cc-keyframes');
+        $this->fake()->answer = static fn (): ExtractedCss => new ExtractedCss(['.hero{animation:spin 1s}', '.hero{animation:spin 1s}']);
+
+        $this->consume($this->queued());
+
+        self::assertStringContainsString('<style>.hero{animation:spin 1s}@keyframes spin{from{opacity:0}}</style>', (string) $this->visit($client, '/test-cc-keyframes')->getContent());
+    }
+
+    #[Test]
+    public function bracketCommasAreWarnedAbout(): void
+    {
+        $this->client();
+        \file_put_contents(self::cssFile(), '.a :where(.b, .c){x:1}.d:is(.e, .f){y:2}body{margin:0}');
+        $this->publish('/test-cc-bracket-commas');
+
+        $this->consume($this->queued());
+
+        self::assertSame('.a :where(.b), .a :where(.c){x:1}body{margin:0}', $this->fake()->calls[0]['css']);
+        $logger = self::getContainer()->get('logger');
+        self::assertInstanceOf(RecordingLogger::class, $logger);
+        $warnings = $logger->messages('warning');
+        self::assertCount(1, $warnings);
+        self::assertStringStartsWith('The stylesheets have a comma inside brackets', $warnings[0]);
     }
 
     #[Test]

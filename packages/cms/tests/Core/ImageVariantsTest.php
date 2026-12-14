@@ -210,7 +210,7 @@ final class ImageVariantsTest extends TestCase
         $html = '<p>Text</p><img src="/uploads/media/2026/10/photo-ab12.jpg" alt="A &amp; B"><img src="https://example.com/x.jpg" alt=""><img src="/uploads/media/2026/10/anim.gif" alt="">';
         $out = $this->variants->rewriteHtml($html);
         self::assertStringContainsString('<img src="/uploads/media/_v/w960/2026/10/photo-ab12.webp" srcset="/uploads/media/_v/w320/2026/10/photo-ab12.webp 320w,', $out);
-        self::assertStringContainsString('1920w" sizes="(max-width: 800px) 100vw, 800px" alt="A &amp; B" loading="lazy" decoding="async">', $out);
+        self::assertStringContainsString('1920w" sizes="(max-width: 800px) 100vw, 800px" alt="A &amp; B" width="960" height="640" loading="lazy" decoding="async">', $out);
         self::assertStringNotContainsString('w2560', $out);
         self::assertStringContainsString('<img src="https://example.com/x.jpg" alt="">', $out);
         self::assertStringContainsString('<img src="/uploads/media/2026/10/anim.gif" alt="">', $out);
@@ -238,12 +238,68 @@ final class ImageVariantsTest extends TestCase
     }
 
     #[Test]
-    public function richTextImageWithOnlyAWidthKeepsOnlyTheWidth(): void
+    public function richTextImageWithOnlyAWidthGetsTheHeightByProportion(): void
     {
         $this->picture('photo-ab12.jpg', 3000, 2000);
         $out = $this->variants->rewriteHtml('<img src="/uploads/media/2026/10/photo-ab12.jpg" alt="" width="650">');
-        self::assertStringContainsString('sizes="(max-width: 650px) 100vw, 650px" alt="" width="650" loading="lazy"', $out);
+        self::assertStringContainsString('sizes="(max-width: 650px) 100vw, 650px" alt="" width="650" height="433" loading="lazy"', $out);
+    }
+
+    #[Test]
+    public function richTextImageWithoutSizeGetsTheSizeOfTheShownVariant(): void
+    {
+        $this->picture('photo-ab12.jpg', 3000, 2000);
+        $out = $this->variants->rewriteHtml('<img src="/uploads/media/2026/10/photo-ab12.jpg" alt="">');
+        self::assertStringContainsString('width="960" height="640"', $out);
+        self::assertStringContainsString('sizes="(max-width: 800px) 100vw, 800px"', $out);
+        self::assertStringContainsString('src="/uploads/media/_v/w960/2026/10/photo-ab12.webp"', $out);
+        self::assertStringNotContainsString('w2560', $out);
+    }
+
+    #[Test]
+    public function richTextImageWithoutSizeIsNotEnlarged(): void
+    {
+        $this->picture('photo-ab12.jpg', 300, 200);
+        $out = $this->variants->rewriteHtml('<img src="/uploads/media/2026/10/photo-ab12.jpg" alt="">');
+        self::assertStringContainsString('width="300" height="200"', $out);
+        self::assertStringContainsString('src="/uploads/media/_v/w320/2026/10/photo-ab12.webp"', $out);
+    }
+
+    #[Test]
+    public function richTextImageWithoutSizeUsesTheFileWidthBelowTheSnapWidth(): void
+    {
+        $this->picture('photo-ab12.jpg', 700, 350);
+        $out = $this->variants->rewriteHtml('<img src="/uploads/media/2026/10/photo-ab12.jpg" alt="">');
+        self::assertStringContainsString('width="700" height="350"', $out);
+        self::assertStringContainsString('src="/uploads/media/_v/w960/2026/10/photo-ab12.webp"', $out);
+    }
+
+    #[Test]
+    public function richTextImageWithOnlyAWidthAboveTheFileGetsTheShrunkHeight(): void
+    {
+        $this->picture('photo-ab12.jpg', 300, 200);
+        $out = $this->variants->rewriteHtml('<img src="/uploads/media/2026/10/photo-ab12.jpg" alt="" width="650">');
+        self::assertStringContainsString('width="300" height="200"', $out);
+    }
+
+    #[Test]
+    public function richTextImageWithOnlyAHeightGetsTheVariantSize(): void
+    {
+        $this->picture('photo-ab12.jpg', 3000, 2000);
+        $out = $this->variants->rewriteHtml('<img src="/uploads/media/2026/10/photo-ab12.jpg" alt="" height="100">');
+        self::assertStringContainsString('width="960" height="640"', $out);
+        self::assertStringNotContainsString('height="100"', $out);
+        self::assertStringContainsString('sizes="(max-width: 800px) 100vw, 800px"', $out);
+    }
+
+    #[Test]
+    public function richTextImageOfAMissingFileGetsNoSize(): void
+    {
+        $out = $this->variants->rewriteHtml('<img src="/uploads/media/2026/10/photo-ab12.jpg" alt="">');
+        self::assertStringNotContainsString('width=', $out);
         self::assertStringNotContainsString('height=', $out);
+        self::assertStringContainsString('src="/uploads/media/_v/w960/2026/10/photo-ab12.webp"', $out);
+        self::assertStringContainsString('loading="lazy"', $out);
     }
 
     #[Test]

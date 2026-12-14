@@ -221,6 +221,7 @@
 'content.redirect_to_required': 'Укажите новый адрес'
 'content.redirect_code': 'Тип перенаправления — 301 или 302'
 'content.redirect_same': 'Новый адрес совпадает со старым'
+'content.redirect_to_invalid': 'Новый адрес — страница сайта (начинается с одного /) или полный адрес, начинающийся с http:// или https://, без пробелов'
 'content.history_already_restored': 'Это уже восстановлено'
 'content.history_cannot_restore': 'Эту версию вернуть нельзя'
 'content.history_trash_kinds': 'В корзине бывают страницы и записи'

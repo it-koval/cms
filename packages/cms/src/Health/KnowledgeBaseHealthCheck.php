@@ -9,6 +9,7 @@ use Itk\Cms\I18n\I18n;
 use Itk\Cms\KnowledgeBase\Embedding\Embedder;
 use Itk\Cms\KnowledgeBase\Embedding\OpenAiEmbedder;
 use Itk\Cms\KnowledgeBase\KnowledgeBaseOptions;
+use Itk\Cms\KnowledgeBase\KnowledgeBaseSchema;
 use Itk\Cms\KnowledgeBase\Model\SyncKnowledge;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
@@ -19,6 +20,7 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  *   no HTTP client (symfony/http-client not installed)                fail  "composer require symfony/http-client"
  *   OPENAI_API_KEY empty                                              fail
  *   the extension `vector` missing in the database or older than 0.8  fail
+ *   the tables itk_kb_* missing                                       fail  "run itk:knowledge-base:install"
  *   documents of another space than the configured embedder's         fail  "model changed: N documents still in <space>, run itk:knowledge-base:sync --now"
  *   SyncKnowledge in the failure transport                            warn  count; "messenger:failed:show"
  *   messages waiting in `knowledge_base` for over STALE seconds       warn  "is a worker consuming knowledge_base?"
@@ -67,6 +69,9 @@ final class KnowledgeBaseHealthCheck implements HealthCheckInterface
         }
         if (\version_compare($vector, '0.8.0', '<')) {
             return HealthResult::fail(I18n::t('ops.health_knowledge_base_old_extension', ['version' => $vector]));
+        }
+        if (!KnowledgeBaseSchema::tablesExist($this->db)) {
+            return HealthResult::fail(I18n::t('ops.health_knowledge_base_no_tables'));
         }
         $space = $this->embedder->space()->id();
         $indexed = 0;

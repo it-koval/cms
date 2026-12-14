@@ -7,7 +7,9 @@
 // (field.tr: «Тексты на английском») or shared by all languages («Одно для всех языков»).
 import { nextTick, provide, reactive, ref } from 'vue'
 import Card from 'primevue/card'
+import Message from 'primevue/message'
 import Tag from 'primevue/tag'
+import { boot } from '@/api/http.js'
 import FieldRenderer from '@/components/form/fields/FieldRenderer.vue'
 import FieldLayout from '@/components/form/FieldLayout.vue'
 import Icon from '@/components/ui/Icon.vue'
@@ -15,6 +17,7 @@ import ReadOnlyNote from '@/components/ui/ReadOnlyNote.vue'
 import { t } from '@/i18n/index.js'
 import { tag } from '@/utils/locales.js'
 import { SHARED_LABEL, textsLabel } from './langText.js'
+import { STATUS_PT } from './messagePt.js'
 
 const props = defineProps({
   sections: { type: Array, required: true },
@@ -26,6 +29,7 @@ const props = defineProps({
   readonly: { type: Boolean, default: false },
 })
 const emit = defineEmits(['set', 'revert'])
+const analyticsOff = boot().analytics?.enabled === false
 provide('formId', 'set')
 const root = ref(null)
 const open = reactive({})
@@ -81,6 +85,10 @@ function runs(fields) {
         <template #title><h3 :id="'sec-' + s.key" tabindex="-1">{{ s.title }}</h3></template>
         <template v-if="s.desc" #subtitle>{{ s.desc }}</template>
         <template #content>
+          <Message v-if="s.key === 'analytics' && analyticsOff" class="sf-off" severity="warn" size="small" :closable="false" :pt="STATUS_PT">
+            <template #icon><Icon name="alert" size="s16" /></template>
+            <span><b>{{ t('settings.analytics_off_lead') }}</b> {{ t('settings.analytics_off_text') }}</span>
+          </Message>
           <template v-for="(r, i) in runs(s.fields)" :key="i">
             <div v-if="marks" class="sf-cap">
               <Tag v-if="r.tr" severity="secondary" rounded><b>{{ tag(locale) }}</b>{{ textsLabel(locale) }}</Tag>
@@ -103,6 +111,8 @@ function runs(fields) {
 </template>
 
 <style scoped>
+.sf-off { margin: 0 0 12px; }
+@media (max-width: 767px) { .sf-off { margin: 0 0 8px; } }
 .sf-cap{margin:10px 0 0}
 .sf-cap :deep(.p-tag){gap:6px}
 .sf-cap b{font-weight:700;letter-spacing:.02em}

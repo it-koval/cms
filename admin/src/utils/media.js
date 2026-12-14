@@ -4,7 +4,13 @@
 // ({ uploadUrl, variantDir, widths }). Only JPG, PNG, WebP and AVIF under uploadUrl are changed; anything else (GIF, SVG, PDF,
 // external addresses, data:) and every address while the scheme is unknown (`npm run dev`) is returned as it is.
 // Only for display: stored values keep the original address.
+// uploadLimit() reads the effective file size limit in bytes from the shell; 0 means unknown.
 import { boot } from '@/api/http.js'
+
+export const uploadLimit = () => {
+  const n = Math.floor(Number((boot().upload || {}).maxBytes))
+  return n > 0 ? n : 0
+}
 
 const CONVERTIBLE = /\.(?:jpe?g|png|webp|avif)$/i
 

@@ -82,4 +82,26 @@ OUT="$WORK/out.ndjson" node -e '
     if (line.css.some((c) => c.includes("never-used-class"))) { console.error("css kept a rule that is not on the page: " + JSON.stringify(line.css)); process.exit(1); }
 ' || fail "bad result line: $(head -c 1500 "$WORK/out.ndjson")"
 
+step "node/critical-css.mjs: keep_selectors with brackets reach crittr escaped"
+PROJECT="$PROJECT" node -e '
+    const html = "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>t</title></head><body><h1 class=\"hero\">Hello</h1><div style=\"height:4000px\"></div><div class=\"k\" data-state=\"open\">below</div></body></html>";
+    process.stdout.write(JSON.stringify({
+        v: 1, projectDir: process.env.PROJECT, publicDir: process.env.PROJECT + "/public", chrome: null,
+        deadlineMs: 120000, timeoutMs: 60000,
+        css: ".hero{color:#c00}.k[data-state=\"open\"]{color:#00c}.never{color:blue}",
+        viewports: [{ width: 390, height: 844, mobile: true }],
+        keepSelectors: [":root", ".k[data-state=\"o%\"]", ".hero:not(.x"], removeSelectors: [],
+        pages: [{ id: "brackets", path: "/brackets", html }],
+    }));
+' > "$WORK/input2.json"
+
+node "$PACKAGE/node/critical-css.mjs" < "$WORK/input2.json" > "$WORK/out2.ndjson" 2> "$WORK/err2.log" \
+    || fail "critical-css.mjs exited with $?. stderr: $(tail -c 1500 "$WORK/err2.log")"
+OUT="$WORK/out2.ndjson" node -e '
+    const line = JSON.parse(require("fs").readFileSync(process.env.OUT, "utf8"));
+    if (line.ok !== true || !Array.isArray(line.css) || line.css.length !== 1) process.exit(1);
+    const css = line.css[0];
+    if (!css.includes(".hero") || !css.includes(".k[data-state=\"open\"]") || css.includes(".never")) process.exit(1);
+' || fail "bad result line: $(head -c 1500 "$WORK/out2.ndjson")"
+
 echo "SMOKE OK: extensions, Node $(node --version), crittr and the browser work"

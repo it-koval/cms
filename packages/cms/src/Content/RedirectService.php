@@ -45,6 +45,7 @@ final class RedirectService
     public function create(string $from, string $to, int $code = 301): Redirect
     {
         $from = self::key($from);
+        $to = \trim($to);
         $this->check($from, $to, $code);
         if (null !== $this->redirects->findByFrom($from)) {
             throw ContentException::conflict(I18n::t('content.redirect_exists'));
@@ -63,7 +64,7 @@ final class RedirectService
         $from = \array_key_exists('from', $patch) ? self::key((string) $patch['from']) : $r->fromPath;
         $to = \array_key_exists('to', $patch) ? \trim((string) $patch['to']) : $r->toPath;
         $code = \array_key_exists('code', $patch) ? (int) $patch['code'] : $r->code;
-        $this->check($from, $to, $code);
+        $this->check($from, $to, $code, $to !== $r->toPath);
         $other = $this->redirects->findByFrom($from);
         if (null !== $other && $other->id !== $r->id) {
             throw ContentException::conflict(I18n::t('content.redirect_exists'));
@@ -118,7 +119,7 @@ final class RedirectService
         return $made;
     }
 
-    private function check(string $from, string $to, int $code): void
+    private function check(string $from, string $to, int $code, bool $checkTarget = true): void
     {
         $details = [];
         if (!\str_starts_with($from, '/')) {
@@ -130,6 +131,8 @@ final class RedirectService
             $details['to'] = I18n::t('content.redirect_to_required');
         } elseif (\mb_strlen($to) > Redirect::TO_MAX) {
             $details['to'] = I18n::t('content.redirect_address_too_long', ['max' => Redirect::TO_MAX]);
+        } elseif ($checkTarget && !self::isAllowedTarget($to)) {
+            $details['to'] = I18n::t('content.redirect_to_invalid');
         }
         if (!\in_array($code, [301, 302], true)) {
             $details['code'] = I18n::t('content.redirect_code');
@@ -143,6 +146,23 @@ final class RedirectService
         if ([] !== $details) {
             throw ContentException::invalid((string) \reset($details), $details);
         }
+    }
+
+    /** A path of the site (`/new`, not `//host`, not `/\host`) or an absolute http(s) address with a host and without a login; no blanks, control characters or backslashes. */
+    private static function isAllowedTarget(string $to): bool
+    {
+        if (1 === \preg_match('~[\s\x00-\x1f\x7f\\\\]~', $to)) {
+            return false;
+        }
+        if (Url::isLocalPath($to)) {
+            return true;
+        }
+        $parts = \parse_url($to);
+
+        return \is_array($parts)
+            && \in_array(\strtolower((string) ($parts['scheme'] ?? '')), ['http', 'https'], true)
+            && '' !== (string) ($parts['host'] ?? '')
+            && !isset($parts['user']) && !isset($parts['pass']);
     }
 
     private static function key(string $address): string

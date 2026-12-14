@@ -50,6 +50,9 @@ final class MaxHealthCheck implements HealthCheckInterface
         }
         $without = [];
         foreach ($this->schema->forms() as $key => $form) {
+            if ($form->isClosed()) {
+                continue;
+            }
             if ([] === $this->settings->maxChatIdsFor((string) $key) && [] === $this->settings->maxFallbackChatIds()) {
                 $without[] = I18n::t('ops.quoted', ['text' => $form->formTitle()]);
             }

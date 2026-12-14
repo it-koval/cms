@@ -26,128 +26,132 @@ NODE = docker compose -f admin/compose.yaml -p itk-cms-admin
 .PHONY: admin-build admin-build-check admin-size admin-npm-add admin-dev admin-mock audit audit-prod audit-report
 .PHONY: ci-deps test-max smoke-dev no-node site-clean smoke-prod
 
-help: ## Показать список целей
+help: ## Show this list of targets
 	@grep -E '^[a-z][a-z-]*:.*## ' Makefile | awk -F ':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
 
-up: ## Запустить PostgreSQL и Mailpit и дождаться их готовности
+up: ## Start PostgreSQL and Mailpit and wait until they are ready
 	$(PHP) up -d --wait database mailer
 
-down: ## Остановить стенд и админку с сохранением томов
+down: ## Stop the stack and the admin panel, keeping the volumes
 	$(PHP) down --remove-orphans
 	$(NODE) down --remove-orphans
 
-build: build-php ## Собрать образ PHP и загрузить образ Node
+build: build-php ## Build the PHP image and pull the Node image
 	$(NODE) pull node
 
-build-php: ## Собрать образ PHP с обновлением базовых образов
+build-php: ## Build the PHP image, pulling fresh base images
 	$(PHP) build --pull php
 
-install: ## Установить зависимости Composer и npm
+install: ## Install Composer and npm dependencies
 	$(PHP) run --rm --no-deps php composer install
 	$(MAKE) admin-install
 
-admin-install: ## Установить зависимости админки из npm lock-файла
+admin-install: ## Install the admin panel dependencies from the npm lock file
 	$(NODE) run --rm --no-deps node npm ci
 
-sh: ## Открыть оболочку в контейнере PHP
+sh: ## Open a shell in the PHP container
 	$(PHP) run --rm --no-deps php sh
 
-logs: ## Показать последние 200 строк логов и следить за новыми
+logs: ## Show the last 200 log lines and follow new ones
 	$(PHP) logs -f --tail=200
 
-test: test-php test-admin ## Запустить тесты PHP и админки
+test: test-php test-admin test-node ## Run the PHP, admin panel and Node tests
 
-test-php: up ## Запустить тесты PHP
+test-php: up ## Run the PHP tests
 	$(PHP) run --rm --no-deps php composer test
 
-test-random: up ## Запустить тесты PHP в случайном порядке с заданными SEEDS
+test-random: up ## Run the PHP tests in random order with the given SEEDS
 	set -e; for seed in $(SEEDS); do \
 		$(PHP) run --rm --no-deps php composer test:prepare; \
 		$(PHP) run --rm --no-deps php composer test:run -- --order-by=random --random-order-seed="$$seed"; \
 	done
 
-test-admin: ## Запустить тесты админки
+test-admin: ## Run the admin panel tests
 	$(NODE) run --rm --no-deps node npm test
 
-schema: ## Сверить схему подготовленной тестовой базы с маппингом Doctrine
+.PHONY: test-node
+test-node: ## Run the Node tests of the Docker kit, critical CSS and the analytics loader
+	$(NODE) run --rm --no-deps -w /workspace node node --test "packages/cms/tests/docker/*.test.mjs" "packages/cms/tests/node/*.test.mjs" "packages/cms/tests/Frontend/*.test.mjs"
+
+schema: ## Compare the schema of the prepared test database with the Doctrine mapping
 	$(PHP) run --rm --no-deps php php tests/bin/console doctrine:schema:validate --env=test
 
-validate: ## Проверить метаданные Composer и SQL
+validate: ## Validate Composer metadata and SQL
 	$(PHP) run --rm --no-deps php composer validate --strict
 	$(PHP) run --rm --no-deps php composer lint:sql
 
-lint: validate lint-php lint-admin ## Проверить Composer, SQL, код PHP и код админки
+lint: validate lint-php lint-admin ## Check Composer, SQL, PHP code and admin panel code
 
-lint-php: ## Запустить PHPStan и проверить стиль PHP
+lint-php: ## Run PHPStan and check the PHP code style
 	$(PHP) run --rm --no-deps php composer stan
 	$(PHP) run --rm --no-deps php composer cs
 
-lint-admin: ## Проверить код и каталоги переводов админки
+lint-admin: ## Check the admin panel code and translation catalogs
 	$(NODE) run --rm --no-deps node npm run lint
 	$(NODE) run --rm --no-deps node npm run check:i18n
 
-admin-build: ## Собрать админку в packages/cms/public/admin
+admin-build: ## Build the admin panel into packages/cms/public/admin
 	$(NODE) run --rm node npm run build
 
-admin-build-check: admin-build ## Сверить сборку админки с файлами в Git
+admin-build-check: admin-build ## Check that the admin panel build matches the files in Git
 	git add --intent-to-add packages/cms/public/admin
 	git diff --exit-code packages/cms/public/admin
 
-admin-size: ## Сравнить размер собранной админки с базой admin/build/bundle-baseline.json
+admin-size: ## Compare the size of the built admin panel with the baseline admin/build/bundle-baseline.json
 	$(NODE) run --rm --no-deps node node scripts/bundle-size.mjs
 
-admin-npm-add: ## Добавить зависимости админки с точными версиями: make admin-npm-add PKGS="имя@версия ..."
-	@test -n "$(PKGS)" || (echo "PKGS не задан" && exit 1)
+admin-npm-add: ## Add admin panel dependencies with exact versions: make admin-npm-add PKGS="name@version ..."
+	@test -n "$(PKGS)" || (echo "PKGS is not set" && exit 1)
 	$(NODE) run --rm --no-deps node npm install --save-exact $(PKGS)
 
-admin-dev: ## Запустить Vite для разработки админки
+admin-dev: ## Start Vite for admin panel development
 	$(NODE) up node
 
-admin-mock: ## Запустить админку на выдуманных данных без PHP
+admin-mock: ## Run the admin panel on mock data without PHP
 	$(NODE) run --rm --service-ports node npm run dev:mock -- --host 0.0.0.0
 
-audit: audit-prod ## Проверить зависимости npm на известные уязвимости
+audit: audit-prod ## Check npm dependencies for known vulnerabilities
 	-$(NODE) run --rm --no-deps node npm audit --include=dev
 
-audit-prod: ## Проверить рабочие зависимости npm на уязвимости уровня high и выше
+audit-prod: ## Check production npm dependencies for vulnerabilities of level high and above
 	$(NODE) run --rm --no-deps node npm audit --omit=dev --audit-level=high
 
-audit-report: ## Сохранить полный отчёт npm audit в admin/npm-audit.json
+audit-report: ## Save the full npm audit report to admin/npm-audit.json
 	$(NODE) run -T --rm --no-deps node npm audit --include=dev --json > admin/npm-audit.json
 
-ci-deps: ## Установить совместимые зависимости Composer для матрицы CI
+ci-deps: ## Install compatible Composer dependencies for the CI matrix
 	@if [ -z "$$CI" ]; then \
-		printf '%s\n' 'Цель только для CI: она меняет composer.json и vendor. Запустите в отдельной копии репозитория с CI=1.' >&2; \
+		printf '%s\n' 'This target is for CI only: it changes composer.json and vendor. Run it in a separate copy of the repository with CI=1.' >&2; \
 		exit 1; \
 	fi
 	$(PHP) run --rm --no-deps php sh tests/docker/ci-deps.sh "$(DEPENDENCIES)"
 
-test-max: ## Проверить опциональный бандл MAX в CI
+test-max: ## Test the optional MAX bundle in CI
 	@if [ -z "$$CI" ]; then \
-		printf '%s\n' 'Цель только для CI: она меняет composer.json и vendor. Запустите в отдельной копии репозитория с CI=1.' >&2; \
+		printf '%s\n' 'This target is for CI only: it changes composer.json and vendor. Run it in a separate copy of the repository with CI=1.' >&2; \
 		exit 1; \
 	fi
 	$(PHP) run --rm --no-deps php composer require --dev --no-progress --no-interaction yuri-kovalev/max-bot-symfony-bundle
 	$(PHP) run --rm --no-deps php composer test:prepare
 	$(PHP) run --rm --no-deps -e ITK_TEST_MAX_BUNDLE=1 php php vendor/bin/phpunit --fail-on-skipped --filter MaxOptionalBundleTest
 
-smoke-dev: ## Собрать и проверить образ разработки с Node и Chromium
+smoke-dev: ## Build and check the development image with Node and Chromium
 	$(PHP) build php
 	$(PHP) run --rm --no-deps php bash tests/docker/smoke.sh
 	$(PHP) run --rm --no-deps -e SKIP_ENTRYPOINT=1 php php-fpm -t
 
-no-node: ## Собрать образ разработки и проверить, что в нём нет Node
+no-node: ## Build the development image and check that it has no Node
 	$(PHP) build php
 	$(PHP) run --rm --no-deps php sh -ec '! command -v node'
 
-site-clean: ## Подготовить чистый сайт Symfony из снимка пакета в Git
+site-clean: ## Prepare a clean Symfony site from a snapshot of the package in Git
 	@if [ -d "$(SITE)" ] && { ! contents=$$(ls -Ab "$(SITE)/.") || [ -n "$$contents" ]; }; then \
-		printf 'Каталог %s уже есть. Удалите его и запустите снова.\n' "$(SITE)" >&2; \
+		printf 'Directory %s already exists. Remove it and run again.\n' "$(SITE)" >&2; \
 		exit 1; \
 	fi
 	$(PHP) run --rm --no-deps php composer create-project 'symfony/skeleton:7.4.*' "/workspace/$(SITE)" --no-interaction --no-progress
 	git archive --prefix=source/ HEAD:packages/cms | tar -xf - -C "$(SITE)"
 	$(PHP) run --rm --no-deps -e DEPLOY_PORT="$(DEPLOY_PORT)" -w "/workspace/$(SITE)" php bash /workspace/packages/cms/tests/docker/prepare-site.sh
 
-smoke-prod: ## Собрать и проверить production-комплект на подготовленном сайте
+smoke-prod: ## Build and check the production kit on the prepared site
 	bash packages/cms/tests/docker/prod-smoke.sh "$(SITE)"

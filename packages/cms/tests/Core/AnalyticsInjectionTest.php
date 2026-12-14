@@ -142,6 +142,57 @@ final class AnalyticsInjectionTest extends WebTestCase
     }
 
     #[Test]
+    public function disabledByTheConfigurationNothingIsInjected(): void
+    {
+        $client = $this->client(['itk' => ['analytics' => ['enabled' => false]]]);
+        $this->configure(['yandexMetrikaId' => '12345678', 'yandexMetrikaWebvisor' => true, 'googleAnalyticsId' => 'G-ABCD1234', 'yandexVerification' => self::YANDEX_CODE, 'googleVerification' => self::GOOGLE_CODE]);
+        $this->publish('/test-an-disabled');
+
+        foreach (['/test-an-disabled', '/test-analytics/controller'] as $url) {
+            $html = $this->body($client, $url);
+            self::assertResponseIsSuccessful();
+            foreach (['data-itk-analytics', 'mc.yandex.ru', 'yandex-verification', 'google-site-verification'] as $mark) {
+                self::assertStringNotContainsString($mark, $html, $url);
+            }
+        }
+    }
+
+    #[Test]
+    public function enabledExplicitlyStillInjects(): void
+    {
+        $client = $this->client(['itk' => ['analytics' => ['enabled' => true]]]);
+        $this->configure(['yandexMetrikaId' => '12345678', 'yandexMetrikaWebvisor' => true, 'googleAnalyticsId' => 'G-ABCD1234', 'yandexVerification' => self::YANDEX_CODE, 'googleVerification' => self::GOOGLE_CODE]);
+        $this->publish('/test-an-enabled');
+
+        foreach (['/test-an-enabled', '/test-analytics/controller'] as $url) {
+            $html = $this->body($client, $url);
+            self::assertResponseIsSuccessful();
+            self::assertLoader($html, '12345678', 'G-ABCD1234', webvisor: true);
+        }
+    }
+
+    #[Test]
+    public function excludedRoutesGetNoCountersButTheOthersDo(): void
+    {
+        $client = $this->client(['itk' => ['analytics' => ['exclude_routes' => ['app_analytics']]]]);
+        $this->configure(['yandexMetrikaId' => '12345678']);
+        $this->publish('/test-an-excluded');
+
+        foreach (['/test-analytics/controller', '/kk/test-analytics/controller'] as $url) {
+            $body = $this->body($client, $url);
+            self::assertResponseIsSuccessful();
+            self::assertStringNotContainsString('data-itk-analytics', $body, $url);
+            self::assertStringNotContainsString('mc.yandex.ru', $body, $url);
+        }
+        self::assertLoader($this->body($client, '/test-an-excluded'), '12345678');
+        $html = '<html><head></head><body></body></html>';
+        $response = $this->filter(new Response($html, 200, ['Content-Type' => 'text/html']), 'itk_page');
+        self::assertLoader((string) $response->getContent(), '12345678');
+        $excluded = $this->filter(new Response($html, 200, ['Content-Type' => 'text/html']), 'app_analytics_fixture');
+        self::assertSame($html, $excluded->getContent());
+    }
+
+    #[Test]
     public function aLivePageGetsMetrikaBeforeTheHeadClosesAndTheNoscriptAfterTheBodyOpens(): void
     {
         $client = $this->client();

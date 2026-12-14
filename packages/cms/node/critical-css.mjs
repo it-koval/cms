@@ -44,6 +44,44 @@ function describe(error) {
     return String(text ?? 'unknown error').replace(/\s+/g, ' ').trim().slice(0, 300);
 }
 
+/** Keep hand-escaped pairs intact. Double a lone trailing backslash so it cannot escape the end anchor. */
+export function escapeSelectorPattern(entry) {
+    let escaped = '';
+    for (let i = 0; i < entry.length; ++i) {
+        const c = entry[i];
+        if (c === '\\') {
+            escaped += c + (entry[++i] ?? '\\');
+        } else {
+            escaped += '[]^$()|?{}'.includes(c) ? '\\' + c : c;
+        }
+    }
+
+    return escaped;
+}
+
+/** The transformation crittr 5.1.0 applies to an entry (getRegexOfSelector). */
+export function crittrPattern(entry) {
+    return new RegExp(`^${entry.replace(/([.*><+~])/g, '\\$1').replace(/%/g, '.*')}$`, 'gm');
+}
+
+/** Inside the page crittr swallows this error and reports success with no rules. */
+export function assertPattern(escaped, label, original = escaped) {
+    try {
+        crittrPattern(escaped);
+    } catch (e) {
+        throw new Error(`${label} entry ${JSON.stringify(original)} is not a valid pattern: ${describe(e)}`);
+    }
+}
+
+export function prepareSelectors(entries, label) {
+    return entries.map((entry) => {
+        const escaped = escapeSelectorPattern(entry);
+        assertPattern(escaped, label, entry);
+
+        return escaped;
+    });
+}
+
 function readInput() {
     let input;
     try {
@@ -227,6 +265,13 @@ function report(line) {
 
 async function main() {
     const input = readInput();
+    let keepSelectors, removeSelectors;
+    try {
+        keepSelectors = prepareSelectors(input.keepSelectors ?? [], 'keep_selectors');
+        removeSelectors = prepareSelectors(input.removeSelectors ?? [], 'remove_selectors');
+    } catch (e) {
+        fail(EX_USAGE, describe(e));
+    }
     const { crittr, puppeteer } = await loadLibraries(input.projectDir);
     const server = await startServer(input.publicDir);
     const browser = await launchBrowser(puppeteer, input.chrome, server.origin);
@@ -266,8 +311,8 @@ async function main() {
                     browser: { concurrentTabs: 1 },
                     timeout: input.timeoutMs,
                     outputRemainingCss: false,
-                    keepSelectors: input.keepSelectors ?? [],
-                    removeSelectors: input.removeSelectors ?? [],
+                    keepSelectors,
+                    removeSelectors,
                 });
                 perViewport.push(typeof critical === 'string' ? critical : '');
             }

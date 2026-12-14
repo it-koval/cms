@@ -17,6 +17,7 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  * The key is derived from the address and the secret of the application, so nothing is stored and the site owner has nothing to copy:
  * it is the same on every server of the site, differs between sites, and changes only with the address or APP_SECRET.
  *
+ *   itk_cms.analytics.enabled: false                 Off
  *   toggle off                                       Off
  *   `domain` empty or not an address                 NoAddress
  *   localhost, an IP, .localhost .test .local …      NotPublic
@@ -39,11 +40,16 @@ final class IndexNowSite
         #[Autowire(param: 'kernel.secret')]
         private readonly string $secret,
         private readonly ?HttpClientInterface $http,
+        #[Autowire(param: 'itk_cms.analytics.enabled')]
+        private readonly bool $enabled = true,
     ) {
     }
 
     public function state(): IndexNowState
     {
+        if (!$this->enabled) {
+            return IndexNowState::Off;
+        }
         if (!\filter_var($this->settings->get(self::SETTING, null, false), \FILTER_VALIDATE_BOOLEAN)) {
             return IndexNowState::Off;
         }

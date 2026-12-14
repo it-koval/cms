@@ -40,7 +40,7 @@ SQL;
     public function up(Schema $schema): void
     {
         $this->abortIf(!$this->connection->getDatabasePlatform() instanceof PostgreSQLPlatform, 'ITK CMS supports only PostgreSQL 16 and newer.');
-        if (!$schema->hasTable('itk_setting')) {
+        if (null === $this->connection->fetchOne("SELECT to_regclass('itk_setting')")) {
             return;
         }
 

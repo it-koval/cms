@@ -47,6 +47,7 @@ final class UserAdmin
         private readonly TwoFactorService $factor,
         private readonly SiteMailer $mailer,
         private readonly PasswordRecovery $recovery,
+        private readonly SecurityAuditLogger $audit,
     ) {
     }
 
@@ -87,6 +88,7 @@ final class UserAdmin
             throw $taken ? ContentException::conflict($e->getMessage(), (array) $e->details()) : $e;
         }
 
+        $this->audit->record(SecurityAuditLogger::USER_INVITED, $user, ['role' => $roleKey]);
         $out = $this->presentUser($user);
         $error = null;
         if ($this->mailer->isConfigured()) {
@@ -147,10 +149,14 @@ final class UserAdmin
             }
         }
         $emailChanged = $email !== $u->email;
+        $previousRole = $u->role;
         $u->name = $name;
         $u->email = $email;
         $u->role = $roleKey;
         $this->em->flush();
+        if ($previousRole !== $roleKey || $emailChanged) {
+            $this->audit->record(SecurityAuditLogger::USER_UPDATED, $u, ['role_from' => $previousRole, 'role_to' => $roleKey, 'email_changed' => $emailChanged]);
+        }
         if ($emailChanged) {
             $this->recovery->revokeLinks($u->id); // a letter that went to the old address (a mistyped one, say) must not set the password of this account
         }
@@ -178,6 +184,7 @@ final class UserAdmin
         if ($this->mailer->isConfigured()) {
             try {
                 $this->recovery->sendLink($u, $invited ? SendMail::INVITE : SendMail::RESET, $invited ? PasswordRecovery::INVITE_TTL : PasswordRecovery::ADMIN_RESET_TTL);
+                $this->audit->record(SecurityAuditLogger::PASSWORD_RESET_SENT, $u, ['invited' => $invited]);
 
                 return ['ok' => true, 'email' => $u->email, 'invited' => $invited, 'emailed' => true];
             } catch (ContentException $e) {
@@ -224,6 +231,7 @@ final class UserAdmin
             $u->status = null !== $u->lastSignInAt ? User::ACTIVE : User::INVITED;
         }
         $this->em->flush();
+        $this->audit->record($blocked ? SecurityAuditLogger::USER_BLOCKED : SecurityAuditLogger::USER_UNBLOCKED, $u);
         if ($blocked) {
             $this->recovery->revokeLinks($u->id);
         }
@@ -243,6 +251,7 @@ final class UserAdmin
         }
         $this->em->remove($u);
         $this->em->flush();
+        $this->audit->record(SecurityAuditLogger::USER_REMOVED, $u);
     }
 
     /* ---------- roles ---------- */
@@ -298,6 +307,7 @@ final class UserAdmin
         $role->templates = $templates;
         $this->em->persist($role);
         $this->em->flush();
+        $this->audit->record(SecurityAuditLogger::ROLE_CREATED, null, ['role' => $role->key]);
 
         return $this->presentRole($role);
     }
@@ -317,6 +327,7 @@ final class UserAdmin
             }
             $this->setRequireTwoFactor($role, (bool) $patch['require2fa']);
             $this->em->flush();
+            $this->audit->record(SecurityAuditLogger::ROLE_UPDATED, null, ['role' => $role->key]);
 
             return $this->presentRole($role);
         }
@@ -375,6 +386,7 @@ final class UserAdmin
             $role->description = \mb_substr(\trim((string) $patch['description']), 0, 500);
         }
         $this->em->flush();
+        $this->audit->record(SecurityAuditLogger::ROLE_UPDATED, null, ['role' => $role->key]);
 
         return $this->presentRole($role);
     }
@@ -403,6 +415,7 @@ final class UserAdmin
         }
         $this->em->remove($role);
         $this->em->flush();
+        $this->audit->record(SecurityAuditLogger::ROLE_REMOVED, null, ['role' => $role->key, 'moved' => \count($holders)]);
 
         return ['ok' => true, 'moved' => \count($holders)];
     }

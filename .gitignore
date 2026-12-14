@@ -21,6 +21,9 @@ coverage/
 *.local
 /.ci-site/
 /admin/npm-audit.json
+# Local folders of coding agents
+.claude/
+.codex-runs/
 
 # Other
 .impeccable
@@ -29,6 +32,8 @@ docs/
 /docs/*
 !/docs/DEPLOY.md
 !/docs/DEPLOY.ru.md
+!/docs/PRIVACY.md
+!/docs/PRIVACY.ru.md
 
 # Internal notes of the maintainers: kept locally, not published
 /PRODUCT.md

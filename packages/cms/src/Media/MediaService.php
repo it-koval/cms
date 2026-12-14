@@ -76,14 +76,59 @@ final class MediaService
     }
 
     /** @param string|null $folderId the folder the file is put into (the top level when null) */
-    public function upload(?UploadedFile $file, ?string $folderId = null): MediaFile
+    public function upload(?UploadedFile $file, ?string $folderId = null, int $contentLength = 0): MediaFile
     {
         $folder = $this->folderOrRoot($folderId);
         if (null === $file || !$file->isValid()) {
-            throw ContentException::invalid(I18n::t('http.media_no_upload'));
+            throw $this->uploadFailure($file, $contentLength);
         }
 
         return $this->store($file, $file->getClientOriginalName() ?: '', $folder, false);
+    }
+
+    public static function uploadLimit(int $maxMb): int
+    {
+        return \min($maxMb * 1024 * 1024, self::phpLimit());
+    }
+
+    private static function iniBytes(string $name): int
+    {
+        $v = \trim((string) \ini_get($name));
+        $n = (int) $v;
+        if ('' === $v || $n <= 0) {
+            return 0;
+        }
+
+        return $n * match (\strtolower(\substr($v, -1))) {
+            'g' => 1024 ** 3,
+            'm' => 1024 ** 2,
+            'k' => 1024,
+            default => 1,
+        };
+    }
+
+    private static function phpLimit(): int
+    {
+        $limits = \array_filter([self::iniBytes('upload_max_filesize'), self::iniBytes('post_max_size')], static fn (int $bytes): bool => $bytes > 0);
+
+        return [] === $limits ? \PHP_INT_MAX : \min($limits);
+    }
+
+    private static function megabytes(int $bytes): string
+    {
+        return \rtrim(\rtrim(\number_format(\floor($bytes / 1048576 * 10) / 10, 1, '.', ''), '0'), '.');
+    }
+
+    private function uploadFailure(?UploadedFile $file, int $contentLength): ContentException
+    {
+        $tooBig = null === $file
+            ? (($post = self::iniBytes('post_max_size')) > 0 && $contentLength > $post)
+            : \in_array($file->getError(), [\UPLOAD_ERR_INI_SIZE, \UPLOAD_ERR_FORM_SIZE], true);
+        if ($tooBig) {
+            return new ContentException(I18n::t('http.media_too_big_server', ['max' => self::megabytes(self::phpLimit())]), 413);
+        }
+
+        return ContentException::invalid(I18n::t('http.media_no_upload'));
     }
 
     /**

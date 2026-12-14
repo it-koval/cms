@@ -140,6 +140,11 @@ final class HreflangTest extends TestCase
         $html = $twig->render('@ItkCms/layout.html.twig', ['page' => $page]);
         self::assertSame(4, \substr_count($html, 'rel="alternate"'));
         self::assertStringContainsString('hreflang="zh-CN" href="https://example.com/zh/test-hreflang-about"', $html);
+        self::assertStringContainsString('<main id="main">', $html);
+        self::assertStringContainsString('href="#main"', $html);
+        self::assertStringContainsString('<meta property="og:type" content="website">', $html);
+        self::assertStringContainsString('<meta property="og:title" content="About">', $html);
+        self::assertStringContainsString('<meta property="og:url" content="' . $page['seo_canonical'] . '">', $html);
         $custom = $twig->render('alternates.html.twig', ['page' => $page]);
         self::assertSame(4, \substr_count($custom, 'rel="alternate"'));
         unset($page['seo_alternates'], $page['seo_canonical']);
@@ -147,6 +152,24 @@ final class HreflangTest extends TestCase
         self::assertSame(\file_get_contents(__DIR__ . '/../Fixtures/seo/legacy-layout.html'), $legacy);
         self::assertStringNotContainsString('rel="alternate"', $legacy);
         self::assertStringNotContainsString('rel="canonical"', $legacy);
+        self::assertStringNotContainsString('og:url', $legacy);
         self::assertStringContainsString('<html lang="ru">', $legacy);
+    }
+
+    #[Test]
+    public function theStockLayoutPrintsNoOgDescriptionWithoutADescription(): void
+    {
+        $runtime = new SeoRuntime($this->resolver());
+        $loader = new FilesystemLoader();
+        $loader->addPath(__DIR__ . '/../../templates', 'ItkCms');
+        $twig = new Environment($loader, ['strict_variables' => true, 'autoescape' => 'html']);
+        $twig->addFunction(new TwigFunction('itk_seo', [$runtime, 'seo'], ['needs_context' => true]));
+        $page = ['title' => 'About', 'seo' => ['rule' => null]];
+        $html = $twig->render('@ItkCms/layout.html.twig', ['page' => $page]);
+        self::assertStringNotContainsString('og:description', $html);
+        self::assertStringContainsString('<html lang="en">', $html);
+
+        $page['seo']['description'] = 'About this site';
+        self::assertStringContainsString('<meta property="og:description" content="About this site">', $twig->render('@ItkCms/layout.html.twig', ['page' => $page]));
     }
 }

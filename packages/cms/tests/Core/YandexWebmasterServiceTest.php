@@ -35,6 +35,57 @@ final class YandexWebmasterServiceTest extends KernelTestCase
     }
 
     #[Test]
+    public function disabledByTheConfigurationNothingIsAskedOfYandex(): void
+    {
+        $this->yandexKnowsNothing();
+        $this->webmasterService()->connect(self::TOKEN);
+        $off = $this->webmasterService(null, false);
+        $this->clock()->modify('+7 hours');
+        $calls = $this->calls;
+
+        $off->status();
+
+        self::assertSame($calls, $this->calls);
+        self::assertNotNull($off->view()->connectedAt);
+    }
+
+    #[Test]
+    public function disabledByTheConfigurationConnectAndRefreshAre422(): void
+    {
+        $this->yandexKnowsNothing();
+        $this->webmasterService()->connect(self::TOKEN);
+        $off = $this->webmasterService(null, false);
+        $calls = $this->calls;
+
+        foreach ([static fn () => $off->connect(self::TOKEN), static fn () => $off->refresh()] as $action) {
+            try {
+                $action();
+                self::fail('expected Webmaster to be disabled');
+            } catch (ContentException $e) {
+                self::assertSame(422, $e->status());
+                self::assertSame('Яндекс Вебмастер выключен в конфигурации (itk_cms.analytics.enabled: false)', $e->getMessage());
+            }
+        }
+        self::assertSame($calls, $this->calls);
+    }
+
+    #[Test]
+    public function disabledByTheConfigurationDisconnectStillWorks(): void
+    {
+        $this->yandexKnowsNothing();
+        $this->webmasterService()->connect(self::TOKEN);
+        $off = $this->webmasterService(null, false);
+        self::assertNotNull($off->view()->connectedAt);
+
+        $off->disconnect();
+
+        self::assertSame(WebmasterState::NotConnected, $off->view()->state);
+        $this->expectException(ContentException::class);
+        $this->expectExceptionCode(422);
+        $off->refresh();
+    }
+
+    #[Test]
     public function withoutATokenTheStatusIsNotConnectedAndYandexIsNotAsked(): void
     {
         $status = $this->webmasterService()->status();

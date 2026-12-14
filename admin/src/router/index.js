@@ -6,6 +6,7 @@ import { createRouter, createWebHashHistory } from 'vue-router'
 import { app } from '@/stores/app.js'
 import { preloadRichText } from '@/components/form/RichTextAsync.js'
 import { t } from '@/i18n/index.js'
+import { reportFailure } from '@/utils/loadFailure.js'
 import { installContentLocaleRouting } from './contentLocale.js'
 
 // The forms of these screens focus rich-text fields (a click on the canvas, a new record): the editor comes with the screen, so a field has it in its first render.
@@ -34,6 +35,7 @@ export const router = createRouter({
   scrollBehavior: (to, from, saved) => saved || { top: 0 },
 })
 
+router.onError((e) => reportFailure(e))
 installContentLocaleRouting(router)
 
 export function refreshTitle(to = router.currentRoute.value) {

@@ -1,6 +1,6 @@
-{# Fallback layout of ITK CMS. A site normally has its own templates/layout.html.twig with the same blocks. #}
+{# Fallback layout of ITK CMS. A site normally has its own templates/layout.html.twig with the same blocks. A site layout translates the skip link. #}
 <!doctype html>
-<html lang="{{ page.html_lang|default(page.locale|default('ru')) }}">
+<html lang="{{ page.html_lang|default(page.locale|default('en')) }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -9,10 +9,16 @@
     {% if seo.description != '' %}<meta name="description" content="{{ seo.description }}">{% endif %}
     {% if seo.robots != '' %}<meta name="robots" content="{{ seo.robots }}">{% endif %}
     {% if seo.canonical != '' %}<link rel="canonical" href="{{ seo.canonical }}">{% endif %}{% for alternate in seo.alternates %}<link rel="alternate" hreflang="{{ alternate.hreflang }}" href="{{ alternate.href }}">{% endfor %}
+    {% if seo.title != '' %}<meta property="og:title" content="{{ seo.title }}">{% endif %}
+    {% if seo.description != '' %}<meta property="og:description" content="{{ seo.description }}">{% endif %}
+    {% if seo.canonical != '' %}<meta property="og:url" content="{{ seo.canonical }}">{% endif %}
+    <meta property="og:type" content="website">
     {% if seo.ogImage != '' %}<meta property="og:image" content="{{ seo.ogImage }}">{% endif %}{% if page.og_locale|default(null) %}<meta property="og:locale" content="{{ page.og_locale }}">{% endif %}
     {% block head %}{% endblock %}
+    <style>.itk-skip-link{position:absolute;left:-9999px}.itk-skip-link:focus{left:0;top:0;z-index:1000;padding:.5rem 1rem;background:#fff;color:#000}</style>
 </head>
 <body>
-{% block content %}{% endblock %}
+<a class="itk-skip-link" href="#main">Skip to content</a>
+<main id="main">{% block content %}{% endblock %}</main>
 </body>
 </html>

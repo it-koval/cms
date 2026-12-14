@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Itk\Cms\KnowledgeBase;
 
+use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\ConnectionException;
 use Doctrine\DBAL\Exception\RetryableException;
 use Itk\Cms\KnowledgeBase\Embedding\EmbeddingFailed;
@@ -26,6 +27,7 @@ use Symfony\Component\Messenger\Handler\BatchHandlerTrait;
  *                                                max_retries, moves it to the failure transport (a RecoverableMessageHandlingException would be retried forever)
  *   EmbeddingFailed permanent                    nack every job unrecoverable (wrong key, no HTTP client): the failure transport keeps them for
  *                                                messenger:failed:retry after the fix
+ *   Missing knowledge base tables                nack every job unrecoverable until itk:knowledge-base:install creates the tables
  *
  * In a sync transport there is no Acknowledger and the trait runs process() at once with the one job.
  *
@@ -38,8 +40,10 @@ final class SyncKnowledgeHandler implements BatchHandlerInterface
 
     private const BATCH = 32;
 
-    public function __construct(private readonly Indexer $indexer)
-    {
+    public function __construct(
+        private readonly Indexer $indexer,
+        private readonly Connection $db,
+    ) {
     }
 
     public function __invoke(SyncKnowledge $message, ?Acknowledger $ack = null): mixed
@@ -50,6 +54,15 @@ final class SyncKnowledgeHandler implements BatchHandlerInterface
     /** @param list<array{0: SyncKnowledge, 1: Acknowledger}> $jobs */
     private function process(array $jobs): void
     {
+        if (!KnowledgeBaseSchema::tablesExist($this->db)) {
+            $failure = new UnrecoverableMessageHandlingException('The knowledge base tables are missing: run php bin/console itk:knowledge-base:install, then messenger:failed:retry.');
+            foreach ($jobs as [, $ack]) {
+                $ack->nack($failure);
+            }
+
+            return;
+        }
+
         $refs = [];
         foreach ($jobs as [$message]) {
             $refs[$message->ref()->key()] = $message->ref();

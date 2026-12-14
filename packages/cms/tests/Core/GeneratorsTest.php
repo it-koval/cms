@@ -28,10 +28,12 @@ use Itk\Cms\I18n\AdminLocale;
 use Itk\Cms\I18n\I18n;
 use Itk\Cms\Repository\CollectionItemRepository;
 use Itk\Cms\Resource\CollectionResource;
+use Itk\Cms\Resource\ResourceApplier;
 use Itk\Cms\Resource\ResourceRegistry;
 use Itk\Cms\Resource\SectionResource;
 use Itk\Cms\Resource\SettingsResource;
 use Itk\Cms\Resource\TemplateResource;
+use Itk\Cms\Schema\SchemaBuilder;
 use Itk\Cms\Tests\Core\Fixture\TripsCollection;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -189,6 +191,33 @@ final class GeneratorsTest extends KernelTestCase
         $twig = (string) \file_get_contents($this->project . '/templates/sections/test_gen_sec.html.twig');
         self::assertStringContainsString('class="test-gen-sec"', $twig);
         self::assertStringContainsString('itk_section_attrs(section)', $twig);
+    }
+
+    #[Test]
+    public function theDefaultSectionGroupIsLatin(): void
+    {
+        $t = $this->exec(new MakeSectionCommand($this->make), ['key' => 'test_gen_default', 'name' => 'Default section']);
+        self::assertSame(Command::SUCCESS, $t->getStatusCode());
+        $content = $this->code('src/Itk/Section/TestGenDefaultSection.php');
+        self::assertStringContainsString("return 'Text and images';", $content);
+        self::assertDoesNotMatchRegularExpression('/\p{Cyrillic}/u', $content);
+        $class = $this->generatedClass('src/Itk/Section/TestGenDefaultSection.php', 'Gen\\Itk\\Section\\TestGenDefaultSection', SectionResource::class);
+        $resource = new $class();
+        self::assertSame('Text and images', $resource->group());
+
+        $locale = I18n::locale();
+        try {
+            I18n::useLocale('ru');
+            $builder = new SchemaBuilder('ru');
+            ResourceApplier::apply($builder, $resource);
+            $section = $builder->build()->section('test_gen_default');
+            self::assertNotNull($section);
+            self::assertSame(I18n::t('model.section_group_default'), $section->groupName());
+            I18n::useLocale('en');
+            self::assertSame('Text and images', $section->groupName());
+        } finally {
+            I18n::useLocale($locale);
+        }
     }
 
     #[Test]

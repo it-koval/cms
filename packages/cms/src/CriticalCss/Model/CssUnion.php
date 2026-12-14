@@ -15,6 +15,8 @@ namespace Itk\Cms\CriticalCss\Model;
  * Where only one list has the next item, a statement (`@import`, `@charset`) goes before a rule, so the browser does not drop it. A list that
  * holds only the second of two blocks with one prelude has it merged into the first one: a rule may then appear twice, the later copy wins.
  *
+ * RuleSelectors and Keyframes share the scanner and the top-level split.
+ *
  * @internal
  */
 final class CssUnion
@@ -121,7 +123,7 @@ final class CssUnion
     }
 
     /** @return list<array{key: string, prelude: string|null, children: list<array<string, mixed>>|null, text: string}>|null */
-    private static function split(string $css): ?array
+    public static function split(string $css): ?array
     {
         $items = [];
         $seen = [];
@@ -194,7 +196,7 @@ final class CssUnion
     }
 
     /** The position of the first of $stops outside strings and comments at or after $pos, or null. */
-    private static function scanTo(string $css, int $pos, string $stops): ?int
+    public static function scanTo(string $css, int $pos, string $stops): ?int
     {
         $len = \strlen($css);
         while ($pos < $len) {
@@ -209,7 +211,7 @@ final class CssUnion
     }
 
     /** The position of the `}` that closes a block whose body starts at $pos, or null when it never closes. */
-    private static function closing(string $css, int $pos): ?int
+    public static function closing(string $css, int $pos): ?int
     {
         $len = \strlen($css);
         $depth = 1;
@@ -227,7 +229,7 @@ final class CssUnion
     }
 
     /** The position after the character at $pos, or after the whole string or comment that starts there. */
-    private static function skipOpaque(string $css, int $pos): int
+    public static function skipOpaque(string $css, int $pos): int
     {
         $len = \strlen($css);
         $c = $css[$pos];

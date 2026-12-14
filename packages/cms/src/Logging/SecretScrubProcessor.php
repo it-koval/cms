@@ -8,10 +8,9 @@ use Monolog\LogRecord;
 use Monolog\Processor\ProcessorInterface;
 
 /**
- * Keeps the Telegram bot token out of logs: HttpClient logs «POST https://api.telegram.org/bot<token>/sendMessage» at INFO.
- * Replaces `bot<digits>:<token>` with `bot***` in the message and, recursively, in the string values of context and extra.
- * An exception in the context (`'exception' => $e`; HttpClient puts the request URL into its message) that carries the token, or whose previous exception does, is replaced
- * with a ScrubbedThrowable: the class, message, place and previous exceptions stay, the secret and the stack trace do not.
+ * Scrubs credentials and PostgreSQL DETAIL from messages and recursively from context and extra.
+ * If any exception in a chain carries a secret, ScrubbedThrowable preserves the classes, cleaned messages and locations.
+ * Its string form omits the original stack traces because arguments can contain secrets.
  * Registered by the bundle when Monolog is installed (config/services.php), with the tag `monolog.processor`.
  *
  * @internal
@@ -66,11 +65,23 @@ final class SecretScrubProcessor implements ProcessorInterface
             $e->getFile(),
             $e->getLine(),
             null === $previous ? null : $this->scrubThrowable($previous),
-            $this->scrubString((string) $e),
+            $this->scrubbedText($e),
         );
     }
 
-    /** The message, the string form (class, place, trace) of the exception or of any of its previous exceptions holds the token. */
+    /** The string form without the trace (its arguments may hold the secret): `Class: message in file:line` for each link of the chain, the innermost first, joined with "\n\nNext " like Throwable::__toString(). */
+    private function scrubbedText(\Throwable $e): string
+    {
+        $parts = [];
+        $link = $e;
+        for ($i = 0; null !== $link && $i < 20; $link = $link->getPrevious(), ++$i) {
+            \array_unshift($parts, $link::class . ': ' . $this->scrubString($link->getMessage()) . ' in ' . $link->getFile() . ':' . $link->getLine());
+        }
+
+        return \implode("\n\nNext ", $parts);
+    }
+
+    /** Check messages and string representations, including the traces, for secrets. */
     private function carriesSecret(\Throwable $e): bool
     {
         for ($i = 0; null !== $e && $i < 20; $e = $e->getPrevious(), ++$i) {

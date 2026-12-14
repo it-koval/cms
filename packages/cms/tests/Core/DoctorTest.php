@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Itk\Cms\Tests\Core;
 
 use Doctrine\DBAL\Connection;
+use Doctrine\Migrations\Metadata\Storage\TableMetadataStorageConfiguration;
 use Itk\Cms\Analytics\AnalyticsAsset;
 use Itk\Cms\Command\DoctorCommand;
 use Itk\Cms\Content\PageService;
@@ -22,7 +23,10 @@ use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Console\Command\LazyCommand;
 use Symfony\Component\Console\Tester\CommandTester;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\KernelInterface;
+use Symfony\Component\Routing\Route;
+use Symfony\Component\Routing\RouteCollection;
 
 /** itk:doctor: проверка сайта одним проходом; --ci возвращает 1, если что-то не в порядке. */
 final class DoctorTest extends KernelTestCase
@@ -70,6 +74,111 @@ final class DoctorTest extends KernelTestCase
         self::assertNotNull($home, 'itk:install makes the home page');
         $this->homeId = $home->id;
         self::getContainer()->get(PageService::class)->publish($home->id);
+    }
+
+    #[Test]
+    public function aMissingRouteImportIsAFailWithTheFileToImport(): void
+    {
+        $routes = new RouteCollection();
+        $missing = Doctor::checkRoutes($routes);
+        self::assertSame(HealthResult::FAIL, $missing->status);
+        foreach (['itk_page', 'itk_admin_login', 'site.php', 'admin.php'] as $part) {
+            self::assertStringContainsString($part, $missing->message);
+        }
+
+        foreach (['itk_admin_app', 'itk_admin_login'] as $name) {
+            $routes->add($name, new Route('/' . $name));
+        }
+        $site = Doctor::checkRoutes($routes);
+        self::assertSame(HealthResult::FAIL, $site->status);
+        self::assertStringContainsString('site.php', $site->message);
+        self::assertStringNotContainsString('admin.php', $site->message);
+
+        foreach (['itk_page', 'itk_request_submit', 'itk_healthz', 'itk_mcp'] as $name) {
+            $routes->add($name, new Route('/' . $name));
+        }
+        self::assertSame(HealthResult::OK, Doctor::checkRoutes($routes)->status);
+    }
+
+    #[Test]
+    public function theRoutesOfTheTestSiteAreImported(): void
+    {
+        self::bootKernel();
+        self::assertSame(HealthResult::OK, $this->line($this->lines(), 'Маршруты')['status']);
+    }
+
+    #[Test]
+    public function aPendingMigrationIsAFailInDoctorAndInSiteHealth(): void
+    {
+        self::bootKernel();
+        $container = self::getContainer();
+        $db = $container->get(Connection::class);
+        $db->beginTransaction();
+        try {
+            $storage = $container->get('doctrine.migrations.dependency_factory')->getConfiguration()->getMetadataStorageConfiguration();
+            self::assertInstanceOf(TableMetadataStorageConfiguration::class, $storage);
+            $table = $db->quoteSingleIdentifier($storage->getTableName());
+            $column = $db->quoteSingleIdentifier($storage->getVersionColumnName());
+            self::assertSame(1, $db->executeStatement("DELETE FROM $table WHERE $column = (SELECT $column FROM $table ORDER BY $column DESC LIMIT 1)"));
+
+            $lines = $this->lines();
+            $line = $this->line($lines, 'Миграции');
+            self::assertSame(HealthResult::FAIL, $line['status']);
+            self::assertStringContainsString('Не применено миграций: 1', $line['message']);
+            $checks = \array_column($container->get(HealthService::class)->report()['checks'], null, 'name');
+            self::assertSame(HealthResult::FAIL, $checks['Миграции']['status']);
+            self::assertSame(1, \count(\array_filter($lines, static fn (array $l): bool => 'Миграции' === $l['name'])));
+        } finally {
+            $db->rollBack();
+        }
+    }
+
+    #[Test]
+    public function aTaskTakenByAWorkerAndNotFinishedIsAWarning(): void
+    {
+        self::bootKernel();
+        $db = self::getContainer()->get(Connection::class);
+        $id = $db->fetchOne("INSERT INTO messenger_messages (body, headers, queue_name, created_at, available_at, delivered_at) VALUES ('{}', '{}', 'test_doctor', (now() AT TIME ZONE 'UTC') - INTERVAL '1 hour', (now() AT TIME ZONE 'UTC') - INTERVAL '1 hour', (now() AT TIME ZONE 'UTC') - INTERVAL '1 minute') RETURNING id");
+        try {
+            self::assertSame(HealthResult::OK, $this->line($this->lines(), 'Задачи в работе')['status']);
+            // PostgreSQL rounds timestamp(0) up on a half second, while PHP time() truncates it.
+            $db->executeStatement("UPDATE messenger_messages SET delivered_at = date_trunc('second', now() AT TIME ZONE 'UTC') - INTERVAL '20 minutes' WHERE id = ?", [$id]);
+            $line = $this->line($this->lines(), 'Задачи в работе');
+            self::assertSame(HealthResult::WARN, $line['status']);
+            self::assertStringContainsString('20', $line['message']);
+            self::assertStringContainsString('test_doctor', $line['message']);
+            $db->executeStatement("UPDATE messenger_messages SET queue_name = 'failed' WHERE id = ?", [$id]);
+            self::assertSame(HealthResult::OK, $this->line($this->lines(), 'Задачи в работе')['status']);
+        } finally {
+            $db->executeStatement('DELETE FROM messenger_messages WHERE id = ?', [$id]);
+        }
+    }
+
+    #[Test]
+    public function theNewLinesAreInTheReport(): void
+    {
+        self::bootKernel();
+        $proxies = Request::getTrustedProxies();
+        $headers = Request::getTrustedHeaderSet();
+        Request::setTrustedProxies([], $headers);
+        try {
+            $lines = $this->lines();
+            foreach (['Маршруты', 'Задачи в работе', 'Доверенные прокси', 'Лимит размера загрузки', 'Миграции'] as $name) {
+                self::assertContains($name, \array_column($lines, 'name'));
+            }
+            self::assertSame(HealthResult::OFF, $this->line($lines, 'Доверенные прокси')['status']);
+        } finally {
+            Request::setTrustedProxies($proxies, $headers);
+        }
+    }
+
+    #[Test]
+    public function siteHealthShowsTheProxyAndUploadLines(): void
+    {
+        self::bootKernel();
+        $names = \array_column(self::getContainer()->get(HealthService::class)->report()['checks'], 'name');
+        self::assertContains('Доверенные прокси', $names);
+        self::assertContains('Лимит размера загрузки', $names);
     }
 
     #[Test]

@@ -2,9 +2,13 @@ English | [Русский](README.ru.md)
 
 # ITK CMS
 
+[![CI](https://github.com/it-koval/cms/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/it-koval/cms/actions/workflows/ci.yml) [![Packagist version](https://img.shields.io/packagist/v/itk/cms)](https://packagist.org/packages/itk/cms) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![PHP 8.3 or newer](https://img.shields.io/badge/php-%E2%89%A5%208.3-777bb4)](https://packagist.org/packages/itk/cms)
+
+Package: [packagist.org/packages/itk/cms](https://packagist.org/packages/itk/cms)
+
 ITK CMS is a Symfony bundle that adds a content management system and an editor admin panel to a PHP site. You describe the site structure in PHP and write Twig templates. Editors build pages from sections, preview drafts, and publish them in the admin panel. The bundle stores its content in PostgreSQL and ships the admin panel prebuilt, so a site does not need Node.
 
-The current version is 0.6.0. Until 1.0.0 a minor release may change the public API. [API.md](packages/cms/API.md) defines its boundary. [UPGRADE.md](UPGRADE.md) describes the compatibility policy and migration steps.
+The current version is 0.7.0. Until 1.0.0 a minor release may change the public API. [API.md](packages/cms/API.md) defines its boundary. [UPGRADE.md](UPGRADE.md) describes the compatibility policy and migration steps.
 
 ## Features
 
@@ -26,7 +30,7 @@ The current version is 0.6.0. Until 1.0.0 a minor release may change the public 
 
 - PHP 8.3 or newer with the `ctype`, `dom`, `gd`, `json`, `mbstring`, `pdo_pgsql`, and `sodium` extensions. `exif` and `intl` are optional. Use a current patch release: the site status screen warns when the PHP patch level has known security fixes missing.
 - Symfony 7.4 (7.4.23 or newer) or 8.1.11 and newer. Symfony 8 needs PHP 8.4 or newer. Symfony 8.0 is not supported: it reached its end of life.
-- PostgreSQL 16 or newer with the [pgvector](https://github.com/pgvector/pgvector) extension 0.8 or newer. A core migration runs `CREATE EXTENSION vector`, so the extension is required even if you do not use the knowledge base. The `pgvector/pgvector:pg17` Docker image has it.
+- PostgreSQL 16 or newer. The knowledge base also needs the [pgvector](https://github.com/pgvector/pgvector) extension 0.8 or newer; without the knowledge base the site does not use it. The `pgvector/pgvector:pg17` Docker image has it.
 - Composer.
 - Node only to build the admin panel from source or to generate critical CSS.
 
@@ -63,7 +67,7 @@ The package is `itk/cms` on Packagist. These steps add it to a new Symfony 7.4 p
 
 4. Replace `config/packages/security.yaml` with the file from the [Security](packages/cms/README.md#security-securityyaml) section of the bundle reference.
 
-5. Set the content language in `config/packages/itk_cms.yaml`. The default is `ru`:
+5. Set the content language in `config/packages/itk_cms.yaml`. The default is `en`; use `ru` for a Russian site:
 
    ```yaml
    itk_cms:
@@ -81,7 +85,16 @@ The package is `itk/cms` on Packagist. These steps add it to a new Symfony 7.4 p
    php bin/console assets:install
    ```
 
-7. Start the web server and the queue worker as shown in the [bundle quick start](packages/cms/README.md#quick-start). Then sign in at `/admin/login` and run `php bin/console itk:doctor`. `itk:install` creates the home page as a draft, so `/` returns 404 until you publish it.
+7. Start the web server and the queue worker as shown in the [bundle quick start](packages/cms/README.md#quick-start). Then sign in at `/admin/login` and run `php bin/console itk:doctor`.
+
+8. Show a first page. The core has no sections, so a published page is empty until the site defines one:
+
+   ```bash
+   php bin/console itk:make:section hero "Hero"
+   php bin/console cache:clear
+   ```
+
+   In the admin panel open **Pages** → **Home**, add the **Hero** section, type a headline and press **Publish**. `itk:install` creates the home page as a draft, so `/` returns 404 until you publish it. Open `/`: the headline is on the page.
 
 Next, describe the site in `config/itk/schema.php` (page templates, sections, collections, menus, settings, and forms) and add Twig templates.
 
@@ -104,6 +117,7 @@ Use Docker Compose to work on the bundle or the admin panel. The containers run 
 - [Contributing](CONTRIBUTING.md)
 - [Code of conduct](CODE_OF_CONDUCT.md)
 - [Security policy](SECURITY.md)
+- [Personal data](docs/PRIVACY.md)
 - [Deployment and rollback](docs/DEPLOY.md)
 - [Upgrading](UPGRADE.md)
 - [Changelog](CHANGELOG.md)

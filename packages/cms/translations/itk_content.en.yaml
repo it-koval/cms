@@ -221,6 +221,7 @@
 'content.redirect_to_required': 'Enter the new address'
 'content.redirect_code': 'The redirect type is 301 or 302'
 'content.redirect_same': 'The new address is the same as the old one'
+'content.redirect_to_invalid': 'The new address must be a page of the site (starts with a single /) or a full address starting with http:// or https://, without spaces'
 'content.history_already_restored': 'This has already been restored'
 'content.history_cannot_restore': 'This version cannot be restored'
 'content.history_trash_kinds': 'The trash holds pages and records'

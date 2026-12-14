@@ -7,9 +7,10 @@
 //          nav:[{ key, group, icon, order, items:[{ key, label, to, icon, order, badge?, sub? }] }] }   nav = the left rail, built by the server for this person (layouts/AppLayout.vue)
 // `schema` is ONE object that is filled in place by loadSchema(), so every importer sees the loaded data (the admin loads it before it mounts).
 import { http } from '@/api/http.js'
+import { startMain } from '@/utils/locales.js'
 
 const EMPTY = () => ({
-  mainLocale: 'ru', design: { headlineMarks: [] }, sections: [], sectionGroups: [], pageFields: [], templates: [], layout: { top: [], bottom: [] },
+  mainLocale: startMain(), design: { headlineMarks: [] }, sections: [], sectionGroups: [], pageFields: [], templates: [], layout: { top: [], bottom: [] },
   collections: [], menuAreas: [], settings: { groups: [] }, forms: [], permissionAreas: [], nav: [],
 })
 

@@ -58,6 +58,23 @@ REGEX;
         return $found;
     }
 
+    public static function hasBracketCommas(string $css): bool
+    {
+        $found = false;
+        RuleSelectors::map($css, static function (string $list) use (&$found): string {
+            $found = $found || RuleSelectors::hasBracketComma($list);
+
+            return $list;
+        });
+
+        return $found;
+    }
+
+    public static function withoutBracketCommas(string $css): string
+    {
+        return self::dropEmptyRules(RuleSelectors::map($css, static fn (string $list): string => RuleSelectors::hasBracketComma($list) ? '' : $list));
+    }
+
     /** @param \Closure(string): ?string $read */
     private static function prepareOne(string $css, string $href, \Closure $read): string
     {
@@ -67,10 +84,13 @@ REGEX;
             '~' . self::SKIP_LITERALS . '@import\s+(?:url\(\s*(?<url>' . self::URL_VALUE . ')\s*\)|(?<string>' . self::STRING . '))\s*(?<media>[^;]*);~i',
             static function (array $m) use ($dir, $href, $read): string {
                 [, $target] = self::urlValue('' !== $m['url'] ? $m['url'] : $m['string']);
-                if (self::isExternal($target)) {
+                if (\str_starts_with($target, '/') && !\str_starts_with($target, '//')) {
+                    $path = self::resolve('', $target);
+                } elseif (self::isExternal($target)) {
                     return $m[0];
+                } else {
+                    $path = self::resolve($dir, $target);
                 }
-                $path = self::resolve($dir, $target);
                 $imported = $path === $href ? null : $read($path);
                 if (null === $imported) {
                     return '';
@@ -83,7 +103,7 @@ REGEX;
             $css,
         ) ?? $css;
 
-        return self::dropEmptyRules(self::rebaseUrls($css, $dir));
+        return RuleSelectors::map(self::dropEmptyRules(self::rebaseUrls($css, $dir)), static fn (string $list): string => RuleSelectors::expandWhere($list));
     }
 
     public static function rebaseUrls(string $css, string $dir): string

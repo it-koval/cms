@@ -51,6 +51,8 @@
   "settings.roles": "Roles",
   "settings.view_only": "View only: your role cannot edit this settings section. Ask the site administrator.",
   "settings.view_only_card": "View only: your role cannot edit “{title}”. Ask the site administrator.",
+  "settings.analytics_off_lead": "Analytics is turned off in this site's configuration.",
+  "settings.analytics_off_text": "Counters, verification codes, IndexNow and Yandex Webmaster do not work here. The values you save are kept, but have no effect until a developer turns analytics on (itk_cms.analytics.enabled).",
   "settings.change_reverted": "Change reverted",
   "settings.changes_discarded": "Changes discarded",
   "settings.save_fix_fields": "Not saved: fix the fields marked in red",

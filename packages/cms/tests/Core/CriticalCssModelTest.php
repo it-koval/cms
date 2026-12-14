@@ -232,4 +232,65 @@ final class CriticalCssModelTest extends TestCase
         self::assertSame('too large', CriticalStyles::fromRuns($viewports, ['a{x:1}', \str_repeat('a', 11)], 10));
         self::assertSame('bad output', CriticalStyles::fromRuns($viewports, ['a{x:1}'], 75_000));
     }
+
+    #[Test]
+    public function aRunWithoutStyleRulesIsARefusal(): void
+    {
+        $viewports = [new Viewport(390, 844), new Viewport(1280, 900)];
+        $reason = 'no style rules: only @charset/@font-face were kept; check keep_selectors/remove_selectors';
+        foreach ([
+            '@charset "UTF-8";@font-face{font-family:A}',
+            '@charset "UTF-8";@font-face{font-family:A}:root{--a:1}',
+            '@keyframes k{from{a:1}}',
+            '@media (min-width:1px){}',
+            '@media print{:root{--a:1}}',
+        ] as $css) {
+            self::assertSame($reason, CriticalStyles::fromRuns($viewports, [$css, $css], 75_000));
+        }
+        foreach (['body{margin:0}', '@media (min-width:1px){.a{x:1}}'] as $css) {
+            self::assertInstanceOf(CriticalStyles::class, CriticalStyles::fromRuns($viewports, [$css, $css], 75_000));
+        }
+        self::assertSame($reason, CriticalStyles::fromRuns($viewports, ['a{x:1}', '@charset "UTF-8";'], 75_000));
+    }
+
+    #[Test]
+    public function keyframesAreAppendedAfterTheRulesCheck(): void
+    {
+        $viewports = [new Viewport(390, 844), new Viewport(1280, 900)];
+        $source = '@keyframes spin{from{x:1}to{x:2}}';
+        $result = CriticalStyles::fromRuns($viewports, ['.a{animation:spin 1s}', '.a{animation:spin 1s}'], 75_000, $source);
+
+        self::assertInstanceOf(CriticalStyles::class, $result);
+        self::assertSame([['media' => null, 'css' => '.a{animation:spin 1s}@keyframes spin{from{x:1}to{x:2}}']], $result->toStored());
+        self::assertSame(
+            'no style rules: only @charset/@font-face were kept; check keep_selectors/remove_selectors',
+            CriticalStyles::fromRuns($viewports, ['@charset "UTF-8";', '@charset "UTF-8";'], 75_000, $source),
+        );
+    }
+
+    #[Test]
+    public function everyMediaBlockGetsItsOwnKeyframes(): void
+    {
+        $viewports = [new Viewport(390, 844), new Viewport(1280, 900)];
+        $result = CriticalStyles::fromRuns(
+            $viewports,
+            ['a{animation:one 1s}b{x:1}', 'b{x:1}a{animation:one 1s}c{animation:two 1s}'],
+            75_000,
+            '@keyframes one{from{x:1}}@keyframes two{from{x:2}}',
+        );
+
+        self::assertInstanceOf(CriticalStyles::class, $result);
+        self::assertSame([
+            ['media' => '(max-width:1279.98px)', 'css' => 'a{animation:one 1s}b{x:1}@keyframes one{from{x:1}}'],
+            ['media' => '(min-width:1280px)', 'css' => 'b{x:1}a{animation:one 1s}c{animation:two 1s}@keyframes one{from{x:1}}@keyframes two{from{x:2}}'],
+        ], $result->toStored());
+    }
+
+    #[Test]
+    public function keyframesCountTowardTheLimit(): void
+    {
+        $viewports = [new Viewport(390, 844), new Viewport(1280, 900)];
+
+        self::assertSame('too large', CriticalStyles::fromRuns($viewports, ['.a{animation:s 1s}', '.a{animation:s 1s}'], 20, '@keyframes s{from{x:1}}'));
+    }
 }

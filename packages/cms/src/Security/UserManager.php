@@ -28,6 +28,7 @@ final class UserManager
         private readonly RoleRepository $roles,
         private readonly UserPasswordHasherInterface $hasher,
         private readonly PasswordResetRepository $links,
+        private readonly SecurityAuditLogger $audit,
     ) {
     }
 
@@ -91,5 +92,6 @@ final class UserManager
             $this->em->flush();
             $this->links->burnAllOf($user->id, new \DateTimeImmutable());
         });
+        $this->audit->record(SecurityAuditLogger::PASSWORD_SET, $user);
     }
 }

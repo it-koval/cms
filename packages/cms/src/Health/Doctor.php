@@ -5,10 +5,6 @@ declare(strict_types=1);
 namespace Itk\Cms\Health;
 
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\Exception\TableNotFoundException;
-use Doctrine\Migrations\DependencyFactory;
-use Doctrine\Migrations\Metadata\AvailableMigration;
-use Doctrine\Migrations\Metadata\Storage\TableMetadataStorageConfiguration;
 use Itk\Cms\Admin\AdminPath;
 use Itk\Cms\Analytics\AnalyticsAsset;
 use Itk\Cms\Content\SettingsService;
@@ -28,11 +24,13 @@ use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\DependencyInjection\Attribute\AutowireLocator;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\Routing\RouteCollection;
+use Symfony\Component\Routing\RouterInterface;
 
 /**
  * The checks of itk:doctor, one pass over what a deploy can get wrong. A line is { group, name, status: ok|off|warn|fail, message }.
  *   Окружение          PHP extensions, WebP and AVIF, APP_SECRET, the folder of uploads, the database
- *   Сайт               the address for links in letters, migrations, the published home page, the firewalls of the admin and of /mcp, the queue and its worker, the built admin
+ *   Сайт               the address for links in letters, migrations, the published home page, the routes of the bundle, the firewalls of the admin and of /mcp, the queue and its worker, tasks in progress, the built admin
  *   Состояние сайта    what HealthService::report() says (the screen «Состояние сайта» of the admin)
  *   Схема              SchemaLint (the schema of the site and the Twig templates it asks for)
  * A check that needs the schema (the settings, the report) is asked through a locator and fails on its own line: a schema with mistakes does not stop the other checks.
@@ -45,6 +43,11 @@ final class Doctor
     private const OPTIONAL = ['exif' => 'ops.doctor_optional_exif'];
     /** a message in the queue for longer than this many seconds means that nobody takes it */
     private const STALE = 300;
+    private const IN_FLIGHT = 600;
+    private const ROUTES = [
+        'site.php' => ['itk_page', 'itk_request_submit', 'itk_healthz', 'itk_mcp'],
+        'admin.php' => ['itk_admin_app', 'itk_admin_login'],
+    ];
 
     /** @param ContainerInterface $services the services that need the schema: HealthService, PublicUrl */
     public function __construct(
@@ -57,9 +60,9 @@ final class Doctor
         private readonly Connection $db,
         private readonly Security $security,
         private readonly AdminPath $admin,
+        private readonly RouterInterface $router,
         private readonly SchemaLint $lint,
-        #[Autowire(service: 'doctrine.migrations.dependency_factory')]
-        private readonly DependencyFactory $migrations,
+        private readonly MigrationsHealthCheck $migrationsCheck,
         #[AutowireLocator([HealthService::class, PublicUrl::class, SettingsService::class, Schema::class, MenuAreaRepository::class])]
         private readonly ContainerInterface $services,
         #[Autowire('%kernel.project_dir%')]
@@ -95,7 +98,8 @@ final class Doctor
             $add($site, I18n::t('ops.doctor_name_public_url'), $this->publicUrl());
             $done[I18n::t('ops.doctor_name_public_url')] = true;
         }
-        $add($site, I18n::t('ops.doctor_name_migrations'), $this->migrations());
+        $add($site, I18n::t('ops.doctor_name_migrations'), $this->migrationsCheck->check());
+        $done[I18n::t('ops.doctor_name_migrations')] = true;
         if (!$this->multilingual()) {
             $add($site, I18n::t('ops.doctor_name_home'), $this->home());
         }
@@ -103,9 +107,11 @@ final class Doctor
             $done[$name] = true;
             $add($site, $name, $result);
         }
+        $add($site, I18n::t('ops.doctor_name_routes'), $this->routes());
         $add($site, I18n::t('ops.doctor_name_firewall_admin'), $this->firewall($this->admin->base() . '/login', null));
         $add($site, I18n::t('ops.doctor_name_firewall_mcp'), $this->firewall(McpGate::PATH, ApiTokenAuthenticator::class));
         $add($site, I18n::t('ops.doctor_name_queue'), $this->queue());
+        $add($site, I18n::t('ops.doctor_name_queue_in_flight'), $this->inFlight());
         $add($site, I18n::t('ops.doctor_name_admin_build'), $this->adminBuild());
         $add($site, I18n::t('ops.doctor_name_analytics_loader'), self::checkAnalyticsLoader($this->analyticsAsset, $this->projectDir . '/public/' . AnalyticsAsset::PATH));
 
@@ -262,27 +268,6 @@ final class Doctor
             : HealthResult::ok($base);
     }
 
-    /** Which migrations of the site and of the bundle the database has not run. The table of the versions is read by a plain query: a schema filter of the site that hides it from the schema tool must not make every migration «new». */
-    private function migrations(): HealthResult
-    {
-        try {
-            $storage = $this->migrations->getConfiguration()->getMetadataStorageConfiguration();
-            $table = $storage instanceof TableMetadataStorageConfiguration ? $storage->getTableName() : 'doctrine_migration_versions';
-            $column = $storage instanceof TableMetadataStorageConfiguration ? $storage->getVersionColumnName() : 'version';
-            try {
-                $executed = $this->db->fetchFirstColumn(\sprintf('SELECT %s FROM %s', $this->db->quoteSingleIdentifier($column), $this->db->quoteSingleIdentifier($table)));
-            } catch (TableNotFoundException) {
-                $executed = []; // not a migration has run
-            }
-            $available = \array_map(static fn (AvailableMigration $m): string => (string) $m->getVersion(), $this->migrations->getMigrationRepository()->getMigrations()->getItems());
-            $new = \count(\array_diff($available, \array_map('strval', $executed)));
-        } catch (\Throwable $e) {
-            return HealthResult::fail(I18n::t('ops.doctor_migrations_unknown', ['error' => MessengerMonitor::scrub($e->getMessage())]));
-        }
-
-        return 0 === $new ? HealthResult::ok(I18n::t('ops.doctor_migrations_ok')) : HealthResult::fail(I18n::t('ops.doctor_migrations_pending', ['count' => $new]));
-    }
-
     private function home(): HealthResult
     {
         try {
@@ -294,6 +279,33 @@ final class Doctor
         return null === $live
             ? HealthResult::fail(I18n::t('ops.doctor_home_unpublished'))
             : HealthResult::ok(I18n::t('ops.doctor_home_ok'));
+    }
+
+    public static function checkRoutes(RouteCollection $routes): HealthResult
+    {
+        $missing = [];
+        $files = [];
+        foreach (self::ROUTES as $file => $names) {
+            foreach ($names as $name) {
+                if (null === $routes->get($name)) {
+                    $missing[] = $name;
+                    $files[$file] = true;
+                }
+            }
+        }
+
+        return [] === $missing
+            ? HealthResult::ok(I18n::t('ops.doctor_routes_ok'))
+            : HealthResult::fail(I18n::t('ops.doctor_routes_missing', ['list' => \implode(', ', $missing), 'files' => \implode(', ', \array_keys($files))]));
+    }
+
+    private function routes(): HealthResult
+    {
+        try {
+            return self::checkRoutes($this->router->getRouteCollection());
+        } catch (\Throwable $e) {
+            return HealthResult::warn(I18n::t('ops.doctor_check_unavailable', ['error' => MessengerMonitor::scrub($e->getMessage())]));
+        }
     }
 
     /**
@@ -337,6 +349,34 @@ final class Doctor
         }
 
         return HealthResult::ok(\implode(', ', \array_map(static fn (array $q): string => I18n::t('ops.doctor_queue_counter', ['name' => $q['name'], 'count' => (int) $q['waiting']]), $queues)));
+    }
+
+    /** Jobs a worker took and has not finished for IN_FLIGHT seconds: the worker died or hangs (they return after the redeliver_timeout of the transport). */
+    private function inFlight(): HealthResult
+    {
+        try {
+            if (!$this->db->createSchemaManager()->tablesExist(['messenger_messages'])) {
+                return HealthResult::ok(I18n::t('ops.doctor_queue_in_flight_ok'));
+            }
+            $rows = $this->db->fetchAllAssociative("SELECT queue_name, COUNT(*) AS n, MIN(delivered_at) AS oldest FROM messenger_messages WHERE delivered_at IS NOT NULL AND delivered_at < (now() AT TIME ZONE 'UTC') - (? * INTERVAL '1 second') AND queue_name <> 'failed' GROUP BY queue_name", [self::IN_FLIGHT]);
+        } catch (\Throwable) {
+            return HealthResult::ok(I18n::t('ops.doctor_queue_in_flight_ok')); // The queue line already reports an unreadable table.
+        }
+        $count = 0;
+        $oldest = null;
+        $queue = '';
+        foreach ($rows as $r) {
+            $count += (int) $r['n'];
+            $taken = new \DateTimeImmutable((string) $r['oldest'], new \DateTimeZone('UTC'));
+            if (null === $oldest || $taken < $oldest) {
+                $oldest = $taken;
+                $queue = (string) $r['queue_name'];
+            }
+        }
+
+        return null === $oldest
+            ? HealthResult::ok(I18n::t('ops.doctor_queue_in_flight_ok'))
+            : HealthResult::warn(I18n::t('ops.doctor_queue_in_flight_stuck', ['count' => $count, 'minutes' => (int) \floor((\time() - $oldest->getTimestamp()) / 60), 'queue' => $queue]));
     }
 
     /**

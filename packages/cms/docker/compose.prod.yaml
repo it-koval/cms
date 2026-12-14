@@ -21,6 +21,7 @@ x-app: &app
   <<: *runtime
   security_opt: ["no-new-privileges:true", "seccomp=./docker/chrome-seccomp.json"]
   image: ${COMPOSE_PROJECT_NAME:?set COMPOSE_PROJECT_NAME}-app:${DEPLOY_IMAGE_TAG:?set DEPLOY_IMAGE_TAG}
+  # The kit's nginx listens on 127.0.0.1 behind your HTTPS proxy: PHP trusts it, so visitors keep their own address. Set SYMFONY_TRUSTED_PROXIES= (empty) if nginx faces the internet directly.
   environment:
     APP_ENV: prod
     APP_DEBUG: "0"
@@ -30,6 +31,7 @@ x-app: &app
     DEFAULT_URI:
     MAILER_DSN:
     SYMFONY_DECRYPTION_SECRET:
+    SYMFONY_TRUSTED_PROXIES: ${SYMFONY_TRUSTED_PROXIES-private_ranges}
   volumes:
     - uploads:/app/public/uploads
   depends_on:
@@ -72,6 +74,26 @@ services:
       interval: 5s
       timeout: 3s
       retries: 12
+
+  # Daily housekeeping. Without it the history, the notifications and the page cache grow without a limit.
+  # Old site requests are not deleted by default: the retention period is yours to choose. To delete them here as well,
+  # uncomment the itk:requests:prune line below and set --days (see docs/PRIVACY.md).
+  scheduler:
+    <<: *app
+    command:
+      - sh
+      - -c
+      - |
+        while true; do
+          for job in itk:history:prune itk:notifications:prune cache:pool:prune; do
+            php bin/console "$$job" --no-interaction || echo "scheduler: $$job failed" >&2
+          done
+          # php bin/console itk:requests:prune --days=365 --no-interaction || echo "scheduler: itk:requests:prune failed" >&2
+          sleep 86400
+        done
+    init: true
+    healthcheck:
+      disable: true
 
   database:
     <<: *runtime

@@ -56,8 +56,9 @@ final class MediaController extends AbstractApiController
         }
 
         $folderId = $request->request->get('folderId');
+        $length = (int) $request->headers->get('Content-Length', '0');
 
-        return $this->json($this->media->present($this->media->upload($file, \is_string($folderId) ? $folderId : null)), 201);
+        return $this->json($this->media->present($this->media->upload($file, \is_string($folderId) ? $folderId : null, $length)), 201);
     }
 
     #[Route('/move', name: 'move', methods: ['POST'])]

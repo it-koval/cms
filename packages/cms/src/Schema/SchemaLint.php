@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Itk\Cms\Schema;
 
+use Itk\Cms\Controller\Site\RequestSubmitController;
 use Itk\Cms\Field\AbstractField;
 use Itk\Cms\Field\FieldInterface;
 use Itk\Cms\I18n\I18n;
@@ -40,6 +41,9 @@ final class SchemaLint
                 $errors[] = I18n::t('model.lint_section_template', ['key' => $key, 'path' => $section->templatePath()]);
             }
         }
+        if ([] === $schema->sections()) {
+            $warnings[] = I18n::t('model.lint_no_sections');
+        }
         foreach ($schema->templates() as $key => $template) {
             $warnings = [...$warnings, ...$this->nestedAccessWarnings(I18n::t('model.problem_at_template', ['key' => $key]), $template->fieldList())];
             if (!$loader->exists('pages/' . $key . '.html.twig') && !$loader->exists('@ItkCms/pages/' . $key . '.html.twig')) {
@@ -58,6 +62,9 @@ final class SchemaLint
 
         foreach ($schema->forms() as $key => $form) {
             foreach ($form->fieldList() as $field) {
+                if (\in_array($field->key(), [RequestSubmitController::HONEYPOT, RequestSubmitController::KEY_FIELD], true)) {
+                    $warnings[] = I18n::t('model.lint_request_reserved_field', ['form' => $key, 'field' => $field->key()]);
+                }
                 if ('toggle' !== $field->type() && null === $field->maxLength()) {
                     $warnings[] = I18n::t('model.lint_request_field_limit', ['form' => $key, 'field' => $field->key(), 'count' => \Itk\Cms\Request\RequestService::MAX_LENGTH]);
                 }

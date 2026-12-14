@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 // SPEC 2.2: both mount points of the admin call installPrimeVue before they mount.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -6,7 +7,7 @@ const state = { enrol: false }
 
 vi.mock('vue', () => ({
   createApp: vi.fn((root) => {
-    const app = { root, use: vi.fn(() => app), mount: vi.fn((target) => calls.push(`mount ${root.name} ${target}`)) }
+    const app = { root, config: {}, use: vi.fn(() => app), mount: vi.fn((target) => calls.push(`mount ${root.name} ${target}`)) }
     return app
   }),
 }))
@@ -14,6 +15,7 @@ vi.mock('./install.js', () => ({ installPrimeVue: vi.fn(async (app) => { calls.p
 vi.mock('../App.vue', () => ({ default: { name: 'App' } }))
 vi.mock('../views/TwoFactorEnrol.vue', () => ({ default: { name: 'TwoFactorEnrol' } }))
 vi.mock('../router/index.js', () => ({ router: { name: 'router' } }))
+vi.mock('../utils/loadFailure.js', () => ({ reportFailure: vi.fn() }))
 vi.mock('../stores/app.js', () => ({ initApp: vi.fn(async () => {}) }))
 vi.mock('../plugins/registry.js', () => ({ installPlugins: vi.fn() }))
 vi.mock('../plugins/scripts.js', () => ({ loadPluginScripts: vi.fn(async () => {}) }))

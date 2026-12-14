@@ -103,11 +103,31 @@ jobs:
       - run: make test-admin
 
       - name: The built admin matches the sources
+        # Pushes to main, tags, scheduled runs and pull requests from a branch of this repository (release/*): strict.
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         run: make admin-build-check
+
+      - name: "The admin builds (pull request from a fork: the maintainer rebuilds the committed build)"
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
+        run: make admin-build
+
+      - name: The first screen of the admin stays within the size budget
+        run: make admin-size
 
       - name: Stop the admin test stack
         if: always()
         run: make down
+
+  node:
+    name: Node tests (Docker kit, critical CSS, analytics loader)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run every packages/cms/tests/{docker,node,Frontend}/*.test.mjs
+        run: make test-node
 
   docker:
     name: Docker kit and clean Symfony install
@@ -136,7 +156,7 @@ jobs:
         run: make down
 
   split:
-    needs: [php, admin, docker]
+    needs: [php, admin, docker, node]
     if: >-
       ${{ success() && github.repository == 'it-koval/cms' &&
           (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&

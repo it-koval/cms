@@ -21,12 +21,12 @@ final readonly class CriticalStyles
 
     /**
      * From the CSS of each run, in viewport order. Returns the reason instead of an object when the result must not be stored:
-     * an empty run (crittr found nothing: a broken page or a selector bug, never a reason to inline nothing) or a run, or the union of them, above $maxBytes.
+     * a run is empty, has no style rules, or a run or resulting block exceeds $maxBytes (including appended keyframes).
      *
      * @param list<Viewport> $viewports sorted
      * @param list<string> $cssPerViewport same length and order
      */
-    public static function fromRuns(array $viewports, array $cssPerViewport, int $maxBytes): self|string
+    public static function fromRuns(array $viewports, array $cssPerViewport, int $maxBytes, string $sourceCss = ''): self|string
     {
         if (\count($viewports) !== \count($cssPerViewport) || [] === $viewports) {
             return 'bad output';
@@ -38,11 +38,39 @@ final readonly class CriticalStyles
             if (\strlen($css) > $maxBytes) {
                 return 'too large';
             }
+            if (!RuleSelectors::hasStyleRules($css)) {
+                return 'no style rules: only @charset/@font-face were kept; check keep_selectors/remove_selectors';
+            }
         }
         $union = 1 === \count(\array_unique($cssPerViewport)) ? $cssPerViewport[0] : CssUnion::of($cssPerViewport);
         if (null !== $union) {
-            return \strlen($union) > $maxBytes ? 'too large' : new self([['media' => null, 'css' => $union]]);
+            if (\strlen($union) > $maxBytes) {
+                return 'too large';
+            }
+            $blocks = [['media' => null, 'css' => $union]];
+        } else {
+            $blocks = self::mediaBlocks($viewports, $cssPerViewport);
         }
+        if ('' !== $sourceCss) {
+            foreach ($blocks as $i => $block) {
+                $blocks[$i]['css'] .= Keyframes::for($block['css'], $sourceCss);
+                if (\strlen($blocks[$i]['css']) > $maxBytes) {
+                    return 'too large';
+                }
+            }
+        }
+
+        return new self($blocks);
+    }
+
+    /**
+     * @param non-empty-list<Viewport> $viewports
+     * @param non-empty-list<string> $cssPerViewport
+     *
+     * @return non-empty-list<array{media: string|null, css: string}>
+     */
+    private static function mediaBlocks(array $viewports, array $cssPerViewport): array
+    {
         $ranges = Viewport::mediaRanges($viewports);
         $runs = [];
         foreach ($cssPerViewport as $i => $css) {
@@ -62,7 +90,7 @@ final readonly class CriticalStyles
             $blocks[] = ['media' => self::range($ranges, $run['from'], $run['to']), 'css' => $run['css']];
         }
 
-        return new self($blocks);
+        return $blocks;
     }
 
     /**

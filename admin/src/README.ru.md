@@ -27,7 +27,7 @@ window.ITK_ADMIN = {
   adminBase, apiBase, csrf, user, site: { name, domain }, mainLocale,
   siteTexts: { item, section }, locale, locales: [{ code, name }],
   previewBase, loginUrl, logoutUrl, assetsBase,
-  images: { uploadUrl, variantDir, widths }, theme,
+  images: { uploadUrl, variantDir, widths }, theme, upload: { maxBytes },
 }
 ```
 
@@ -35,6 +35,8 @@ window.ITK_ADMIN = {
 - `mainLocale` это язык содержимого сайта, а не интерфейса.
 - `siteTexts` содержит названия нового элемента и новой секции по умолчанию, на языке содержимого.
 - `theme` содержит цвета и скругления. См. [Оформление](#оформление).
+- `upload.maxBytes` это действующий лимит файла в байтах: меньшее из `itk_cms.max_upload_mb`, `upload_max_filesize` и `post_max_size` PHP. Его читает `uploadLimit()` из `utils/media.js`, `0` значит «неизвестен». Медиатека показывает его в зоне загрузки и отклоняет больший файл до отправки.
+- Экран, который не загрузился (например, после обновления, пока страница была открыта), и сбой старта показывают сообщение с кнопкой обновления (`utils/loadFailure.js`, `bootFailure.js`). Страница сама не перезагружается.
 
 ## Где что лежит
 

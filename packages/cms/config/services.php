@@ -14,6 +14,7 @@ use Itk\Cms\IndexNow\IndexNowSite;
 use Itk\Cms\IndexNow\PingIndexNowHandler;
 use Itk\Cms\KnowledgeBase\Embedding\Embedder;
 use Itk\Cms\KnowledgeBase\Embedding\OpenAiEmbedder;
+use Itk\Cms\KnowledgeBase\KnowledgeBaseSchemaListener;
 use Itk\Cms\KnowledgeBase\KnowledgeSearch;
 use Itk\Cms\Logging\SecretScrubProcessor;
 use Itk\Cms\Media\MediaLibrary;
@@ -57,6 +58,7 @@ return static function (ContainerConfigurator $container): void {
             '../src/Request/SingleAttemptHttpClient.php',
             '../src/Request/SingleAttemptTelegramTransport.php',
             '../src/Media/GenerateImageVariants.php',
+            '../src/Media/VariantBusyException.php',
             '../src/Notification/Notification.php',
             '../src/Health/HealthResult.php',
             '../src/Mail/{MailConfig,MailRoute,MailDeliveryException,MailDeliveryUnknownException,RequestMailTransportGuard,SendMail}.php',
@@ -79,6 +81,7 @@ return static function (ContainerConfigurator $container): void {
 
     // the one class of the knowledge base that site code calls (a site search, a chatbot); public so that a site can also take it from a service locator
     $services->get(KnowledgeSearch::class)->public();
+    $services->get(KnowledgeBaseSchemaListener::class)->tag('doctrine.event_listener', ['event' => 'postGenerateSchema']);
 
     // the one class of the page cache that site code calls (clear() after its own import); public so that a site can also take it from a service locator
     $services->get(PageCache::class)->public();

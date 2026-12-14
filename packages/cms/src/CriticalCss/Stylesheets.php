@@ -20,8 +20,8 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  */
 final class Stylesheets
 {
-    /** Bump when SourceCss, node/critical-css.mjs or the way CriticalStyles builds the stored blocks changes what comes out of the same input: every page becomes stale once. */
-    public const GENERATOR_VERSION = 3;
+    /** Bump when SourceCss, RuleSelectors, Keyframes, node/critical-css.mjs or CriticalStyles change what comes out of the same input: every page becomes stale once. */
+    public const GENERATOR_VERSION = 4;
 
     /**
      * @param list<string> $hrefs public paths, validated by the config node (start with /, no query, no ..)

@@ -12,6 +12,7 @@ use Itk\Cms\Entity\UserTwoFactor;
 use Itk\Cms\I18n\I18n;
 use Itk\Cms\Repository\RoleRepository;
 use Itk\Cms\Repository\UserTwoFactorRepository;
+use Itk\Cms\Security\SecurityAuditLogger;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\Session\SessionInterface;
@@ -49,6 +50,7 @@ final class TwoFactorService
         private readonly RoleRepository $roles,
         private readonly SecretBox $box,
         private readonly UserPasswordHasherInterface $hasher,
+        private readonly SecurityAuditLogger $audit,
         private readonly ?ClockInterface $clock = null,
         #[Autowire(service: 'limiter.itk_two_factor')]
         private readonly ?RateLimiterFactoryInterface $attempts = null,
@@ -120,31 +122,53 @@ final class TwoFactorService
     /** @return list<string> */
     public function enable(User $user, #[\SensitiveParameter] string $code): array
     {
-        return $this->withLock($user, fn (): array => $this->doEnable($user, $code));
+        $codes = $this->withLock($user, fn (): array => $this->doEnable($user, $code));
+        $this->audit->record(SecurityAuditLogger::TWO_FACTOR_ENABLED, $user);
+
+        return $codes;
     }
 
     public function disable(User $user, #[\SensitiveParameter] string $password): void
     {
         $this->withLock($user, fn () => $this->doDisable($user, $password));
+        $this->audit->record(SecurityAuditLogger::TWO_FACTOR_DISABLED, $user);
     }
 
     /** @return list<string> */
     public function regenerateRecoveryCodes(User $user, #[\SensitiveParameter] string $password): array
     {
-        return $this->withLock($user, fn (): array => $this->doRegenerateRecoveryCodes($user, $password));
+        $codes = $this->withLock($user, fn (): array => $this->doRegenerateRecoveryCodes($user, $password));
+        $this->audit->record(SecurityAuditLogger::RECOVERY_CODES_REGENERATED, $user);
+
+        return $codes;
     }
 
     public function reset(User $user): bool
     {
         $reset = $this->withLock($user, fn (): bool => $this->doReset($user), false);
         $this->attempts?->create($user->id)->reset();
+        if ($reset) {
+            $this->audit->record(SecurityAuditLogger::TWO_FACTOR_RESET, $user);
+        }
 
         return $reset;
     }
 
     public function verify(User $user, #[\SensitiveParameter] string $input): bool
     {
-        return $this->withLock($user, fn (): bool => $this->doVerify($user, $input));
+        try {
+            $ok = $this->withLock($user, fn (): bool => $this->doVerify($user, $input));
+        } catch (ContentException $e) {
+            if (429 === $e->status()) {
+                $this->audit->record(SecurityAuditLogger::TWO_FACTOR_LOCKED, $user);
+            }
+            throw $e;
+        }
+        if (false === $ok && $this->isEnabled($user)) {
+            $this->audit->record(SecurityAuditLogger::TWO_FACTOR_FAILED, $user);
+        }
+
+        return $ok;
     }
 
     /* ---------- setup ---------- */

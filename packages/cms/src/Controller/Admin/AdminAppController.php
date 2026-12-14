@@ -13,6 +13,7 @@ use Itk\Cms\Extension\Registry;
 use Itk\Cms\I18n\AdminLocale;
 use Itk\Cms\I18n\I18n;
 use Itk\Cms\Media\ImageVariants;
+use Itk\Cms\Media\MediaService;
 use Itk\Cms\Security\Access;
 use Itk\Cms\Security\AdminCsrf;
 use Itk\Cms\Security\CurrentUser;
@@ -34,10 +35,12 @@ use Twig\Environment;
 /**
  * /admin (the SPA shell), /admin/login (form_login of the site's firewall) and /admin/logout; «/admin» is itk_cms.admin_path (AdminPath), the addresses given to the client follow it.
  * The shell loads the built admin from /bundles/itkcms/admin/ (names from the Vite manifest) and hands it window.ITK_ADMIN:
- *   { adminBase, apiBase, csrf, user, site: { name, domain }, mainLocale, siteTexts: { item, section }, locale, locales: [{ code, name }], previewBase, loginUrl, logoutUrl, assetsBase, images: { uploadUrl, variantDir, widths }, theme: { brand, accent, radius, logo, custom, vars, name } }
+ *   { adminBase, apiBase, csrf, user, site: { name, domain }, mainLocale, siteTexts: { item, section }, locale, locales: [{ code, name }], previewBase, loginUrl, logoutUrl, assetsBase, images: { uploadUrl, variantDir, widths }, theme: { brand, accent, radius, logo, custom, vars, name }, upload: { maxBytes }, analytics: { enabled } }
  * `locale` is the language of the interface of this person (AdminLocale), `locales` what he may choose from, each named in itself; `mainLocale` is the language of the content.
  * `theme` is the look of the admin (Admin\Theme\AdminTheme): its CSS variables are also inlined in a <style> after the bundle's styles, so the first paint already has the colours.
  * `images` is the scheme of the resized WebP copies (see Media\ImageVariants): the admin shows pictures through them (admin/src/utils/media.js).
+ * `upload.maxBytes` is the effective file limit: the smallest of itk_cms.max_upload_mb, upload_max_filesize and post_max_size.
+ * `analytics.enabled` is itk_cms.analytics.enabled: false makes the admin say in «Аналитика и вебмастера» that the counters do not work on this site.
  * Plugins: the shell defines window.ITK = { plugins: [], registerPlugin(p) } BEFORE the bundle (the admin reads `plugins` when it starts and replaces
  * registerPlugin); styles of extensions (Itk\Cms\Extension\Registry::adminAssets) come after the bundle's, their scripts wait in an inert <template> until the admin has its
  * language and its app code and starts them itself (admin/src/start.js): a plugin reads ITK.vue on its first line, and the admin loads asynchronously.
@@ -69,9 +72,13 @@ final class AdminAppController
         private readonly string $mainLocale,
         #[Autowire(param: 'itk_cms.upload_url')]
         private readonly string $uploadUrl,
+        #[Autowire(param: 'itk_cms.max_upload_mb')]
+        private readonly int $maxUploadMb,
         private readonly ?CsrfTokenManagerInterface $tokens = null,
         private readonly ?LogoutUrlGenerator $logoutUrls = null,
         private readonly ?BundleAssets $bundleAssets = null,
+        #[Autowire(param: 'itk_cms.analytics.enabled')]
+        private readonly bool $analyticsEnabled = true,
     ) {
     }
 
@@ -102,6 +109,8 @@ final class AdminAppController
             'assetsBase' => $this->bundleAssets?->url('admin/') ?? self::ASSETS_URL,
             'images' => ['uploadUrl' => \rtrim($this->uploadUrl, '/'), 'variantDir' => ImageVariants::DIR, 'widths' => $this->images->widths()],
             'theme' => $look['theme'],
+            'upload' => ['maxBytes' => MediaService::uploadLimit($this->maxUploadMb)],
+            'analytics' => ['enabled' => $this->analyticsEnabled],
         ];
 
         $html = $this->twig->render('@ItkCms/admin/index.html.twig', [

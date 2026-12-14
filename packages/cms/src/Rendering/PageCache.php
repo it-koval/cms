@@ -8,9 +8,11 @@ use Itk\Cms\Content\SiteAddress;
 use Itk\Cms\Content\SitemapBuilder;
 use Itk\Cms\Entity\PageTranslation;
 use Itk\Cms\Security\CspNonce;
+use Itk\Cms\Support\TrackingQuery;
 use Itk\Cms\Support\Url;
 use Psr\Cache\CacheItemPoolInterface;
 use Psr\Clock\ClockInterface;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\Cache\PruneableInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\Request;
@@ -22,9 +24,10 @@ use Symfony\Component\HttpFoundation\Response;
  * What the fingerprint cannot see (a site's own tables, the time inside a day, the cookies and headers of the request) is limited by the ttl of the option and by itk_cache() of the templates; a site that changes such data clears the pool itself: clear().
  * The pool is `itk_cms.page_cache` (framework.cache.pools), apart from the other caches of the site.
  * Only an answer 200 of a visitor without a session is kept, and only when it carries no cookie and the template has not forbidden it; other headers of the response are not kept.
- * The number of entries must not depend on what a stranger can invent, or he fills the disk of the pool: so a request never touches the cache when it has a query string (the fingerprint still includes it, for the tag),
+ * The number of entries must not depend on what a stranger can invent, or he fills the disk of the pool: so a request never touches the cache when it has a query string with anything but advertising tags (TrackingQuery),
  * a host or a port nobody vouched for (see vouches()), another spelling of the address than the one the page was saved with (see canonical()), or a Forwarded / X-Forwarded-Prefix header (it moves the base of every link of the page).
  * The pool is pruned of expired entries at most once in PRUNE_EVERY seconds, from put(): the keys change with every edit, so old entries are never asked for again, and a filesystem pool does not delete an expired file by itself.
+ * A pool that throws is a miss: get() answers null, put() answers false, and the failure goes to the log as a warning with the operation and the class of the exception.
  */
 final class PageCache
 {
@@ -44,29 +47,36 @@ final class PageCache
         private readonly int $ttl,
         private readonly ClockInterface $clock,
         private readonly SitemapBuilder $sitemap,
+        private readonly ?LoggerInterface $logger = null,
     ) {
     }
 
     /**
-     * True when the request neither reads nor writes the cache: the option is off, debug, Authorization, a visitor with a session, a CSP nonce, a method other than GET and HEAD, a query string, an untrusted host or port, a non-canonical address, or a Forwarded or X-Forwarded-Prefix header.
+     * True when the request neither reads nor writes the cache: the option is off, debug, Authorization, a visitor with a session, a CSP nonce, a method other than GET and HEAD, a query string with anything but advertising tags (TrackingQuery), an untrusted host or port, a non-canonical address, or a Forwarded or X-Forwarded-Prefix header.
      *
      * @internal
      */
     public function bypasses(Request $request, PageTranslation $page): bool
     {
         return !$this->enabled || $this->debug || !$request->isMethodCacheable() || $request->headers->has('Authorization') || $request->hasPreviousSession()
-            || null !== CspNonce::fromRequest($request) || null !== $request->getQueryString()
+            || null !== CspNonce::fromRequest($request) || '' !== TrackingQuery::rest($request->getQueryString())
             || $request->headers->has('X-Forwarded-Prefix') || $request->headers->has('Forwarded') || $request->getPathInfo() !== self::canonical($page) || !$this->vouches($request);
     }
 
     /** @internal Core implementation; excluded from the site API. */
     public function get(Request $request, string $fingerprint): ?Response
     {
-        $item = $this->pool->getItem($this->key($request, $fingerprint));
-        $value = $item->isHit() ? $item->get() : null;
-        $entry = \is_array($value) ? PageCacheEntry::fromArray($value) : null;
+        try {
+            $item = $this->pool->getItem($this->key($request, $fingerprint));
+            $value = $item->isHit() ? $item->get() : null;
+            $entry = \is_array($value) ? PageCacheEntry::fromArray($value) : null;
 
-        return null === $entry ? null : new Response($entry->html, $entry->status, ['Content-Type' => $entry->contentType]);
+            return null === $entry ? null : new Response($entry->html, $entry->status, ['Content-Type' => $entry->contentType]);
+        } catch (\Throwable $e) {
+            $this->failed('get', $e);
+
+            return null;
+        }
     }
 
     /**
@@ -82,10 +92,16 @@ final class PageCache
         if (false === $directive || !$request->isMethod('GET') || 200 !== $response->getStatusCode() || !\is_string($html) || [] !== $response->headers->getCookies() || $this->startedSession($request)) {
             return false; // a HEAD answer has no body to keep; a started session may have put its own token into the page
         }
-        $entry = new PageCacheEntry($html, 200, $response->headers->get('Content-Type') ?? self::DEFAULT_CONTENT_TYPE, $this->clock->now()->getTimestamp());
-        $item = $this->pool->getItem($this->key($request, $fingerprint));
-        $item->set($entry->toArray())->expiresAfter(\min($this->ttl, $directive ?? $this->ttl));
-        $saved = $this->pool->save($item);
+        try {
+            $entry = new PageCacheEntry($html, 200, $response->headers->get('Content-Type') ?? self::DEFAULT_CONTENT_TYPE, $this->clock->now()->getTimestamp());
+            $item = $this->pool->getItem($this->key($request, $fingerprint));
+            $item->set($entry->toArray())->expiresAfter(\min($this->ttl, $directive ?? $this->ttl));
+            $saved = $this->pool->save($item);
+        } catch (\Throwable $e) {
+            $this->failed('put', $e);
+
+            return false;
+        }
         $this->prune();
 
         return $saved;
@@ -114,12 +130,21 @@ final class PageCache
         if (!$this->pool instanceof PruneableInterface) {
             return;
         }
-        $marker = $this->pool->getItem(self::PRUNE_MARKER);
-        if ($marker->isHit()) {
-            return;
+        try {
+            $marker = $this->pool->getItem(self::PRUNE_MARKER);
+            if ($marker->isHit()) {
+                return;
+            }
+            $this->pool->save($marker->set(true)->expiresAfter(self::PRUNE_EVERY));
+            $this->pool->prune();
+        } catch (\Throwable $e) {
+            $this->failed('prune', $e);
         }
-        $this->pool->save($marker->set(true)->expiresAfter(self::PRUNE_EVERY));
-        $this->pool->prune();
+    }
+
+    private function failed(string $operation, \Throwable $e): void
+    {
+        $this->logger?->warning('Page cache {operation} failed: {class}', ['operation' => $operation, 'class' => $e::class]);
     }
 
     /**
